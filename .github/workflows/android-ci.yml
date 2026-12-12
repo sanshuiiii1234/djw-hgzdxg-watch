@@ -41,8 +41,18 @@ jobs:
           fi
           test -f "$sdk_root/platforms/android-34/android.jar"
           test -x "$sdk_root/build-tools/34.0.0/apksigner"
+      - name: Probe gradle plugin repositories
+        shell: bash
+        run: |
+          for u in \
+            "https://repo1.maven.org/maven2/com/google/devtools/ksp/com.google.devtools.ksp.gradle.plugin/1.9.24-1.0.20/com.google.devtools.ksp.gradle.plugin-1.9.24-1.0.20.pom" \
+            "https://repo.maven.apache.org/maven2/com/google/devtools/ksp/com.google.devtools.ksp.gradle.plugin/1.9.24-1.0.20/com.google.devtools.ksp.gradle.plugin-1.9.24-1.0.20.pom" \
+            "https://plugins.gradle.org/m2/com/google/devtools/ksp/com.google.devtools.ksp.gradle.plugin/1.9.24-1.0.20/com.google.devtools.ksp.gradle.plugin-1.9.24-1.0.20.pom"; do
+            code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 20 "$u" || echo ERR)"
+            echo "$code $u"
+          done
       - name: Unit tests and debug APKs
-        run: bash ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
+        run: bash ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest :app:assembleDebug
       - name: Package named APKs
         run: bash ./scripts/package-named-apks.sh debug dist
       - name: Verify universal APK and signature

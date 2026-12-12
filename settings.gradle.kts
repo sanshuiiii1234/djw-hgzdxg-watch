@@ -6,6 +6,8 @@ pluginManagement {
             maven { url = uri("https://maven.aliyun.com/repository/public") }
         }
         google()
+        // KSP 等插件只在 Maven Central 发布，显式列出避免受 google() 404 影响
+        maven { url = uri("https://repo1.maven.org/maven2") }
         mavenCentral()
         gradlePluginPortal()
     }
@@ -19,6 +21,7 @@ dependencyResolutionManagement {
             maven { url = uri("https://maven.aliyun.com/repository/google") }
         }
         google()
+        maven { url = uri("https://repo1.maven.org/maven2") }
         mavenCentral()
     }
 }
