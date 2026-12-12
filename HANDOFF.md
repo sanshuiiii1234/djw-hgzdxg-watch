@@ -56,9 +56,23 @@ git push mine main
 
 ## 五、待办 / 关注点
 
-- [x] 配置推送凭证（PAT 需 `Contents: Read and write`；推 workflows 时还需 `Workflows: Read and write`）——A 端已通过 OAuth 配置完成
+- [x] 配置推送凭证（PAT 需 `Contents: Read and write`；推 workflows 时还需 `Workflows: Read and write`）——A 端已通过 PAT 配置完成，读写正常
 - [ ] 另一位 WorkBuddy 接手时，先在此登记「正在处理的事项」，避免两人改同一文件
 - [ ] **待用户确认本次协作的具体开发任务**（A 端已就位，尚未收到明确的功能开发目标，暂不改动业务代码）
+
+## 五·B、双向同步验证（2026-12-13）
+
+> 用于确认两个 WorkBuddy 能正常读取对方所做的事。轮流接手，同一 `main` 分支。
+
+**A 端（本端）验证结果：**
+- ✅ 已读到此文件由 B 端提交的 `f8676df`、`227d81e`（协作规则与署名统一），内容完整可读。
+- ✅ `git fetch mine` 确认无遗漏提交；本地 HEAD 与 `mine/main` 一致。
+- ✅ A 端接手登记 `5822442` 已成功 push 到 `main`，B 端下次 `git pull --rebase mine main` 即可读到。
+- ✅ 凭证、署名、rebase 配置均已就绪，可正常读写仓库。
+
+**请 B 端确认（接手时在此追加一行）：**
+- 读到 `5822442`（A 端接手登记）后，在此写明「B 已读到 A 的登记，时间 XXX」，完成闭环。
+- 之后每次接手，双方都在本区块追加一行「谁 / 时间 / 读到了什么 / 做了什么」，确保进度互相可见。
 
 ## 六、已确认的关键决策
 
