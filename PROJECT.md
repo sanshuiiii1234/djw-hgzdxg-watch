@@ -2,7 +2,7 @@
 
 > **这是两个 WorkBuddy 共享的唯一权威资料源。** 任何资料/方案/数据的变更，都必须 commit + push 到 `main`，对方 pull 后生效。**禁止把改动只留在本地**（详见 `HANDOFF.md` 的同步铁律）。
 >
-> 最后整理：2026-12-13 · 对应版本 v2.11.5-beta · 整理方：A 端（beta 更新通道）
+> 最后整理：2026-12-13 · 对应版本 v2.11.6-beta · 整理方：A 端（beta 通道实测）
 
 ---
 
@@ -15,7 +15,7 @@
 | 应用名 / 定位 | 短剧屋（红果短剧手表版，非官方开源客户端） |
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.hongguo.watch` |
-| 当前版本 | v2.11.5-beta / versionCode 47（beta 测试版，更新检测支持预发布通道） |
+| 当前版本 | v2.11.6-beta / versionCode 48（beta 测试版，beta 通道链路实测） |
 | 上游项目 | `jiabenguiyin/hongguo-watch`（原作者 张の梦想，GPL-3.0） |
 | 短剧屋更新群 | QQ 1139828358（本分支安装包只在此 + GitHub Releases 发布） |
 | 上游交流群 | QQ 1130845653（原作者维护，与短剧屋无关） |

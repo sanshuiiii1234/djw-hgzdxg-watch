@@ -23,7 +23,7 @@
 | 分支 | `main`（唯一协作分支） |
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.hongguo.watch` |
-| 当前版本 | v2.11.3 / versionCode 45 |
+| 当前版本 | v2.11.6-beta / versionCode 48 |
 | GitHub 账号 | `sanshuiiii1234` |
 
 ⚠️ **陷阱**：本仓库还有一个远端 `origin` = `jiabenguiyin/hongguo-watch`（v0.7.1，包名 `com.hongguo.watch`），那是**另一条不同的版本线，不是本项目的基线**。所有推送一律用 `mine`，**永远不要 `git push origin`**，也不要把两条线合并。
@@ -60,7 +60,7 @@ git push mine main
 ## 三、当前状态
 
 - **最后提交**：A 端 beta 更新通道（本次提交，见五·C 日志）
-- **当前版本**：`2.11.5-beta` / versionCode 47（已发 GitHub 预发布版 v2.11.5-beta）
+- **当前版本**：`2.11.6-beta` / versionCode 48（GitHub 预发布版 v2.11.6-beta，用于实测 beta 通道链路）
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
   - ⚠️ 历史提交的署名仍是 `jiabenguiyin`（不改历史，避免改写已推送的提交）；从现在起新提交用新署名。
@@ -115,6 +115,7 @@ git push mine main
 - **A 端 / 2026-12-13 02:36** / 修复 App 图标：自适应前景三角改为最大连通域精确抠图并居中（旧版偏移+偏小），重生成 5 密度 mipmap + 自适应 bg/fg；版本升 `2.11.4-beta`/46；`assembleRelease` 通过，从最终 APK 提取图标验证正确 / 见本次提交
 - **A 端 / 2026-12-13 02:50** / 更新检测接入 beta 通道：`checkLatest(includePrerelease)` 主动检查拉 `/releases` 列表（含预发布），静默检查仍走 `releases/latest`；`RemoteUpdate.pickBestRelease` 抽出可测纯函数；版本升 `2.11.5-beta`/47；已建 GitHub 预发布版 `v2.11.5-beta`（含 APK）；`RemoteUpdateTest` 13 用例全通过 / 见本次提交
 - **A 端 / 2026-12-13 02:55** / `scripts/sync-check.sh` 第 3 项改为从 `/releases` 列表取最高版本（含预发布），避免 beta 版本被 `releases/latest` 漏掉而误报 WARN / 见本次提交
+- **A 端 / 2026-12-13 02:52** / 发 `2.11.6-beta`/48 预发布版（功能与 2.11.5-beta 一致，仅版本号递增）用于实测：装上 2.11.5-beta 后主动检查可发现 2.11.6-beta；静默检查仍不提示。实测记录见五·C 下方表格 / 见本次提交
 
 ## 五·D、工作前后同步确认（用户要求：每次工作前先同步，完成后再次同步）
 
