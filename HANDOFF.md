@@ -37,9 +37,10 @@ git push mine main
 
 ## 三、当前状态
 
-- **最后提交**：`062969e` feat: 2.11.3 启用新设计品牌图标
-- **本地与 mine/main**：一致（`062969e`），工作区干净
-- **已配置**：`pull.rebase=true`、`rebase.autoStash=true`、`push.default=simple`
+- **最后提交**：`f8676df` docs: 添加协作交接记录（本地领先 mine/main 1 个提交，待推送）
+- **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
+  - ⚠️ 历史提交的署名仍是 `jiabenguiyin`（不改历史，避免改写已推送的提交）；从现在起新提交用新署名。
+- **已配置**：`pull.rebase=true`、`rebase.autoStash=true`、`push.default=simple`、upstream 指向 `mine/main`
 - **推送凭证**：⚠️ 当前沙箱 `gh` 未登录、credential helper 无凭证；推送前需重新配置 PAT（见下）
 
 ## 四、版本脉络（近期）
