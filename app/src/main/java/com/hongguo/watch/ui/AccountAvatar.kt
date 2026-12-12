@@ -8,7 +8,7 @@ import com.hongguo.watch.R
 /** 登录态用账号头像替换品牌占位；失败或未登录回落纯金镂空三角 [R.drawable.brand_triangle]。 */
 internal fun ImageView.bindAccountAvatar(avatarUrl: String?) {
     val url = avatarUrl?.trim().orEmpty()
-    val pad = (resources.displayMetrics.density * 12f).toInt()
+    val pad = (resources.displayMetrics.density * 7f).toInt()
     if (url.isEmpty()) {
         // 占位三角四周留白，避免顶到圆环边缘
         setPadding(pad, pad, pad, pad)

@@ -26,6 +26,16 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.11.9-beta",
+            date = "2026-12-13",
+            headline = "三角几何修正：三个角到圆边等距",
+            notes = listOf(
+                "三角按外接圆重新排布：三个顶点到圆心距离完全相等，圆形容器里三个角到圆边等距",
+                "桌面圆形图标、自适应图标、应用内三角统一同一套几何，不再出现偏斜 / 一角贴边",
+                "「我的」页头像位三角放大，留白由 12dp 收到 7dp",
+            ),
+        ),
+        AppRelease(
             versionName = "2.11.8-beta",
             date = "2026-12-13",
             headline = "我的页头像收敛，去掉黑底金环",
