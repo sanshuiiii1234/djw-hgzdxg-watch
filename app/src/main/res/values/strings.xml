@@ -498,6 +498,17 @@
     <string name="remote_update_download_bytes">%1$s / %2$s</string>
     <string name="remote_update_download_failed_title">下载失败</string>
     <string name="remote_update_download_failed_body">%1$s\n\n可以打开下载页手动安装，或稍后重试。</string>
+    <!-- 后台下载：前台服务通知与进度弹窗 -->
+    <string name="remote_update_bg_title">正在下载短剧屋 %1$s</string>
+    <string name="remote_update_bg_hint">可以退出此页面，下载会在后台继续，完成后通知你安装。</string>
+    <string name="remote_update_bg_cancel">取消下载</string>
+    <string name="remote_update_bg_channel">更新下载</string>
+    <string name="remote_update_bg_channel_desc">显示安装包下载进度</string>
+    <string name="remote_update_bg_done_title">下载完成</string>
+    <string name="remote_update_bg_done_body">短剧屋 %1$s 已下载，点此安装</string>
+    <string name="remote_update_bg_failed_title">下载失败</string>
+    <string name="remote_update_bg_cancelled">下载已取消</string>
+    <string name="remote_update_bg_cancelled_body">安装包下载已停止</string>
     <string name="mine_update_title">发现新版本 %1$s</string>
     <string name="mine_update_subtitle">点此下载并安装</string>
     <string name="update_apk_auto_deleted">更新包已自动删除</string>

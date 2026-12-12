@@ -5,6 +5,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 后台更新下载：前台服务 + 进度通知（Android 13+ 通知需动态授权） -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- 本地更新：扫描 Download 目录里的新安装包（Android 13 起改用文件选择器） -->
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
@@ -137,6 +141,12 @@
             android:theme="@style/Theme.HongguoWatch.AccountSync"
             android:exported="false"
             android:screenOrientation="portrait" />
+
+        <!-- 后台更新下载服务：进程级存活，切页面 / 锁屏不中断 -->
+        <service
+            android:name=".data.UpdateDownloadService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

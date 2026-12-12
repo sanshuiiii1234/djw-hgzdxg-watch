@@ -22,7 +22,9 @@ import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.text.buildSpannedString
 import androidx.core.text.color
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import coil.imageLoader
 import com.hongguo.watch.BuildConfig
 import com.hongguo.watch.HongguoWatchApp
@@ -33,6 +35,8 @@ import com.hongguo.watch.data.DiagUploader
 import com.hongguo.watch.data.LocalUpdate
 import com.hongguo.watch.data.PlaybackRoutePreference
 import com.hongguo.watch.data.RemoteUpdate
+import com.hongguo.watch.data.UpdateDownloadManager
+import com.hongguo.watch.data.UpdateDownloadService
 import com.hongguo.watch.data.SettingsStore
 import com.hongguo.watch.data.UpdateApkInstaller
 import com.hongguo.watch.databinding.ActivitySettingsBinding
@@ -46,7 +50,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.URI
-import java.util.concurrent.atomic.AtomicBoolean
 
 class SettingsActivity : WatchDisplayActivity() {
     private lateinit var binding: ActivitySettingsBinding
@@ -68,6 +71,10 @@ class SettingsActivity : WatchDisplayActivity() {
     private var currentDanmakuMerge = true
     private var libraryListMode = false
     private var updateChecking = false
+    private var downloadDialog: AlertDialog? = null
+    private var downloadProgressViews: DownloadProgressViews? = null
+    /** 已处理过的终态 eventId，避免一次下载重复弹安装 / 失败提示。 */
+    private var handledDownloadEvent = -1L
 
     private val pickApkLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -79,6 +86,9 @@ class SettingsActivity : WatchDisplayActivity() {
             // 不管给不给，都继续扫一遍：应用专属目录本身不需要权限
             startLocalScan()
         }
+
+    private val requestNotifications =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -200,6 +210,11 @@ class SettingsActivity : WatchDisplayActivity() {
         binding.checkUpdateButton.setOnClickListener { checkForUpdate() }
         if (intent?.getBooleanExtra(EXTRA_CHECK_UPDATE, false) == true) {
             binding.checkUpdateButton.post { checkForUpdate() }
+        }
+        // 订阅应用级下载状态：从任意入口下载都能在此恢复进度 / 终态提示。
+        observeDownloadState()
+        if (intent?.getBooleanExtra(EXTRA_RESUME_UPDATE, false) == true) {
+            binding.checkUpdateButton.post { resumeUpdateFromNotification() }
         }
         binding.uploadDiagButton.setOnClickListener { confirmUploadDiagnostics() }
 
@@ -368,9 +383,26 @@ class SettingsActivity : WatchDisplayActivity() {
         showWatchDialog(dialog)
     }
 
+    /**
+     * 后台下载：任务由应用级 [UpdateDownloadManager] 执行，前台服务保活并显示进度。
+     * 这里只负责展示进度弹窗与消费终态；关闭弹窗 / 离开页面都不会中断下载。
+     */
     private fun downloadRemote(release: RemoteUpdate.Release) {
-        val cancel = AtomicBoolean(false)
-        var finished = false
+        // Android 13+ 通知权限：不阻塞下载，只影响进度通知能否显示在通知栏
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            runCatching { requestNotifications.launch(Manifest.permission.POST_NOTIFICATIONS) }
+        }
+        UpdateDownloadManager.start(this, release)
+        UpdateDownloadService.start(this)
+        showDownloadProgressDialog()
+    }
+
+    /** 进度弹窗只展示当前状态；按返回 / 点外部关闭都不会取消下载。 */
+    private fun showDownloadProgressDialog() {
+        if (downloadDialog?.isShowing == true) return
         val pad = (16 * resources.displayMetrics.density).toInt()
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -388,97 +420,142 @@ class SettingsActivity : WatchDisplayActivity() {
             textSize = 12f
             setPadding(0, pad / 4, 0, 0)
         }
+        val bgHint = TextView(this).apply {
+            text = getString(R.string.remote_update_bg_hint)
+            textSize = 12f
+            setPadding(0, pad / 2, 0, 0)
+        }
         container.addView(bar)
         container.addView(label)
         container.addView(detail)
-        // 换线路时下载器会重新报 0；进度只增不减，避免进度条往回跳让用户以为卡死。
-        var shownPercent = 0
-        fun formatMb(bytes: Long): String = if (bytes <= 0L) {
-            "0 MB"
-        } else {
-            String.format(java.util.Locale.US, "%.1f MB", bytes / (1024f * 1024f))
-        }
+        container.addView(bgHint)
         val dialog = AlertDialog.Builder(this)
-            .setTitle(getString(R.string.update_available_title, release.versionName))
+            .setTitle(getString(R.string.remote_update_bg_title, UpdateDownloadManager.state.value.versionName))
             .setView(container)
-            .setNegativeButton(R.string.update_cancel, null)
+            .setNegativeButton(R.string.update_cancel) { _, _ -> cancelDownload() }
             .create()
-        dialog.setOnDismissListener { if (!finished) cancel.set(true) }
+        // 关键：dismiss 不再等同于取消。按返回 / 点外部关掉弹窗后，下载在后台继续。
+        dialog.setOnDismissListener { downloadDialog = null }
+        downloadDialog = dialog
+        downloadProgressViews = DownloadProgressViews(bar, label, detail)
         WatchAlertDialogs.show(this, dialog)
+        renderDownloadState(UpdateDownloadManager.state.value)
+    }
 
+    private data class DownloadProgressViews(
+        val bar: ProgressBar,
+        val label: TextView,
+        val detail: TextView,
+    )
+
+    private fun cancelDownload() {
+        UpdateDownloadManager.cancel()
+        UpdateDownloadService.cancel(this)
+        runCatching { downloadDialog?.dismiss() }
+        downloadDialog = null
+    }
+
+    private fun formatMb(bytes: Long): String = if (bytes <= 0L) {
+        "0 MB"
+    } else {
+        String.format(java.util.Locale.US, "%.1f MB", bytes / (1024f * 1024f))
+    }
+
+    /** 从下载通知回到页面：按当前全局状态恢复下载进度 / 安装 / 失败提示。 */
+    private fun resumeUpdateFromNotification() {
+        if (isFinishing) return
+        when (UpdateDownloadManager.state.value.status) {
+            UpdateDownloadManager.Status.DOWNLOADING -> showDownloadProgressDialog()
+            UpdateDownloadManager.Status.SUCCEEDED -> {
+                if (handledDownloadEvent != UpdateDownloadManager.state.value.eventId) {
+                    handledDownloadEvent = UpdateDownloadManager.state.value.eventId
+                    consumeAndInstall()
+                }
+            }
+            UpdateDownloadManager.Status.FAILED -> {
+                if (handledDownloadEvent != UpdateDownloadManager.state.value.eventId) {
+                    handledDownloadEvent = UpdateDownloadManager.state.value.eventId
+                    showDownloadFailed(UpdateDownloadManager.state.value.message)
+                }
+            }
+            else -> checkForUpdate()
+        }
+    }
+
+    /** 订阅应用级下载状态：进度实时刷新，终态弹安装 / 失败提示；每个终态只处理一次。 */
+    private fun observeDownloadState() {
         lifecycleScope.launch {
-            val result = withContext(Dispatchers.IO) {
-                runCatching {
-                    UpdateApkInstaller.download(
-                        context = this@SettingsActivity,
-                        url = release.downloadUrls.first(),
-                        apkName = release.assetName,
-                        versionName = release.versionName,
-                        cancel = cancel,
-                        urls = release.downloadUrls,
-                        expectedSize = release.assetSize,
-                        expectedSha256 = release.assetDigest,
-                        onStage = { attempt, total ->
-                            runOnUiThread {
-                                if (!cancel.get() && dialog.isShowing) {
-                                    label.text = getString(
-                                        R.string.remote_update_download_connecting,
-                                        attempt,
-                                        total,
-                                    )
-                                    detail.text = ""
-                                }
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                UpdateDownloadManager.state.collect { state ->
+                    when (state.status) {
+                        UpdateDownloadManager.Status.DOWNLOADING -> {
+                            if (downloadDialog?.isShowing != true) showDownloadProgressDialog()
+                            renderDownloadState(state)
+                        }
+                        UpdateDownloadManager.Status.SUCCEEDED -> {
+                            dismissProgressDialog()
+                            if (state.eventId != handledDownloadEvent) {
+                                handledDownloadEvent = state.eventId
+                                consumeAndInstall()
                             }
-                        },
-                        onProgress = { percent ->
-                            val displayed = maxOf(percent, shownPercent)
-                            shownPercent = displayed
-                            val bytes = if (release.assetSize > 0L) {
-                                (release.assetSize * displayed / 100L)
-                            } else {
-                                0L
+                        }
+                        UpdateDownloadManager.Status.FAILED -> {
+                            dismissProgressDialog()
+                            if (state.eventId != handledDownloadEvent) {
+                                handledDownloadEvent = state.eventId
+                                showDownloadFailed(state.message)
                             }
-                            runOnUiThread {
-                                if (!cancel.get() && dialog.isShowing) {
-                                    bar.progress = displayed
-                                    label.text = getString(
-                                        R.string.remote_update_download_percent,
-                                        displayed,
-                                    )
-                                    detail.text = if (bytes > 0L) {
-                                        getString(
-                                            R.string.remote_update_download_bytes,
-                                            formatMb(bytes),
-                                            formatMb(release.assetSize),
-                                        )
-                                    } else {
-                                        ""
-                                    }
-                                }
-                            }
-                        },
-                    )
+                        }
+                        UpdateDownloadManager.Status.CANCELLED,
+                        UpdateDownloadManager.Status.IDLE,
+                        UpdateDownloadManager.Status.INSTALLING,
+                        -> dismissProgressDialog()
+                    }
                 }
             }
-            finished = true
-            runCatching { dialog.dismiss() }
-            if (isFinishing || cancel.get()) return@launch
-            result.onSuccess { file ->
-                try {
-                    UpdateApkInstaller.install(this@SettingsActivity, file, cleanupAfter = false)
-                } catch (e: SecurityException) {
-                    toast(getString(R.string.update_install_permission))
-                } catch (e: Exception) {
-                    toast(
-                        getString(
-                            R.string.update_install_failed,
-                            e.message ?: getString(R.string.error_generic),
-                        ),
-                    )
-                }
-            }.onFailure { error ->
-                showDownloadFailed(error.message)
-            }
+        }
+    }
+
+    private fun renderDownloadState(state: UpdateDownloadManager.State) {
+        val views = downloadProgressViews ?: return
+        val activity = this
+        if (activity.isFinishing) return
+        views.bar.progress = state.percent
+        views.label.text = if (state.attemptTotal > 1 && state.attempt in 1..state.attemptTotal) {
+            getString(R.string.remote_update_download_connecting, state.attempt, state.attemptTotal)
+        } else {
+            getString(R.string.remote_update_download_percent, state.percent)
+        }
+        views.detail.text = if (state.totalBytes > 0L) {
+            getString(
+                R.string.remote_update_download_bytes,
+                formatMb(state.totalBytes * state.percent / 100L),
+                formatMb(state.totalBytes),
+            )
+        } else {
+            ""
+        }
+    }
+
+    private fun dismissProgressDialog() {
+        runCatching { downloadDialog?.dismiss() }
+        downloadDialog = null
+        downloadProgressViews = null
+    }
+
+    private fun consumeAndInstall() {
+        val path = UpdateDownloadManager.consumeSuccess() ?: return
+        val file = java.io.File(path)
+        if (!file.exists() || file.length() <= 0L) {
+            toast(getString(R.string.update_install_failed, getString(R.string.error_generic)))
+            return
+        }
+        try {
+            UpdateApkInstaller.install(this, file, cleanupAfter = false)
+        } catch (e: SecurityException) {
+            toast(getString(R.string.update_install_permission))
+        } catch (e: Exception) {
+            toast(getString(R.string.update_install_failed, e.message ?: getString(R.string.error_generic)))
         }
     }
 
@@ -1015,6 +1092,8 @@ class SettingsActivity : WatchDisplayActivity() {
     companion object {
         /** 从「我的」页更新卡片进来时自动触发一次检查。 */
         const val EXTRA_CHECK_UPDATE = "check_update"
+        /** 从下载通知点击回来时，恢复展示下载进度 / 安装提示。 */
+        const val EXTRA_RESUME_UPDATE = "resume_update"
     }
 
 }

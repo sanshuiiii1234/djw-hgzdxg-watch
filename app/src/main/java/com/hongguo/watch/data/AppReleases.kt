@@ -26,6 +26,18 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.10.9",
+            date = "2026-12-12",
+            headline = "后台下载不再中断",
+            notes = listOf(
+                "更新下载改由应用级后台任务执行，切页面、按返回、锁屏都不会再中断下载或清空进度",
+                "下载挂到前台服务，通知栏常驻显示百分比与已下载大小，完成后点通知直接安装",
+                "进度弹窗可安全关闭，退出页面后下载继续；重新进入自动恢复进度",
+                "通知栏新增取消下载按钮，随时可停止",
+            ),
+        ),
+
+        AppRelease(
             versionName = "2.10.8",
             date = "2026-12-12",
             headline = "修复更新下载卡在 0%",
