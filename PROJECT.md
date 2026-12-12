@@ -1,0 +1,150 @@
+# 短剧屋手表 App · 项目资料与方案总览（共享权威文档）
+
+> **这是两个 WorkBuddy 共享的唯一权威资料源。** 任何资料/方案/数据的变更，都必须 commit + push 到 `main`，对方 pull 后生效。**禁止把改动只留在本地**（详见 `HANDOFF.md` 的同步铁律）。
+>
+> 最后整理：2026-12-13 · 对应版本 v2.11.3 · 整理方：B 端
+
+---
+
+## 1. 项目基线
+
+| 项 | 值 |
+|---|---|
+| 协作仓库 | `sanshuiiii1234/djw-hgzdxg-watch`（远端名 `mine`） |
+| 唯一协作分支 | `main` |
+| 应用名 / 定位 | 短剧屋（红果短剧手表版，非官方开源客户端） |
+| 应用包名 | `com.duanjuwu.watch` |
+| 源码包 | `com.hongguo.watch` |
+| 当前版本 | v2.11.3 / versionCode 45 |
+| 上游项目 | `jiabenguiyin/hongguo-watch`（原作者 张の梦想，GPL-3.0） |
+| 短剧屋更新群 | QQ 1139828358（本分支安装包只在此 + GitHub Releases 发布） |
+| 上游交流群 | QQ 1130845653（原作者维护，与短剧屋无关） |
+| 技术栈 | Kotlin · ViewBinding · RecyclerView · Media3 · IJKPlayer/FFmpeg · OkHttp · Coil · Room · DataStore |
+| 构建环境 | JDK 17 · Android SDK 34 · Gradle 8.7 (Wrapper)；`compileSdk 34` / `minSdk 24` / `targetSdk 34` |
+
+⚠️ **推错仓库陷阱**：远端 `origin` = `jiabenguiyin/hongguo-watch`（v0.7.1，包名 `com.hongguo.watch`）是上游另一条线，**永不推送**。协作仓库叫 `mine`，本地 `main` 的 upstream 已指向 `mine/main`。
+
+---
+
+## 2. 功能方案全景
+
+### 2.1 在线更新系统（重点定制）
+- **检查**：设置 → 检查更新 → 解析 GitHub Releases 最新版（`data/RemoteUpdate.kt`），比当前新则提示；启动每天静默检查一次，「我的」页出现入口，不打断观看；连不上服务回退本地 APK 扫描。
+- **独立更新页**：`ui/UpdateActivity.kt` + `res/layout/activity_update.xml`，检查/下载/安装全流程在页面内，继承 `WatchDisplayActivity` 复用 `PageAnim` 自绘转场。
+- **下载器**：`data/UpdateApkInstaller.kt`，镜像优先、GitHub 直连兜底；显示「线路 n/m」；进度只增不减；600ms 节流速率采样 + 轻度平滑（`formatSpeed`）；下载前校验 size + SHA-256。
+- **后台保活**：`data/UpdateDownloadManager.kt`（应用级 StateFlow）、`data/UpdateDownloadService.kt`（前台服务 + 通知），切页/返回/锁屏不中断，重进自动恢复进度，通知栏显示百分比/速度/线路并可取消。
+- **更新页信息**：更新内容、包大小、实时下载速度、金色对勾「已是最新」提示；进度大号高对比数字。
+
+### 2.2 多端适配（单 APK）
+- `ui/DeviceForm.kt` / `WatchUi.kt` / `WatchDisplayActivity.kt` / `WearAmbient.kt`：一套 APK 适配圆屏表、方屏手表、普通手机、平板、WearOS。
+- 手机竖屏内容居中限宽、字号触控放大、跟随系统旋转；手表锁竖屏；160–192dp 超小圆表收紧间距；WearOS 手势条避让 + AOD 息屏暂停播放。
+- 自动内核：手表/脆弱 SoC 优先 IJK+FFmpeg，其他设备默认 Media3。
+
+### 2.3 播放与画质
+- 双内核：Media3 / IJK + FFmpeg；软解/硬解可选；双击播停、0.75–2 倍速、长按 2x、进度/亮度/音量手势、双指缩放、防误触锁定。
+- 画质五档 360/480/540/720/1080；脆弱 SoC 且内存 ≤192MB 时有效上限锁 480p。
+- **bytevc2（H.266）实验开关**：默认关闭，仅本机注册对应解码器时生效、强制最高 720p；**红魔 11 Pro+ 无系统 VVC/bytevc2 MediaCodec，字节私有 so 第三方不可调，故该机无法开启**；无解码器时回落 720p HEVC/AVC，不黑屏。
+
+### 2.4 账号与同步（`docs/account-sync.md`）
+- 红果账号：扫码 / 手机号登录，凭据 Keystore 加密存 no-backup 目录；每账号独立 Room 库；登录后合并云端历史与收藏（按剧集去重，历史取更后集数）。
+- 自动同步默认开：前台恢复、播放进度、收藏变更触发云端读写；每次写入回读确认，失败保留可重试状态。
+- 自建同步原型（`hongguoSyncUrl` / `HG_SYNC_URL`）：一次性配对码授权；正式版无配对入口、无预配置生产服务；只同步历史/收藏/取消收藏/清空/游标，**不同步**设备设置、离线视频、播放地址、账号密码、诊断日志。
+
+### 2.5 离线缓存（`docs/video-cache.md`）
+- 0.4.27 起改为详情页用户发起（多选分集/全季），播放器不再边看边缓存、不预取下一集。
+- 动态存储预算：`headroom=max(128MB,total×5%)`，`usable=max(0,free+usedCache−headroom)`，`budget=min(usable,clamp(min(usable×40%,total×20%),min(256MB,usable),8GB))`。
+
+### 2.6 诊断与隐私（`docs/compatibility.md`）
+- 诊断 NDJSON 本机落盘 `filesDir/diagnostics.ndjson`（超限裁剪），仅用户确认后上传。
+- 正式通道默认 `http://121.4.26.60:18766` → `POST /terminal/upload/diagnostics`，`{code:200}` 成功；`HG_DIAG_UPLOAD_URL` 可覆盖，设空降级公共粘贴。**APK 不含上传密钥/Cookie**。Android 9+ 仅对该 IP 放行明文 HTTP。
+
+### 2.7 上游接口巡检（`docs/upstream-contract.md`）
+- GitHub Actions `upstream-contract.yml`，每天 UTC 00:17（UTC+8 08:17）+ 手动触发；检查公开契约 CI 与最多 4 条配置线路（`HONGGUO_CONTRACT_TARGETS` Secret，JSON 数组）。
+
+### 2.8 转场与交互
+- `ui/PageAnim.kt` / `WatchMotion.kt`：应用内自绘转场，不依赖系统窗口动画；设置系平移、账号缩放淡入淡出；「显示与交互 → 过渡效果」可一键关闭。
+- 「退出后保留后台」默认开：只回表盘、进程保留，重进恢复上次页；超 30 分钟按新使用处理。
+- 选集从 143 起的偏移 bug 已修（v2.9.9）：整季集号按片源偏移自动平移回第 1 集，分集 ID 不变。
+
+---
+
+## 3. 版本发布数据（线上实测）
+
+| 项 | 值 |
+|---|---|
+| 最新 Release | `v2.11.3`「v2.11.3 全新应用图标」，发布 2026-12-12 |
+| 资产 | `hongguo-watch-2.11.3-universal.apk`，17.5 MB（含 armeabi-v7a + arm64-v8a） |
+| 本地交付 APK | `/workspace/短剧屋-v2.11.3-新图标.apk`，约 18.4 MB |
+| 签名指纹 SHA-256 | `33:B2:1E:34:D8:19:88:2B:C0:77:D9:0F:FF:82:5D:0A:59:F7:D7:C5:C2:FE:E4:2B:0F:DB:86:65:73:0D:17:60` |
+| 签名方案 | Releases/debug/无正式钥的 release 统一用 `signing/debug.keystore`（公开，可覆盖安装）；正式钥走 `WATCH_RELEASE_*` |
+| 校验文件 | `dist/SHA256SUMS.txt`（⚠️ 当前仍是 2.10.8 旧值，发新版时须同步更新） |
+
+> 发布流程：改 `app/build.gradle.kts` 版本号 → `AppReleases.kt` 加日志 → `./gradlew :app:assembleRelease`（**别跑全量 test，proxy 模块有既有错误**）→ 上传 APK 到 GitHub Release → 更新 `SHA256SUMS.txt` → 覆盖安装验证签名一致。
+
+---
+
+## 4. 版本历史（1.0 → 2.11.3，来源 `AppReleases.kt`）
+
+| 版本 | 标题 | 版本 | 标题 |
+|---|---|---|---|
+| 2.11.3 | 全新应用图标 | 2.10.7 | 手机与 WearOS 适配 |
+| 2.11.2 | 下载速度实时可见 | 2.10.6 | 在线检查更新回来了 |
+| 2.11.1 | 更新页视觉小优化 | 2.10.5 | 页内动画补全 |
+| 2.11.0 | 更新改为独立页面 | 2.10.4 | 清理早期残留 |
+| 2.10.9 | 后台下载不再中断 | 2.10.3 | 我的页补回继续播放 |
+| 2.10.8 | 修复下载卡在 0% | 2.10.2 | 重进不再弹回首页 |
+| 2.10.1 | 退出后保留后台 | 2.10.0 | 继续播放上移到我的 |
+| 2.9.9 | 选集集号纠偏 | 2.9.8 | 设置项归位与更新群区分 |
+| 2.9.7 | 清晰度五档与 bytevc2 | 2.9.6 | 群内更新与源码声明 |
+| 2.9.5 | 本地更新 | 2.9.4 | 过渡开关 |
+| 2.9.3 | 转场打磨 | 2.9.2 | 转场重做 |
+| 2.9.1 | 转场调校 | 2.9 | 转场与图标 |
+| 2.8 | 统一返回 | 2.7 | 返回与淡入 |
+| 2.6 | 设置重构 | 2.5 | 新标识与柔和转场 |
+| 2.4.2 | 账号入口与转场 | 2.4.1 | 瀑布流修复 |
+| 2.4 | 真瀑布流 | 2.3 | 自有日志 |
+| 2.2 | 全新视觉 | 2.1 | 布局重构 |
+| 2.0 | 三 Tab 改版 | 1.9 | 预览稿改版 |
+| 1.8 | 四 Tab 版 | 1.7 | 海报布局 |
+| 1.6 | 开源致谢 | 1.5 | 选集稳定版 |
+| 1.4 | 选集修复 | 1.3 | 独立包名 |
+| 1.2 | 黑金主题 | 1.1 | 黄白主题 |
+| 1.0 | 首个定制版 | | |
+
+> 完整逐条更新内容见 `app/src/main/java/com/hongguo/watch/data/AppReleases.kt` 和 GitHub Releases。
+
+---
+
+## 5. 核心源码地图
+
+| 目录 | 职责 | 关键文件 |
+|---|---|---|
+| `data/` | 数据、仓库、更新、下载 | `RemoteUpdate` `UpdateApkInstaller` `UpdateDownloadManager` `UpdateDownloadService` `AppReleases` `ContentRepository` `LocalLibrary` `SettingsStore` `AppSourceClient` |
+| `data/sync/` `data/redfruit/` `data/db/` `data/cache/` | 同步、红果账号、数据库、缓存 | 按子目录 |
+| `ui/` | 页面与适配 | `MainActivity` `UpdateActivity` `SettingsActivity` `PlayerActivity` `DetailActivity` `DeviceForm` `WatchUi` `WatchDisplayActivity` `PageAnim` `SplashActivity` |
+| `player/` | 播放器内核与交互 | `PlayerKernel` `MediaCodecCaps` `IjkPlayerEngine` `VideoDataSource` `DanmakuOverlayView` `PlayerGestureArbiter` `WatchDecodePolicy` |
+| `upstream/` | 上游接口与解码 | `UpstreamEndpoints` `RemoteVideo` `PlaybackModels` `ByteVc2Support` `Signer` `AesV3` `MetaSecPlayback` |
+| `res/values/` | 文案样式 | `strings.xml`（含 update_* 系列）`themes.xml` `colors.xml` |
+
+---
+
+## 6. 关键决策与已知限制
+
+- **在线更新**：应用内检查 + 应用内下载 + 启动静默检查；镜像优先、直连兜底（用户 2026-12-12 确认）。
+- **适配**：单 APK 基础适配，不为 WearOS/方屏单独出包。
+- **开源**：GPL-3.0，保留上游署名与第三方许可（`third_party/`）。
+- **非官方**：与红果短剧官方无隶属/授权；上游接口可能变化，不保证片源永久可用。
+- **不提供**后台连播/保活；跨季连播仅在同标题+连续季号+唯一可播候选时执行，只预取元数据不预取视频流。
+- **bytevc2**：红魔 11 Pro+ 等无系统 VVC 解码器的机型无法开启（见 2.3）。
+
+## 7. 待办 / 已知问题
+
+- [ ] `README.md` 第 74 行仍写「2.10.4 起已移除应用内检查更新与下载镜像」，与 2.10.6/2.11.x 现状矛盾——**下次接手修正文案**。
+- [ ] `dist/SHA256SUMS.txt` 仍是 2.10.8 的哈希，发下一版时同步更新。
+- [ ] 两个 WorkBuddy 的具体功能开发任务待用户分派。
+
+---
+
+## 8. 资料源索引（改文档时对照原文）
+
+`README.md`（概述/安装/FAQ）· `CONTRIBUTING.md` · `SECURITY.md` · `HANDOFF.md`（协作）· `docs/install.md` · `docs/compatibility.md` · `docs/account-sync.md` · `docs/video-cache.md` · `docs/upstream-contract.md` · `signing/README.md` · `third_party/*-NOTICE.md` · `app/src/main/java/com/hongguo/watch/data/AppReleases.kt`（版本日志）。

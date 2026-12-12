@@ -71,7 +71,7 @@ Lightweight short-drama player for Android watches and small-screen devices.
 
 ### 怎么更新红果终端？
 
-2.10.4 起应用内已移除检查更新与下载镜像，请打开 [最新正式发布页](https://github.com/sanshuiiii1234/djw-hgzdxg-watch/releases/latest) 下载完整 APK，再按上面的安装步骤覆盖升级。
+2.10.6 起应用内恢复在线检查更新：设置 → 检查更新进入独立更新页，自动比对 GitHub Releases 最新版，可在应用内下载并安装（镜像优先、可后台下载、显示实时速度）。也可打开 [最新正式发布页](https://github.com/sanshuiiii1234/djw-hgzdxg-watch/releases/latest) 下载完整 APK 覆盖升级。
 
 ### 安装后打不开或闪退怎么办？
 
