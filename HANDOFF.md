@@ -134,6 +134,7 @@ git push mine main
 - **A 端 / 2026-12-13 03:36** / 切换衔接改用淡出淡入：新增 `fadeIntoMine`/`fadeOutOfMine`（`mineContent` 在 FrameLayout 中 z 序高于列表，故只动上层 alpha、下层保持 1 做视差，避免双层同降叠出黑帧）；`showHome` 的进入动画移到 `applyHomeChrome()` 之后并区分 `leavingMine`；`showLibrary` 的 `MINE→LIBRARY` 走 `fadeOutOfMine`；新增 `setPageTitle` 让标题换字上浮淡入；`mineContent` 补 `@color/bg` 底色避免淡化时与列表叠影；两层动画前先 `cancel` 并复位 alpha/translation，快速来回切不叠偏；版本升 `2.11.11-beta`/53，已发预发布版 / 见本次提交
 
 - **A 端 / 2026-12-13 03:48** / 修复切页跳动：根因是切「我的」时 `searchRow`/`categoryScroll`/`homeNavScroll` 被 GONE，`LinearLayout` 重排使内容区整体上移约 60dp，而交叉淡化让旧页仍可见，于是看到首页「跳」到上方。改为 `fadeThrough`（`PAGE_FADE_OUT_MS=100` 淡出到黑 → 切换布局 → `PAGE_FADE_IN_MS=190` 淡入），并加 `abortFade()` 处理连点；`animatePageIn` 的 `startAlpha` 由 0.3 改 0、位移 20dp→12dp；版本升 `2.11.12-beta`/54 / 见本次提交
+- **B 端 / 2026-12-13 04:20** / 发布 `v2.11.13-beta` 预发布版（Release id 479802106，资产 `hongguo-watch-2.11.13-beta-universal.apk` 17.53MB）。实测验证：镜像可代理 `/releases?per_page=5` 列表并读到 2.11.13-beta、`releases/latest` 仍指向 v2.11.3（正式通道未污染）、镜像分片下载 HTTP 206 可用；同步更新 `dist/SHA256SUMS.txt` 与 `PROJECT.md` §3 / 见本次提交
 
 ## 五·D、工作前后同步确认（用户要求：每次工作前先同步，完成后再次同步）
 
@@ -155,6 +156,8 @@ git push mine main
 | A | 03:41 | 工作前 | ✅ | 起点 `a537855`，pull 无变更 |
 | A | 03:49 | 工作后 | ✅ | 切页跳动修复，发 v2.11.12-beta |
 | A | 02:52 | 工作后 | ✅（WARN=1 预期） | beta 通道完成并已发预发布版；WARN 为「本地 beta 号 ≠ releases/latest 正式 tag」，符合预期 |
+| B | 04:14 | 工作前 | ✅ 退出码0 WARN=1 | 起点 `cca83d6` 与远端一致；WARN 同上（本地 2.11.13-beta 未发 Release） |
+| B | 04:21 | 工作后 | ✅ 退出码0 WARN=0 | 已发 `v2.11.13-beta` 预发布版并上传资产；WARN 消除 |
 
 ## 六、已确认的关键决策
 

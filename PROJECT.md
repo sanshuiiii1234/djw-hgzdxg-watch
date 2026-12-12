@@ -74,12 +74,16 @@
 
 | 项 | 值 |
 |---|---|
-| 最新 Release | `v2.11.3`「v2.11.3 全新应用图标」，发布 2026-12-12 |
-| 资产 | `hongguo-watch-2.11.3-universal.apk`，17.5 MB（含 armeabi-v7a + arm64-v8a） |
-| 本地交付 APK | `/workspace/短剧屋-v2.11.3-新图标.apk`，约 18.4 MB |
+| 最新预发布 | `v2.11.13-beta`「修复国内检查更新失败」，发布 2026-12-13 |
+| 最新正式版 | `v2.11.3`「全新应用图标」，发布 2026-12-12（`releases/latest` 指向它） |
+| 资产 | `hongguo-watch-2.11.13-beta-universal.apk`，17.53 MB（含 armeabi-v7a + arm64-v8a） |
+| 本地交付 APK | `/workspace/短剧屋-2.11.13-beta.apk`，17.53 MB |
+| SHA-256 | `672504ffcee01adf7f80ad8d6cd00ef32bb6a5c3ffbceaa8238f103773c70464` |
 | 签名指纹 SHA-256 | `33:B2:1E:34:D8:19:88:2B:C0:77:D9:0F:FF:82:5D:0A:59:F7:D7:C5:C2:FE:E4:2B:0F:DB:86:65:73:0D:17:60` |
 | 签名方案 | Releases/debug/无正式钥的 release 统一用 `signing/debug.keystore`（公开，可覆盖安装）；正式钥走 `WATCH_RELEASE_*` |
-| 校验文件 | `dist/SHA256SUMS.txt`（⚠️ 当前仍是 2.10.8 旧值，发新版时须同步更新） |
+| 校验文件 | `dist/SHA256SUMS.txt`（已同步 2.11.13-beta；2.10.8 旧包同目录保留） |
+
+> beta 通道说明：`prerelease=true` 的 Release **不会**被 `releases/latest` 返回，因此正式用户完全不受影响；只有用户主动点「检查更新」（`includePrerelease=true`，走 `/releases` 列表）才会看到 beta。
 
 > 发布流程：改 `app/build.gradle.kts` 版本号 → `AppReleases.kt` 加日志 → `./gradlew :app:assembleRelease`（**别跑全量 test，proxy 模块有既有错误**）→ 上传 APK 到 GitHub Release → 更新 `SHA256SUMS.txt` → 覆盖安装验证签名一致。
 
