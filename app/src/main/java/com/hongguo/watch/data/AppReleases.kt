@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.11.1",
+            date = "2026-12-12",
+            headline = "更新页视觉小优化",
+            notes = listOf(
+                "检查更新页加上应用图标，版本状态改为卡片样式，页面更饱满",
+                "已是最新版本时用金色对勾提示，状态一目了然",
+                "主页更新卡片文案改为查看更新详情与大小",
+            ),
+        ),
+
+        AppRelease(
             versionName = "2.11.0",
             date = "2026-12-12",
             headline = "更新改为独立页面",

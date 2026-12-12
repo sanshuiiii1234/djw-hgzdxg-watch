@@ -65,6 +65,17 @@
             android:orientation="vertical"
             android:paddingBottom="@dimen/watch_pad">
 
+            <!-- 应用图标：给页面一个品牌锚点，空状态不再单调 -->
+            <ImageView
+                android:id="@+id/appIcon"
+                android:layout_width="56dp"
+                android:layout_height="56dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="10dp"
+                android:layout_marginBottom="6dp"
+                android:contentDescription="@string/app_name"
+                android:src="@mipmap/ic_launcher" />
+
             <!-- 检查中 -->
             <LinearLayout
                 android:id="@+id/checkingState"
@@ -95,7 +106,9 @@
                 android:id="@+id/infoState"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:background="@drawable/bg_panel"
                 android:orientation="vertical"
+                android:padding="12dp"
                 android:visibility="gone">
 
                 <TextView
@@ -138,7 +151,9 @@
                 android:id="@+id/progressState"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:background="@drawable/bg_panel"
                 android:orientation="vertical"
+                android:padding="12dp"
                 android:visibility="gone">
 
                 <TextView
@@ -181,15 +196,18 @@
                     android:textSize="@dimen/watch_meta" />
             </LinearLayout>
 
-            <!-- 提示：已是最新 / 失败 / 取消 -->
+            <!-- 提示：已是最新 / 失败 / 取消；卡片化居中，空状态更饱满 -->
             <TextView
                 android:id="@+id/messageState"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:lineSpacingExtra="3dp"
+                android:background="@drawable/bg_panel"
+                android:gravity="center_horizontal"
+                android:lineSpacingExtra="4dp"
+                android:padding="14dp"
                 android:textColor="@color/text_primary"
-                android:textSize="@dimen/watch_meta"
+                android:textSize="@dimen/watch_body"
                 android:visibility="gone" />
         </LinearLayout>
     </ScrollView>

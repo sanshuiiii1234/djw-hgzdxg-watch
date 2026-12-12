@@ -129,7 +129,10 @@ class UpdateActivity : WatchDisplayActivity() {
                 }
                 is RemoteUpdate.CheckResult.UpToDate -> {
                     RemoteUpdate.clearPending(this@UpdateActivity)
-                    showMessage(getString(R.string.remote_update_latest_body, BuildConfig.VERSION_NAME))
+                    showMessage(
+                        getString(R.string.update_latest_card, BuildConfig.VERSION_NAME),
+                        success = true,
+                    )
                 }
                 is RemoteUpdate.CheckResult.Failed -> {
                     showOffline()
@@ -364,8 +367,16 @@ class UpdateActivity : WatchDisplayActivity() {
         hideSecondary()
     }
 
-    private fun showMessage(text: String) {
-        binding.messageState.text = text
+    private fun showMessage(text: String, success: Boolean = false) {
+        binding.messageState.apply {
+            this.text = text
+            setTextColor(
+                ContextCompat.getColor(
+                    this@UpdateActivity,
+                    if (success) R.color.accent else R.color.text_primary,
+                ),
+            )
+        }
         only(binding.messageState)
         primary(label = getString(R.string.update_retry), onClick = { checkForUpdate() })
         hideSecondary()

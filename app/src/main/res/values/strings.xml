@@ -483,6 +483,7 @@
     <!-- 独立更新页：检查 / 下载 / 安装都在页面内，不用弹窗 -->
     <string name="update_page_title">检查更新</string>
     <string name="update_apk_size">安装包大小 %1$s</string>
+    <string name="update_latest_card">✓ 当前 v%1$s 已是最新版本</string>
     <string name="update_percent_big">%1$d%%</string>
     <string name="update_retry">重新检查</string>
     <string name="remote_update_offline_body">连不上更新服务。可以手动选取安装包，或打开下载页。</string>
@@ -516,7 +517,7 @@
     <string name="remote_update_bg_cancelled">下载已取消</string>
     <string name="remote_update_bg_cancelled_body">安装包下载已停止</string>
     <string name="mine_update_title">发现新版本 %1$s</string>
-    <string name="mine_update_subtitle">点此下载并安装</string>
+    <string name="mine_update_subtitle">点此查看更新详情与大小</string>
     <string name="update_apk_auto_deleted">更新包已自动删除</string>
     <string name="max_quality">画质设置</string>
     <string name="quality_480">480p（默认，省电）</string>
