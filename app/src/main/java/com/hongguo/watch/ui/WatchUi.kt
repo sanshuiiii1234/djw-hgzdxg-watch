@@ -226,13 +226,18 @@ object WatchUi {
             val wear = deviceForm(context) == DeviceForm.WEAR_OS
             // 手表隐藏系统栏，但 WearOS 3+ 底部还有手势条；不避让会被底 Tab 盖住。
             val types = WindowInsetsCompat.Type.displayCutout() or
-                if (compact && !wear) 0 else WindowInsetsCompat.Type.systemBars() or
-                if (wear) WindowInsetsCompat.Type.systemGestures() else 0
+                if (compact && !wear) 0 else WindowInsetsCompat.Type.systemBars()
             val system = insets?.getInsets(types) ?: Insets.NONE
+            // 手势区只取底部：左右边缘也有手势检测区域，整圈套用会把圆表内容挤窄。
+            val gesture = if (wear) {
+                insets?.getInsets(WindowInsetsCompat.Type.systemGestures()) ?: Insets.NONE
+            } else {
+                Insets.NONE
+            }
             val left = max(preferred.horizontal, system.left)
             val right = max(preferred.horizontal, system.right)
             var top = max(preferred.top, system.top)
-            var bottom = max(preferred.vertical, system.bottom)
+            var bottom = max(preferred.vertical, maxOf(system.bottom, gesture.bottom))
             if (topChrome != null || bottomChrome != null) {
                 val settings = WatchDisplaySettings.load(context)
                 // Resource metrics may exclude the hidden navigation bar, making a square watch look tall or wide.
