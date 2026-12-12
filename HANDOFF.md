@@ -1,0 +1,75 @@
+# 短剧屋手表 App · 协作交接记录
+
+> 两个 WorkBuddy 在同一 `main` 分支轮流接手开发。每次接手**先读本文件**，结束前**更新本文件**。
+
+## 一、项目基线（务必确认，别推错仓库）
+
+| 项 | 值 |
+|---|---|
+| 协作仓库 | `sanshuiiii1234/djw-hgzdxg-watch`（Git 远端名 `mine`） |
+| 分支 | `main`（唯一协作分支） |
+| 应用包名 | `com.duanjuwu.watch` |
+| 源码包 | `com.hongguo.watch` |
+| 当前版本 | v2.11.3 / versionCode 45 |
+| GitHub 账号 | `sanshuiiii1234` |
+
+⚠️ **陷阱**：本仓库还有一个远端 `origin` = `jiabenguiyin/hongguo-watch`（v0.7.1，包名 `com.hongguo.watch`），那是**另一条不同的版本线，不是本项目的基线**。所有推送一律用 `mine`，**永远不要 `git push origin`**，也不要把两条线合并。
+
+## 二、轮流接手铁律（防止互相覆盖）
+
+每次接手严格按此顺序：
+
+```bash
+git fetch mine
+git pull --rebase mine main      # 已配置 rebase 优先，确保基于对方最新提交
+# ----- 读 HANDOFF.md 了解上次进度 -----
+# ----- 改动 → 验证（见下）→ commit -----
+git add -A && git commit -m "feat/fix: 说明改了什么"
+git push mine main
+# ----- 更新本文件的「当前状态/待办」→ 再 commit + push -----
+```
+
+- **先 pull 再改**：绝不在旧代码上动手，否则 push 会被拒或覆盖对方提交。
+- **小步提交**：一个改动一个 commit，别攒一堆；commit message 写清楚。
+- **改完即验证**：至少跑 `./gradlew :app:assembleRelease`（不要用全量 `test`，proxy 模块有既有错误）。
+- **交接即更新**：收工前更新本文件的「当前状态」和「待办」，让对方一眼看懂你做到哪。
+- **冲突处理**：pull --rebase 冲突时先解决冲突再 `git rebase --continue`，不要强推。
+
+## 三、当前状态
+
+- **最后提交**：`062969e` feat: 2.11.3 启用新设计品牌图标
+- **本地与 mine/main**：一致（`062969e`），工作区干净
+- **已配置**：`pull.rebase=true`、`rebase.autoStash=true`、`push.default=simple`
+- **推送凭证**：⚠️ 当前沙箱 `gh` 未登录、credential helper 无凭证；推送前需重新配置 PAT（见下）
+
+## 四、版本脉络（近期）
+
+| 版本 | 内容 |
+|---|---|
+| v2.11.3 | 启用新设计的品牌图标（桌面/开屏/应用内） |
+| v2.11.2 | 更新下载显示实时速度 |
+| v2.11.1 | 检查更新页视觉小优化 |
+| v2.11.0 | 检查更新改为独立页面、进度数字高对比 |
+| v2.10.9 | 更新下载改为应用级后台任务 + 前台服务保活 |
+
+## 五、待办 / 关注点
+
+- [ ] 配置推送凭证（PAT 需 `Contents: Read and write`；推 workflows 时还需 `Workflows: Read and write`）
+- [ ] 另一位 WorkBuddy 接手时，先在此登记「正在处理的事项」，避免两人改同一文件
+
+## 六、已确认的关键决策
+
+- 在线更新：应用内检查 + 应用内下载 + 启动静默检查；下载走镜像优先、GitHub 直连兜底。
+- 适配：单 APK 基础适配 WearOS / 方屏 / 普通手机 / 圆屏表。
+- 统计/接口：以现有实现为准，改动前先看 `data/` 与 `ui/` 对应类。
+
+## 七、推送凭证配置（换环境后必做）
+
+当前环境没有可用的 GitHub 凭证，`git push` 会报 `could not read Username`。接手方需先配置带 `repo` 权限的 PAT，例如：
+
+```bash
+git remote set-url mine https://<TOKEN>@github.com/sanshuiiii1234/djw-hgzdxg-watch.git
+# 或配置credential helper后正常 push
+```
+
+> PAT 不要写进本文件、源码或任何提交里。
