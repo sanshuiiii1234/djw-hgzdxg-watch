@@ -23,7 +23,7 @@
 | 分支 | `main`（唯一协作分支） |
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.hongguo.watch` |
-| 当前版本 | v2.11.7-beta / versionCode 49 |
+| 当前版本 | v2.11.8-beta / versionCode 50 |
 | GitHub 账号 | `sanshuiiii1234` |
 
 ⚠️ **陷阱**：本仓库还有一个远端 `origin` = `jiabenguiyin/hongguo-watch`（v0.7.1，包名 `com.hongguo.watch`），那是**另一条不同的版本线，不是本项目的基线**。所有推送一律用 `mine`，**永远不要 `git push origin`**，也不要把两条线合并。
@@ -59,8 +59,8 @@ git push mine main
 
 ## 三、当前状态
 
-- **最后提交**：A 端 beta 更新通道（本次提交，见五·C 日志）
-- **当前版本**：`2.11.7-beta` / versionCode 49（GitHub 预发布版 v2.11.7-beta，图标比例重做 + 应用内纯金三角）
+- **最后提交**：A 端「我的」页头像收敛（本次提交，见五·C 日志）
+- **当前版本**：`2.11.8-beta` / versionCode 50（GitHub 预发布版 v2.11.8-beta，「我的」页头像位收敛）
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
   - ⚠️ 历史提交的署名仍是 `jiabenguiyin`（不改历史，避免改写已推送的提交）；从现在起新提交用新署名。
@@ -72,6 +72,9 @@ git push mine main
 
 | 版本 | 内容 |
 |---|---|
+| v2.11.8-beta | 「我的」页头像位：62dp 黑底方块+金环 → 46dp 轻底圆+纯金三角，卡片留白收紧 |
+| v2.11.7-beta | 图标比例重做（自适应 42%、方块 84%），应用内换透明底金三角 |
+| v2.11.6-beta | beta 通道实测版（仅版本号递增） |
 | v2.11.5-beta | 更新检测支持 beta 通道（仅主动检查可见）+ 更新说明读 Release 正文 |
 | v2.11.4-beta | 修复自适应图标前景三角偏移偏小，重生成全套图标 |
 | v2.11.3 | 启用新设计的品牌图标（桌面/开屏/应用内） |
@@ -117,6 +120,7 @@ git push mine main
 - **A 端 / 2026-12-13 02:55** / `scripts/sync-check.sh` 第 3 项改为从 `/releases` 列表取最高版本（含预发布），避免 beta 版本被 `releases/latest` 漏掉而误报 WARN / 见本次提交
 - **A 端 / 2026-12-13 02:52** / 发 `2.11.6-beta`/48 预发布版（功能与 2.11.5-beta 一致，仅版本号递增）用于实测：装上 2.11.5-beta 后主动检查可发现 2.11.6-beta；静默检查仍不提示。实测记录见五·C 下方表格 / 见本次提交
 - **A 端 / 2026-12-13 03:02** / 图标比例重做：自适应前景三角由画布 61% 降到 42%（圆/方/圆角方均不触边），传统 mipmap 深色方块由 100% 收到 84%（四周留 8% 透明边），应用内 `brandIcon`/`appIcon` 改用新增 `drawable-*/brand_triangle.png`（透明底纯金镂空三角）；版本升 `2.11.7-beta`/49，已发预发布版；从最终 APK 解包核对比例 42%/84% 正确 / 见本次提交
+- **A 端 / 2026-12-13 03:10** / 修「我的」页头像位突兀：`mineAccountAvatar` 62dp→46dp、`bg_avatar_ring` 去掉 2dp 金色描边改 1dp #2E2E2E 轻边、未登录占位从 `ic_brand_mark`（深色圆角方块）换 `brand_triangle`（透明底纯金三角）、`bindAccountAvatar` 按状态设 12dp 留白；版本升 `2.11.8-beta`/50，已发预发布版并上传 APK / 见本次提交
 
 ## 五·D、工作前后同步确认（用户要求：每次工作前先同步，完成后再次同步）
 
@@ -127,6 +131,8 @@ git push mine main
 | A | 02:24 | 工作前 | ✅ 退出码0 WARN=0 | 图标修复开工，起点 3b1e17c 无分叉 |
 | A | 02:36 | 工作后 | ✅ | 图标修复 beta 完成，见五·C |
 | A | 02:38 | 工作前 | ✅ 退出码0 | beta 更新通道开工，起点 43c44d6 无分叉 |
+| A | 03:03 | 工作前 | ✅ | `git status/log` 确认起点 `89d1fd7` 与远端一致、工作区干净 |
+| A | 03:12 | 工作后 | 见提交后记录 | 我的页头像收敛完成，已推 `main` 并发 v2.11.8-beta |
 | A | 02:52 | 工作后 | ✅（WARN=1 预期） | beta 通道完成并已发预发布版；WARN 为「本地 beta 号 ≠ releases/latest 正式 tag」，符合预期 |
 
 ## 六、已确认的关键决策
