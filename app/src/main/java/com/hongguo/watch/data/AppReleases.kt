@@ -26,6 +26,16 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.11.8-beta",
+            date = "2026-12-13",
+            headline = "我的页头像收敛，去掉黑底金环",
+            notes = listOf(
+                "「我的」页顶部头像位：62dp 深色方块+金色描边环 → 46dp 轻底圆，不再抢眼",
+                "未登录占位改为透明底纯金镂空三角，登录后仍显示账号圆头像",
+                "卡片上下留白收紧，整块不再空荡突兀",
+            ),
+        ),
+        AppRelease(
             versionName = "2.11.7-beta",
             date = "2026-12-13",
             headline = "图标比例重做，应用内换纯金三角",

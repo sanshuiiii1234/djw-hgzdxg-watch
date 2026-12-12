@@ -574,21 +574,20 @@
                     android:gravity="center_horizontal"
                     android:orientation="vertical"
                     android:paddingHorizontal="8dp"
-                    android:paddingVertical="14dp">
+                    android:paddingVertical="12dp">
 
                     <FrameLayout
-                        android:layout_width="62dp"
-                        android:layout_height="62dp"
-                        android:background="@drawable/bg_avatar_ring"
-                        android:padding="3dp">
+                        android:layout_width="46dp"
+                        android:layout_height="46dp"
+                        android:background="@drawable/bg_avatar_ring">
 
                         <ImageView
                             android:id="@+id/mineAccountAvatar"
                             android:layout_width="match_parent"
                             android:layout_height="match_parent"
                             android:contentDescription="@null"
-                            android:scaleType="centerCrop"
-                            android:src="@drawable/ic_brand_mark" />
+                            android:scaleType="centerInside"
+                            android:src="@drawable/brand_triangle" />
                     </FrameLayout>
 
                     <TextView
