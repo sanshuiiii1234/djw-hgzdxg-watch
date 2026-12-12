@@ -233,6 +233,14 @@ class UpdateActivity : WatchDisplayActivity() {
         val percent = state.percent.coerceIn(0, 100)
         binding.progressPercent.text = getString(R.string.update_percent_big, percent)
         binding.progressBar.progress = percent
+        binding.progressSpeed.text = if (state.speedBytesPerSec > 0L) {
+            getString(
+                R.string.update_download_speed,
+                UpdateApkInstaller.formatSpeed(state.speedBytesPerSec),
+            )
+        } else {
+            getString(R.string.update_download_speed_waiting)
+        }
         binding.progressDetail.text = if (
             state.attemptTotal > 1 && state.attempt in 1..state.attemptTotal
         ) {

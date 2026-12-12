@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import androidx.core.content.FileProvider
@@ -14,6 +15,7 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.security.MessageDigest
+import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -30,6 +32,8 @@ object UpdateApkInstaller {
     private const val KEY_PENDING_CLEANUP = "pending_cleanup"
     private const val KEY_LAST_CLEANED_VERSION = "last_cleaned_version_code"
     private const val KEY_PENDING_DELETED_TOAST = "pending_deleted_toast"
+    /** 速率采样间隔：太短会让数字乱跳，太长则反应迟钝。 */
+    private const val SPEED_SAMPLE_MS = 600L
 
     private val cleanupExecutor = Executors.newSingleThreadExecutor { r ->
         Thread(r, "update-apk-cleanup").apply { isDaemon = true }
@@ -178,6 +182,17 @@ object UpdateApkInstaller {
         return base.replace(Regex("[^A-Za-z0-9._-]"), "_")
     }
 
+    /** 把字节速率格式化成紧凑文案，供进度页与通知复用。 */
+    fun formatSpeed(bytesPerSecond: Long): String = when {
+        bytesPerSecond >= 1024L * 1024L ->
+            String.format(Locale.US, "%.1f MB/s", bytesPerSecond / (1024f * 1024f))
+        bytesPerSecond >= 1024L ->
+            String.format(Locale.US, "%.0f KB/s", bytesPerSecond / 1024f)
+        bytesPerSecond > 0L ->
+            String.format(Locale.US, "%d B/s", bytesPerSecond)
+        else -> "0 KB/s"
+    }
+
     /**
      * 本地缓存是否可作为安装包复用：非空，且与发布资产 [expectedSize] / [expectedSha256] 一致。
      * [expectedSize] ≤0 时只要求文件非空；有 SHA 则再核摘要。
@@ -220,6 +235,7 @@ object UpdateApkInstaller {
     /**
      * 同步下载。返回目标文件；[cancel] 为 true 时中止并删除半成品。
      * [onProgress] 进度 0–100；未知总长时按已下字节估算上限 99。
+     * [onSpeed] 每约 600ms 回传一次平滑后的字节速率（bytes/s），换线路时回传 0。
      * [urls] 可含镜像与官方候选；按序尝试，取消时立即停止。
      * [expectedSize] / [expectedSha256] 来自 Releases 资产元数据：短包或不匹配则丢弃并试下一源。
      */
@@ -234,6 +250,7 @@ object UpdateApkInstaller {
         expectedSha256: String? = null,
         onProgress: (percent: Int) -> Unit = {},
         onStage: (attempt: Int, total: Int) -> Unit = { _, _ -> },
+        onSpeed: (bytesPerSecond: Long) -> Unit = {},
     ): File {
         val target = resolveLocalFile(context, apkName, versionName)
         if (isAcceptableApk(target, expectedSize, expectedSha256)) {
@@ -260,6 +277,7 @@ object UpdateApkInstaller {
                     expectedSize = expectedSize,
                     expectedSha256 = expectedSha256,
                     onProgress = onProgress,
+                    onSpeed = onSpeed,
                 )
             } catch (cancelled: InterruptedException) {
                 throw cancelled
@@ -278,10 +296,12 @@ object UpdateApkInstaller {
         expectedSize: Long,
         expectedSha256: String?,
         onProgress: (percent: Int) -> Unit,
+        onSpeed: (bytesPerSecond: Long) -> Unit,
     ): File {
         val partial = File(target.parentFile, "${target.name}.part")
         if (partial.exists()) partial.delete()
         onProgress(0)
+        onSpeed(0L)
 
         val request = Request.Builder()
             .url(url)
@@ -311,6 +331,9 @@ object UpdateApkInstaller {
                         val buf = ByteArray(16 * 1024)
                         var complete = 0L
                         var lastPercent = -1
+                        var lastTick = SystemClock.elapsedRealtime()
+                        var lastSampledBytes = 0L
+                        var smoothedSpeed = 0L
                         while (true) {
                             if (cancel.get()) {
                                 throw InterruptedException("cancelled")
@@ -330,6 +353,20 @@ object UpdateApkInstaller {
                             if (percent != lastPercent) {
                                 lastPercent = percent
                                 onProgress(percent)
+                            }
+                            // 按真实经过时间采样并轻度平滑，避免速度数字来回乱跳。
+                            val now = SystemClock.elapsedRealtime()
+                            val elapsed = now - lastTick
+                            if (elapsed >= SPEED_SAMPLE_MS) {
+                                val instant = (complete - lastSampledBytes) * 1000L / elapsed
+                                smoothedSpeed = if (smoothedSpeed <= 0L) {
+                                    instant
+                                } else {
+                                    (smoothedSpeed * 6 + instant * 4) / 10
+                                }
+                                onSpeed(smoothedSpeed)
+                                lastTick = now
+                                lastSampledBytes = complete
                             }
                         }
                         output.flush()

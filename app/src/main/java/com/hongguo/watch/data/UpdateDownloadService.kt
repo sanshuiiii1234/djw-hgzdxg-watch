@@ -12,6 +12,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.hongguo.watch.R
+import com.hongguo.watch.data.UpdateApkInstaller
 import com.hongguo.watch.ui.UpdateActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -112,7 +113,16 @@ class UpdateDownloadService : Service() {
                 val label = if (state.attemptTotal > 1 && state.attempt in 1..state.attemptTotal) {
                     getString(R.string.remote_update_download_connecting, state.attempt, state.attemptTotal)
                 } else {
-                    getString(R.string.remote_update_download_percent, state.percent)
+                    val percentText = getString(R.string.remote_update_download_percent, state.percent)
+                    if (state.speedBytesPerSec > 0L) {
+                        getString(
+                            R.string.remote_update_download_speed_inline,
+                            percentText,
+                            UpdateApkInstaller.formatSpeed(state.speedBytesPerSec),
+                        )
+                    } else {
+                        percentText
+                    }
                 }
                 builder.setContentTitle(getString(R.string.remote_update_bg_title, state.versionName))
                     .setContentText(label)

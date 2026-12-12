@@ -26,6 +26,15 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.11.2",
+            date = "2026-12-13",
+            headline = "下载速度实时可见",
+            notes = listOf(
+                "更新下载页新增实时下载速度，进度一目了然",
+                "通知栏同步显示百分比与下载速度",
+            ),
+        ),
+        AppRelease(
             versionName = "2.11.1",
             date = "2026-12-12",
             headline = "更新页视觉小优化",

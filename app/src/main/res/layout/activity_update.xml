@@ -178,6 +178,17 @@
                     android:progressBackgroundTint="@color/episode_normal" />
 
                 <TextView
+                    android:id="@+id/progressSpeed"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_gravity="center_horizontal"
+                    android:layout_marginTop="6dp"
+                    android:fontFamily="sans-serif"
+                    android:includeFontPadding="false"
+                    android:textColor="@color/accent"
+                    android:textSize="16sp" />
+
+                <TextView
                     android:id="@+id/progressDetail"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"

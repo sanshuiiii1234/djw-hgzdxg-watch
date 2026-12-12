@@ -27,6 +27,7 @@ object UpdateDownloadManager {
         val totalBytes: Long = 0L,
         val attempt: Int = 0,
         val attemptTotal: Int = 0,
+        val speedBytesPerSec: Long = 0L,
         val message: String? = null,
         val apkPath: String? = null,
         /** 每次状态推进递增，供 UI 去重终态提示（避免一次失败弹多次）。 */
@@ -82,6 +83,12 @@ object UpdateDownloadManager {
                         if (cur.status == Status.DOWNLOADING) {
                             val shown = maxOf(raw, cur.percent).coerceIn(0, 100)
                             if (shown != cur.percent) emit(cur.copy(percent = shown))
+                        }
+                    },
+                    onSpeed = { bps ->
+                        val cur = _state.value
+                        if (cur.status == Status.DOWNLOADING && cur.speedBytesPerSec != bps) {
+                            emit(cur.copy(speedBytesPerSec = bps))
                         }
                     },
                 )
