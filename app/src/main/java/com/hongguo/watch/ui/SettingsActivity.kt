@@ -392,7 +392,7 @@ class SettingsActivity : WatchDisplayActivity() {
             .setNegativeButton(R.string.update_cancel, null)
             .create()
         dialog.setOnDismissListener { if (!finished) cancel.set(true) }
-        dialog.show()
+        WatchAlertDialogs.show(this, dialog)
 
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
