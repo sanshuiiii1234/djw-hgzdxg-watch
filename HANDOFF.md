@@ -23,7 +23,7 @@
 | 分支 | `main`（唯一协作分支） |
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.hongguo.watch` |
-| 当前版本 | v2.11.12-beta / versionCode 54 |
+| 当前版本 | v2.12.0 / versionCode 56（正式版） |
 | GitHub 账号 | `sanshuiiii1234` |
 
 ⚠️ **陷阱**：本仓库还有一个远端 `origin` = `jiabenguiyin/hongguo-watch`（v0.7.1，包名 `com.hongguo.watch`），那是**另一条不同的版本线，不是本项目的基线**。所有推送一律用 `mine`，**永远不要 `git push origin`**，也不要把两条线合并。
@@ -59,8 +59,8 @@ git push mine main
 
 ## 三、当前状态
 
-- **最后提交**：A 端「我的」页头像收敛（本次提交，见五·C 日志）
-- **当前版本**：`2.11.12-beta` / versionCode 54（GitHub 预发布版 v2.11.12-beta，修复切页跳动）
+- **最后提交**：A 端发布 v2.12.0 正式版（本次提交，见五·C 日志）
+- **当前版本**：`2.12.0` / versionCode 56（GitHub **正式版** v2.12.0，`releases/latest` 已指向它）
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
   - ⚠️ 历史提交的署名仍是 `jiabenguiyin`（不改历史，避免改写已推送的提交）；从现在起新提交用新署名。
@@ -72,6 +72,8 @@ git push mine main
 
 | 版本 | 内容 |
 |---|---|
+| v2.12.0 | **正式版**：图标几何重做 / 全局动效 / 切页淡出淡入 / beta 通道 / 检查更新镜像优先，2.11.4–2.11.13 的 beta 线就此收口 |
+| v2.11.13-beta | 检查更新改镜像优先（gh-proxy 代理 API），修复国内连不上 |
 | v2.11.12-beta | 修复切页时旧页被布局重排带着上移：改为淡出到黑→换布局→淡入，任何一帧只有一层可见 |
 | v2.11.11-beta | 一级页面交叉淡化：上层淡入/淡出接管交接，下层视差位移；标题换字淡变 |
 | v2.11.10-beta | 全局动效：首屏逐张上浮、底栏胶囊弹跳、卡片按压回弹；首页/我的切换方向对调 |
@@ -136,6 +138,8 @@ git push mine main
 - **A 端 / 2026-12-13 03:48** / 修复切页跳动：根因是切「我的」时 `searchRow`/`categoryScroll`/`homeNavScroll` 被 GONE，`LinearLayout` 重排使内容区整体上移约 60dp，而交叉淡化让旧页仍可见，于是看到首页「跳」到上方。改为 `fadeThrough`（`PAGE_FADE_OUT_MS=100` 淡出到黑 → 切换布局 → `PAGE_FADE_IN_MS=190` 淡入），并加 `abortFade()` 处理连点；`animatePageIn` 的 `startAlpha` 由 0.3 改 0、位移 20dp→12dp；版本升 `2.11.12-beta`/54 / 见本次提交
 - **B 端 / 2026-12-13 04:20** / 发布 `v2.11.13-beta` 预发布版（Release id 479802106，资产 `hongguo-watch-2.11.13-beta-universal.apk` 17.53MB）。实测验证：镜像可代理 `/releases?per_page=5` 列表并读到 2.11.13-beta、`releases/latest` 仍指向 v2.11.3（正式通道未污染）、镜像分片下载 HTTP 206 可用；同步更新 `dist/SHA256SUMS.txt` 与 `PROJECT.md` §3 / 见本次提交
 
+- **A 端 / 2026-12-13 04:40** / 发布 `2.12.0` **正式版**（versionCode 56）：内容为 2.11.4→2.11.13 全部 beta 收口（图标外接圆几何、我的页头像收敛、全局动效、首页/我的方向对调+淡出淡入+切页跳动修复、beta 通道、镜像优先检查）；`assembleRelease` + `testReleaseUnitTest` 475 用例全通过；Release id 479817424、资产 `hongguo-watch-2.12.0-universal.apk` 17.53MB；实测 `releases/latest` 已由 v2.11.3 切到 **v2.12.0**，下载直链 HTTP 200 / 18380464 字节 / 见本次提交
+
 ## 五·D、工作前后同步确认（用户要求：每次工作前先同步，完成后再次同步）
 
 | 端 | 时间 | 阶段 | sync-check 结果 | 说明 |
@@ -158,6 +162,8 @@ git push mine main
 | A | 02:52 | 工作后 | ✅（WARN=1 预期） | beta 通道完成并已发预发布版；WARN 为「本地 beta 号 ≠ releases/latest 正式 tag」，符合预期 |
 | B | 04:14 | 工作前 | ✅ 退出码0 WARN=1 | 起点 `cca83d6` 与远端一致；WARN 同上（本地 2.11.13-beta 未发 Release） |
 | B | 04:21 | 工作后 | ✅ 退出码0 WARN=0 | 已发 `v2.11.13-beta` 预发布版并上传资产；WARN 消除 |
+| A | 04:26 | 工作前 | ✅ | 起点 `097d338`，pull 无变更 |
+| A | 04:40 | 工作后 | 见提交后记录 | 发布 v2.12.0 正式版，latest 已指向正式版 |
 
 ## 六、已确认的关键决策
 

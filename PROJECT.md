@@ -15,7 +15,7 @@
 | 应用名 / 定位 | 短剧屋（红果短剧手表版，非官方开源客户端） |
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.hongguo.watch` |
-| 当前版本 | v2.11.12-beta / versionCode 54（beta 测试版，切页先淡出到黑再换布局，修复首页上移） |
+| 当前版本 | v2.12.0 / versionCode 56（**正式版**，`releases/latest` 指向它） |
 | 上游项目 | `jiabenguiyin/hongguo-watch`（原作者 张の梦想，GPL-3.0） |
 | 短剧屋更新群 | QQ 1139828358（本分支安装包只在此 + GitHub Releases 发布） |
 | 上游交流群 | QQ 1130845653（原作者维护，与短剧屋无关） |
@@ -74,14 +74,14 @@
 
 | 项 | 值 |
 |---|---|
-| 最新预发布 | `v2.11.13-beta`「修复国内检查更新失败」，发布 2026-12-13 |
-| 最新正式版 | `v2.11.3`「全新应用图标」，发布 2026-12-12（`releases/latest` 指向它） |
-| 资产 | `hongguo-watch-2.11.13-beta-universal.apk`，17.53 MB（含 armeabi-v7a + arm64-v8a） |
-| 本地交付 APK | `/workspace/短剧屋-2.11.13-beta.apk`，17.53 MB |
-| SHA-256 | `672504ffcee01adf7f80ad8d6cd00ef32bb6a5c3ffbceaa8238f103773c70464` |
+| 最新正式版 | **`v2.12.0`**「正式版：新图标、全局动效、更新通道」，发布 2026-12-13（`releases/latest` 指向它） |
+| 最新预发布 | `v2.11.13-beta`「修复国内检查更新失败」，发布 2026-12-13（已被 v2.12.0 收口） |
+| 资产 | `hongguo-watch-2.12.0-universal.apk`，17.53 MB（含 armeabi-v7a + arm64-v8a） |
+| 本地交付 APK | `/workspace/短剧屋-v2.12.0-正式版.apk`，17.53 MB |
+| SHA-256 | `314573f55ce9e99f785350a00922e8c41091e83f3982f2a4e7d2e6b52d8f9d80` |
 | 签名指纹 SHA-256 | `33:B2:1E:34:D8:19:88:2B:C0:77:D9:0F:FF:82:5D:0A:59:F7:D7:C5:C2:FE:E4:2B:0F:DB:86:65:73:0D:17:60` |
 | 签名方案 | Releases/debug/无正式钥的 release 统一用 `signing/debug.keystore`（公开，可覆盖安装）；正式钥走 `WATCH_RELEASE_*` |
-| 校验文件 | `dist/SHA256SUMS.txt`（已同步 2.11.13-beta；2.10.8 旧包同目录保留） |
+| 校验文件 | 见 Release 资产与本文 SHA-256（dist 为本地临时目录，不入库） |
 
 > beta 通道说明：`prerelease=true` 的 Release **不会**被 `releases/latest` 返回，因此正式用户完全不受影响；只有用户主动点「检查更新」（`includePrerelease=true`，走 `/releases` 列表）才会看到 beta。
 
