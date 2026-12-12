@@ -1,0 +1,236 @@
+package com.hongguo.watch.data
+
+import android.content.Context
+import com.hongguo.watch.BuildConfig
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import org.json.JSONObject
+import java.util.concurrent.TimeUnit
+
+/**
+ * 在线更新：从 GitHub Releases 读取最新版本，拼出 APK 下载地址。
+ *
+ * 检查优先走 API（能拿到资产大小与摘要）；API 被限流或不可达时，
+ * 退到 `releases/latest` 的 302 跳转，只解析 tag 并按约定拼资产名。
+ * 下载本身交给 [UpdateApkInstaller]，它已支持多源回退、进度与校验。
+ */
+object RemoteUpdate {
+    const val REPO = "sanshuiiii1234/djw-hgzdxg-watch"
+    const val PAGE_LATEST = "https://github.com/$REPO/releases/latest"
+
+    private const val API_LATEST = "https://api.github.com/repos/$REPO/releases/latest"
+    private const val PREFS = "remote_update"
+    private const val KEY_LAST_CHECK = "last_check_at"
+    private const val KEY_PENDING_VERSION = "pending_version"
+    private const val KEY_PENDING_TAG = "pending_tag"
+
+    /** 静默检查间隔：一天一次。 */
+    private const val CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
+
+    /** 国内直连 GitHub 常失败，按序尝试这些前缀。 */
+    private val MIRRORS = listOf(
+        "https://ghfast.top/",
+        "https://gh-proxy.com/",
+        "https://ghproxy.net/",
+    )
+
+    val client: OkHttpClient = OkHttpClient.Builder()
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(25, TimeUnit.SECONDS)
+        .callTimeout(40, TimeUnit.SECONDS)
+        .followRedirects(true)
+        .followSslRedirects(true)
+        .build()
+
+    data class Release(
+        val versionName: String,
+        val tag: String,
+        val assetName: String?,
+        val assetSize: Long,
+        val assetDigest: String?,
+        val notes: List<String>,
+        val pageUrl: String,
+    ) {
+        /** 直连优先，随后逐个镜像；同一下载路径加上镜像前缀。 */
+        val downloadUrls: List<String>
+            get() {
+                val name = assetName ?: "hongguo-watch-$versionName-universal.apk"
+                return buildDownloadUrls(tag, name)
+            }
+    }
+
+    sealed class CheckResult {
+        data class Newer(val release: Release) : CheckResult()
+        data class UpToDate(val release: Release?) : CheckResult()
+        data class Failed(val message: String) : CheckResult()
+    }
+
+    /** `v2.10.5` / `2.10.5` / `version 2.10.5` → [2, 10, 5]；解析不了返回 null。 */
+    fun parseVersion(text: String): List<Int>? {
+        val match = Regex("(\\d+(?:\\.\\d+)+)").find(text.trim()) ?: return null
+        val parts = match.groupValues[1].split('.').mapNotNull { it.toIntOrNull() }
+        return parts.ifEmpty { null }
+    }
+
+    /** 语义版本比较；缺位按 0 处理，`2.10.10` 大于 `2.10.9`。 */
+    fun isNewer(candidate: String, current: String): Boolean {
+        val a = parseVersion(candidate) ?: return false
+        val b = parseVersion(current) ?: return false
+        val size = maxOf(a.size, b.size)
+        for (i in 0 until size) {
+            val x = a.getOrElse(i) { 0 }
+            val y = b.getOrElse(i) { 0 }
+            if (x != y) return x > y
+        }
+        return false
+    }
+
+    /** 从 `.../releases/tag/v2.10.5` 取 `v2.10.5`。 */
+    fun parseTagFromLocation(location: String?): String? {
+        val path = location?.substringBefore('?')?.trimEnd('/') ?: return null
+        val marker = "/tag/"
+        val idx = path.indexOf(marker)
+        if (idx < 0) return null
+        val tag = path.substring(idx + marker.length).trim('/')
+        return tag.ifBlank { null }
+    }
+
+    fun buildDownloadUrls(tag: String, assetName: String): List<String> {
+        val direct = "https://github.com/$REPO/releases/download/$tag/$assetName"
+        return buildList {
+            add(direct)
+            MIRRORS.forEach { add(it + direct) }
+        }
+    }
+
+    /** 阻塞检查，调用方放在 IO 线程。 */
+    fun checkLatest(): CheckResult {
+        val viaApi = runCatching { fetchViaApi() }.getOrNull()
+        if (viaApi != null) {
+            return if (isNewer(viaApi.versionName, BuildConfig.VERSION_NAME)) {
+                CheckResult.Newer(viaApi)
+            } else {
+                CheckResult.UpToDate(viaApi)
+            }
+        }
+        val tag = runCatching { fetchLatestTag() }.getOrNull()
+            ?: return CheckResult.Failed("无法连接更新服务")
+        val version = parseVersion(tag)?.joinToString(".") ?: return CheckResult.Failed("版本号解析失败")
+        val release = Release(
+            versionName = version,
+            tag = tag,
+            assetName = "hongguo-watch-$version-universal.apk",
+            assetSize = 0L,
+            assetDigest = null,
+            notes = builtInNotes(version),
+            pageUrl = "https://github.com/$REPO/releases/tag/$tag",
+        )
+        return if (isNewer(version, BuildConfig.VERSION_NAME)) {
+            CheckResult.Newer(release)
+        } else {
+            CheckResult.UpToDate(release)
+        }
+    }
+
+    private fun fetchViaApi(): Release? {
+        val request = Request.Builder()
+            .url(API_LATEST)
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", "HongguoWatch/${BuildConfig.VERSION_NAME}")
+            .get()
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return null
+            val text = response.body?.string().orEmpty()
+            val json = JSONObject(text)
+            val tag = json.optString("tag_name").ifBlank { return null }
+            val version = parseVersion(tag) ?: return null
+            val versionName = version.joinToString(".")
+            var assetName: String? = null
+            var assetSize = 0L
+            var digest: String? = null
+            val assets = json.optJSONArray("assets")
+            if (assets != null) {
+                var fallback: JSONObject? = null
+                for (i in 0 until assets.length()) {
+                    val item = assets.optJSONObject(i) ?: continue
+                    val name = item.optString("name")
+                    if (!name.endsWith(".apk", ignoreCase = true)) continue
+                    if (name.contains("universal", ignoreCase = true)) {
+                        assetName = name
+                        assetSize = item.optLong("size", 0L)
+                        digest = item.optString("digest")
+                            .takeIf { it.startsWith("sha256:") }
+                            ?.removePrefix("sha256:")
+                        break
+                    }
+                    if (fallback == null) fallback = item
+                }
+                if (assetName == null && fallback != null) {
+                    assetName = fallback.optString("name")
+                    assetSize = fallback.optLong("size", 0L)
+                    digest = fallback.optString("digest")
+                        .takeIf { it.startsWith("sha256:") }
+                        ?.removePrefix("sha256:")
+                }
+            }
+            return Release(
+                versionName = versionName,
+                tag = tag,
+                assetName = assetName,
+                assetSize = assetSize,
+                assetDigest = digest,
+                notes = builtInNotes(versionName),
+                pageUrl = "https://github.com/$REPO/releases/tag/$tag",
+            )
+        }
+    }
+
+    private fun fetchLatestTag(): String? {
+        val noRedirect = client.newBuilder().followRedirects(false).followSslRedirects(false).build()
+        val request = Request.Builder()
+            .url(PAGE_LATEST)
+            .header("User-Agent", "HongguoWatch/${BuildConfig.VERSION_NAME}")
+            .get()
+            .build()
+        noRedirect.newCall(request).execute().use { response ->
+            val location = response.header("Location")
+            return parseTagFromLocation(location)
+        }
+    }
+
+    private fun builtInNotes(version: String): List<String> =
+        AppReleases.ALL.firstOrNull { it.versionName == version }?.notes.orEmpty()
+
+    // ---- 静默检查状态 ----
+
+    fun shouldAutoCheck(context: Context): Boolean {
+        val last = prefs(context).getLong(KEY_LAST_CHECK, 0L)
+        return System.currentTimeMillis() - last >= CHECK_INTERVAL_MS
+    }
+
+    fun markChecked(context: Context) {
+        prefs(context).edit().putLong(KEY_LAST_CHECK, System.currentTimeMillis()).apply()
+    }
+
+    fun savePending(context: Context, release: Release) {
+        prefs(context).edit()
+            .putString(KEY_PENDING_VERSION, release.versionName)
+            .putString(KEY_PENDING_TAG, release.tag)
+            .apply()
+    }
+
+    fun pendingVersion(context: Context): String? =
+        prefs(context).getString(KEY_PENDING_VERSION, null)
+            ?.takeIf { isNewer(it, BuildConfig.VERSION_NAME) }
+
+    fun clearPending(context: Context) {
+        prefs(context).edit()
+            .remove(KEY_PENDING_VERSION)
+            .remove(KEY_PENDING_TAG)
+            .apply()
+    }
+
+    private fun prefs(context: Context) =
+        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+}

@@ -28,6 +28,7 @@ import androidx.recyclerview.widget.StaggeredGridLayoutManager
 import com.hongguo.watch.HongguoWatchApp
 import com.hongguo.watch.R
 import com.hongguo.watch.data.ChaseUpdatePolicy
+import com.hongguo.watch.data.RemoteUpdate
 import com.hongguo.watch.data.UpdateApkInstaller
 import com.hongguo.watch.data.cache.VideoCacheEntry
 import com.hongguo.watch.data.cache.VideoCacheManager
@@ -332,6 +333,12 @@ class MainActivity : WatchDisplayActivity() {
             showLibrary(segment = LibrarySegmentPolicy.Segment.OFFLINE)
         }
         binding.mineResumeCard.setOnClickListener { openMineResume() }
+        binding.mineUpdateCard.setOnClickListener {
+            startActivity(
+                Intent(this, SettingsActivity::class.java)
+                    .putExtra(SettingsActivity.EXTRA_CHECK_UPDATE, true),
+            )
+        }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -479,6 +486,24 @@ class MainActivity : WatchDisplayActivity() {
                         Toast.LENGTH_SHORT,
                     ).show()
                 }
+            }
+        }
+        // 在线更新：每天最多静默检查一次，只写入待提示版本，不打断使用
+        lifecycleScope.launch(Dispatchers.IO) {
+            if (RemoteUpdate.shouldAutoCheck(this@MainActivity)) {
+                val result = runCatching { RemoteUpdate.checkLatest() }.getOrNull()
+                when (result) {
+                    is RemoteUpdate.CheckResult.Newer -> {
+                        RemoteUpdate.markChecked(this@MainActivity)
+                        RemoteUpdate.savePending(this@MainActivity, result.release)
+                    }
+                    is RemoteUpdate.CheckResult.UpToDate -> {
+                        RemoteUpdate.markChecked(this@MainActivity)
+                        RemoteUpdate.clearPending(this@MainActivity)
+                    }
+                    else -> Unit
+                }
+                withContext(Dispatchers.Main) { refreshMineUpdateCard() }
             }
         }
         if (WatchDisplaySettings.load(this) != lastDisplaySettings) {
@@ -850,6 +875,18 @@ class MainActivity : WatchDisplayActivity() {
         if (switching) animatePageIn(binding.mineContent, fromRight = !returning)
         renderMineAccount(container.redfruitAccount.status.value)
         refreshMineResume()
+        refreshMineUpdateCard()
+    }
+
+    /** 有静默检查发现的待更新版本时显示入口，否则整行隐藏。 */
+    private fun refreshMineUpdateCard() {
+        val version = RemoteUpdate.pendingVersion(this)
+        if (version == null) {
+            binding.mineUpdateCard.visibility = View.GONE
+            return
+        }
+        binding.mineUpdateTitle.text = getString(R.string.mine_update_title, version)
+        binding.mineUpdateCard.visibility = View.VISIBLE
     }
 
     private fun renderMineAccount(state: RedfruitAccountState) {

@@ -13,6 +13,8 @@ import android.text.InputType
 import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,6 +32,7 @@ import com.hongguo.watch.data.AppReleases
 import com.hongguo.watch.data.DiagUploader
 import com.hongguo.watch.data.LocalUpdate
 import com.hongguo.watch.data.PlaybackRoutePreference
+import com.hongguo.watch.data.RemoteUpdate
 import com.hongguo.watch.data.SettingsStore
 import com.hongguo.watch.data.UpdateApkInstaller
 import com.hongguo.watch.databinding.ActivitySettingsBinding
@@ -43,6 +46,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.URI
+import java.util.concurrent.atomic.AtomicBoolean
 
 class SettingsActivity : WatchDisplayActivity() {
     private lateinit var binding: ActivitySettingsBinding
@@ -194,6 +198,9 @@ class SettingsActivity : WatchDisplayActivity() {
             startActivity(Intent(this, AboutActivity::class.java))
         }
         binding.checkUpdateButton.setOnClickListener { checkForUpdate() }
+        if (intent?.getBooleanExtra(EXTRA_CHECK_UPDATE, false) == true) {
+            binding.checkUpdateButton.post { checkForUpdate() }
+        }
         binding.uploadDiagButton.setOnClickListener { confirmUploadDiagnostics() }
 
         binding.clearHistoryButton.setOnClickListener {
@@ -288,6 +295,36 @@ class SettingsActivity : WatchDisplayActivity() {
 
     private fun checkForUpdate() {
         if (updateChecking) return
+        updateChecking = true
+        binding.checkUpdateButton.isEnabled = false
+        Toast.makeText(this, R.string.checking_update, Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching { RemoteUpdate.checkLatest() }
+                    .getOrElse { RemoteUpdate.CheckResult.Failed(it.message.orEmpty()) }
+            }
+            updateChecking = false
+            if (isFinishing) return@launch
+            binding.checkUpdateButton.isEnabled = true
+            when (result) {
+                is RemoteUpdate.CheckResult.Newer -> {
+                    RemoteUpdate.clearPending(this@SettingsActivity)
+                    showRemoteUpdate(result.release)
+                }
+                is RemoteUpdate.CheckResult.UpToDate -> {
+                    RemoteUpdate.clearPending(this@SettingsActivity)
+                    toast(getString(R.string.remote_update_latest_body, BuildConfig.VERSION_NAME))
+                }
+                is RemoteUpdate.CheckResult.Failed -> {
+                    toast(getString(R.string.remote_update_offline))
+                    scanLocalWithPermission()
+                }
+            }
+        }
+    }
+
+    /** 在线检查不可用时退回本地安装包扫描；读公共目录才需要存储权限。 */
+    private fun scanLocalWithPermission() {
         if (Build.VERSION.SDK_INT in Build.VERSION_CODES.M..Build.VERSION_CODES.S_V2 &&
             ContextCompat.checkSelfPermission(
                 this,
@@ -298,6 +335,132 @@ class SettingsActivity : WatchDisplayActivity() {
             return
         }
         startLocalScan()
+    }
+
+    private fun showRemoteUpdate(release: RemoteUpdate.Release) {
+        val notes = release.notes.ifEmpty {
+            AppReleases.ALL.firstOrNull { it.versionName == release.versionName }?.notes.orEmpty()
+        }
+        val body = buildString {
+            append(
+                getString(
+                    R.string.update_available_meta,
+                    BuildConfig.VERSION_NAME,
+                    release.versionName,
+                ),
+            )
+            append("\n\n")
+            if (notes.isEmpty()) {
+                append(getString(R.string.local_update_no_notes))
+            } else {
+                notes.forEach { append("· ").append(it).append('\n') }
+            }
+        }.trim()
+        val dialog = WatchAlertDialogs.builder(this)
+            .setTitle(getString(R.string.update_available_title, release.versionName))
+            .setMessage(body)
+            .setPositiveButton(R.string.remote_update_download_action) { _, _ ->
+                downloadRemote(release)
+            }
+            .setNeutralButton(R.string.remote_update_open_page) { _, _ -> openReleasePage() }
+            .setNegativeButton(R.string.update_cancel, null)
+            .create()
+        showWatchDialog(dialog)
+    }
+
+    private fun downloadRemote(release: RemoteUpdate.Release) {
+        val cancel = AtomicBoolean(false)
+        var finished = false
+        val pad = (16 * resources.displayMetrics.density).toInt()
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, pad, pad, pad)
+        }
+        val bar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            progress = 0
+        }
+        val label = TextView(this).apply {
+            text = getString(R.string.remote_update_downloading)
+            setPadding(0, pad / 2, 0, 0)
+        }
+        container.addView(bar)
+        container.addView(label)
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(getString(R.string.update_available_title, release.versionName))
+            .setView(container)
+            .setNegativeButton(R.string.update_cancel, null)
+            .create()
+        dialog.setOnDismissListener { if (!finished) cancel.set(true) }
+        dialog.show()
+
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    UpdateApkInstaller.download(
+                        context = this@SettingsActivity,
+                        url = release.downloadUrls.first(),
+                        apkName = release.assetName,
+                        versionName = release.versionName,
+                        cancel = cancel,
+                        urls = release.downloadUrls,
+                        expectedSize = release.assetSize,
+                        expectedSha256 = release.assetDigest,
+                        onProgress = { percent ->
+                            runOnUiThread {
+                                if (!cancel.get() && dialog.isShowing) {
+                                    bar.progress = percent
+                                    label.text = getString(
+                                        R.string.remote_update_download_percent,
+                                        percent,
+                                    )
+                                }
+                            }
+                        },
+                    )
+                }
+            }
+            finished = true
+            runCatching { dialog.dismiss() }
+            if (isFinishing || cancel.get()) return@launch
+            result.onSuccess { file ->
+                try {
+                    UpdateApkInstaller.install(this@SettingsActivity, file, cleanupAfter = false)
+                } catch (e: SecurityException) {
+                    toast(getString(R.string.update_install_permission))
+                } catch (e: Exception) {
+                    toast(
+                        getString(
+                            R.string.update_install_failed,
+                            e.message ?: getString(R.string.error_generic),
+                        ),
+                    )
+                }
+            }.onFailure { error ->
+                showDownloadFailed(error.message)
+            }
+        }
+    }
+
+    private fun showDownloadFailed(message: String?) {
+        val dialog = WatchAlertDialogs.builder(this)
+            .setTitle(R.string.remote_update_download_failed_title)
+            .setMessage(
+                getString(
+                    R.string.remote_update_download_failed_body,
+                    message ?: getString(R.string.error_generic),
+                ),
+            )
+            .setPositiveButton(R.string.remote_update_open_page) { _, _ -> openReleasePage() }
+            .setNegativeButton(R.string.update_cancel, null)
+            .create()
+        showWatchDialog(dialog)
+    }
+
+    private fun openReleasePage() {
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(RemoteUpdate.PAGE_LATEST)))
+        }.onFailure { toast(getString(R.string.error_generic)) }
     }
 
     private fun startLocalScan() {
@@ -807,6 +970,11 @@ class SettingsActivity : WatchDisplayActivity() {
         DecodePath.AUTO -> R.string.setting_decode_status_auto
         DecodePath.HARDWARE -> R.string.setting_decode_status_hw
         DecodePath.SOFTWARE -> R.string.setting_decode_status_sw
+    }
+
+    companion object {
+        /** 从「我的」页更新卡片进来时自动触发一次检查。 */
+        const val EXTRA_CHECK_UPDATE = "check_update"
     }
 
 }

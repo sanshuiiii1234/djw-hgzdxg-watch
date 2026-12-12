@@ -26,6 +26,19 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.10.6",
+            date = "2026-12-12",
+            headline = "在线检查更新回来了",
+            notes = listOf(
+                "设置 → 检查更新：直接比对 GitHub Releases 的最新版本，比当前新就提示下载",
+                "确认更新后应用内下载安装包，显示下载进度，支持取消；直连失败自动换镜像线路",
+                "安装前校验安装包大小与摘要，装完自动清理残留文件",
+                "启动时每天静默检查一次，「我的」页出现「发现新版本」入口，不打断观看",
+                "连不上更新服务时退回原来的本地安装包扫描，不会卡在转圈",
+            ),
+        ),
+
+        AppRelease(
             versionName = "2.10.5",
             date = "2026-12-12",
             headline = "页内动画补全",
