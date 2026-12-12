@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.11.12-beta",
+            date = "2026-12-13",
+            headline = "修复切页时首页跳动",
+            notes = listOf(
+                "根因：切「我的」要收起搜索栏与分类栏，内容区整体上移，和淡化同帧就被看见了",
+                "改为先淡出到黑、在全黑那一帧换布局、再淡入新页，任何一帧都只有一层可见",
+                "首页 / 我的 / 收藏 / 历史 / 离线 五个入口的来回切换都走同一套顺序",
+                "淡化期间连点会被忽略或收尾，不会两个转场抢同一层",
+            ),
+        ),
+        AppRelease(
             versionName = "2.11.11-beta",
             date = "2026-12-13",
             headline = "页面切换改为淡出淡入",

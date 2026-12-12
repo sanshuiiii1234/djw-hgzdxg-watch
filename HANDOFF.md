@@ -23,7 +23,7 @@
 | 分支 | `main`（唯一协作分支） |
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.hongguo.watch` |
-| 当前版本 | v2.11.11-beta / versionCode 53 |
+| 当前版本 | v2.11.12-beta / versionCode 54 |
 | GitHub 账号 | `sanshuiiii1234` |
 
 ⚠️ **陷阱**：本仓库还有一个远端 `origin` = `jiabenguiyin/hongguo-watch`（v0.7.1，包名 `com.hongguo.watch`），那是**另一条不同的版本线，不是本项目的基线**。所有推送一律用 `mine`，**永远不要 `git push origin`**，也不要把两条线合并。
@@ -60,7 +60,7 @@ git push mine main
 ## 三、当前状态
 
 - **最后提交**：A 端「我的」页头像收敛（本次提交，见五·C 日志）
-- **当前版本**：`2.11.11-beta` / versionCode 53（GitHub 预发布版 v2.11.11-beta，页面切换淡出淡入）
+- **当前版本**：`2.11.12-beta` / versionCode 54（GitHub 预发布版 v2.11.12-beta，修复切页跳动）
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
   - ⚠️ 历史提交的署名仍是 `jiabenguiyin`（不改历史，避免改写已推送的提交）；从现在起新提交用新署名。
@@ -72,6 +72,7 @@ git push mine main
 
 | 版本 | 内容 |
 |---|---|
+| v2.11.12-beta | 修复切页时旧页被布局重排带着上移：改为淡出到黑→换布局→淡入，任何一帧只有一层可见 |
 | v2.11.11-beta | 一级页面交叉淡化：上层淡入/淡出接管交接，下层视差位移；标题换字淡变 |
 | v2.11.10-beta | 全局动效：首屏逐张上浮、底栏胶囊弹跳、卡片按压回弹；首页/我的切换方向对调 |
 | v2.11.9-beta | 三角按外接圆重建：三顶点到圆边等距（桌面/自适应/应用内统一），我的页三角放大 pad7 |
@@ -131,6 +132,8 @@ git push mine main
 
 - **A 端 / 2026-12-13 03:36** / 切换衔接改用淡出淡入：新增 `fadeIntoMine`/`fadeOutOfMine`（`mineContent` 在 FrameLayout 中 z 序高于列表，故只动上层 alpha、下层保持 1 做视差，避免双层同降叠出黑帧）；`showHome` 的进入动画移到 `applyHomeChrome()` 之后并区分 `leavingMine`；`showLibrary` 的 `MINE→LIBRARY` 走 `fadeOutOfMine`；新增 `setPageTitle` 让标题换字上浮淡入；`mineContent` 补 `@color/bg` 底色避免淡化时与列表叠影；两层动画前先 `cancel` 并复位 alpha/translation，快速来回切不叠偏；版本升 `2.11.11-beta`/53，已发预发布版 / 见本次提交
 
+- **A 端 / 2026-12-13 03:48** / 修复切页跳动：根因是切「我的」时 `searchRow`/`categoryScroll`/`homeNavScroll` 被 GONE，`LinearLayout` 重排使内容区整体上移约 60dp，而交叉淡化让旧页仍可见，于是看到首页「跳」到上方。改为 `fadeThrough`（`PAGE_FADE_OUT_MS=100` 淡出到黑 → 切换布局 → `PAGE_FADE_IN_MS=190` 淡入），并加 `abortFade()` 处理连点；`animatePageIn` 的 `startAlpha` 由 0.3 改 0、位移 20dp→12dp；版本升 `2.11.12-beta`/54 / 见本次提交
+
 ## 五·D、工作前后同步确认（用户要求：每次工作前先同步，完成后再次同步）
 
 | 端 | 时间 | 阶段 | sync-check 结果 | 说明 |
@@ -148,6 +151,8 @@ git push mine main
 | A | 03:34 | 工作后 | ✅ | 全局动效与方向对调完成，`5b26a2b` 已推，发 v2.11.10-beta |
 | A | 03:35 | 工作前 | ✅ | 起点 `6ac9058`，pull 无变更 |
 | A | 03:38 | 工作后 | ✅ | 交叉淡化完成，`2a46f31` 已推，发 v2.11.11-beta |
+| A | 03:41 | 工作前 | ✅ | 起点 `a537855`，pull 无变更 |
+| A | 03:49 | 工作后 | ✅ | 切页跳动修复，发 v2.11.12-beta |
 | A | 02:52 | 工作后 | ✅（WARN=1 预期） | beta 通道完成并已发预发布版；WARN 为「本地 beta 号 ≠ releases/latest 正式 tag」，符合预期 |
 
 ## 六、已确认的关键决策
