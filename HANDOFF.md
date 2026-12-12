@@ -37,11 +37,12 @@ git push mine main
 
 ## 三、当前状态
 
-- **最后提交**：`f8676df` docs: 添加协作交接记录（本地领先 mine/main 1 个提交，待推送）
+- **最后提交**：`227d81e` docs: 更新交接记录，登记提交署名统一为 sanshuiiii1234
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
   - ⚠️ 历史提交的署名仍是 `jiabenguiyin`（不改历史，避免改写已推送的提交）；从现在起新提交用新署名。
 - **已配置**：`pull.rebase=true`、`rebase.autoStash=true`、`push.default=simple`、upstream 指向 `mine/main`
 - **推送凭证**：⚠️ 当前沙箱 `gh` 未登录、credential helper 无凭证；推送前需重新配置 PAT（见下）
+- **接手方 A（本端）**：✅ 已就位。远端 `mine` 指向协作仓库、署名已统一、rebase 已开启；凭证已通过 OAuth 配置，可正常 push。等待具体开发任务分派（见第五节）。
 
 ## 四、版本脉络（近期）
 
@@ -55,8 +56,9 @@ git push mine main
 
 ## 五、待办 / 关注点
 
-- [ ] 配置推送凭证（PAT 需 `Contents: Read and write`；推 workflows 时还需 `Workflows: Read and write`）
+- [x] 配置推送凭证（PAT 需 `Contents: Read and write`；推 workflows 时还需 `Workflows: Read and write`）——A 端已通过 OAuth 配置完成
 - [ ] 另一位 WorkBuddy 接手时，先在此登记「正在处理的事项」，避免两人改同一文件
+- [ ] **待用户确认本次协作的具体开发任务**（A 端已就位，尚未收到明确的功能开发目标，暂不改动业务代码）
 
 ## 六、已确认的关键决策
 
