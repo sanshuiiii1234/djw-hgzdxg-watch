@@ -12,7 +12,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.hongguo.watch.R
-import com.hongguo.watch.ui.SettingsActivity
+import com.hongguo.watch.ui.UpdateActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,12 +45,11 @@ class UpdateDownloadService : Service() {
                 return START_NOT_STICKY
             }
             ACTION_OPEN -> {
-                // 通知点击：透传到设置页，页面依据当前状态弹安装 / 失败提示
+                // 通知点击：回到独立更新页，页面依据当前全局状态恢复进度 / 安装 / 失败提示
                 runCatching {
                     startActivity(
-                        Intent(this, SettingsActivity::class.java).apply {
+                        Intent(this, UpdateActivity::class.java).apply {
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                            putExtra(SettingsActivity.EXTRA_RESUME_UPDATE, true)
                         },
                     )
                 }

@@ -333,12 +333,7 @@ class MainActivity : WatchDisplayActivity() {
             showLibrary(segment = LibrarySegmentPolicy.Segment.OFFLINE)
         }
         binding.mineResumeCard.setOnClickListener { openMineResume() }
-        binding.mineUpdateCard.setOnClickListener {
-            startActivity(
-                Intent(this, SettingsActivity::class.java)
-                    .putExtra(SettingsActivity.EXTRA_CHECK_UPDATE, true),
-            )
-        }
+        binding.mineUpdateCard.setOnClickListener { UpdateActivity.start(this) }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {

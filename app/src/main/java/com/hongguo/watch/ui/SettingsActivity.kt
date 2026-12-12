@@ -207,14 +207,13 @@ class SettingsActivity : WatchDisplayActivity() {
         binding.aboutButton.setOnClickListener {
             startActivity(Intent(this, AboutActivity::class.java))
         }
-        binding.checkUpdateButton.setOnClickListener { checkForUpdate() }
-        if (intent?.getBooleanExtra(EXTRA_CHECK_UPDATE, false) == true) {
-            binding.checkUpdateButton.post { checkForUpdate() }
-        }
-        // 订阅应用级下载状态：从任意入口下载都能在此恢复进度 / 终态提示。
-        observeDownloadState()
-        if (intent?.getBooleanExtra(EXTRA_RESUME_UPDATE, false) == true) {
-            binding.checkUpdateButton.post { resumeUpdateFromNotification() }
+        // 检查 / 下载 / 安装统一走独立页面，避免误触弹窗空白导致关闭。
+        binding.checkUpdateButton.setOnClickListener { UpdateActivity.start(this) }
+        if (intent?.getBooleanExtra(EXTRA_CHECK_UPDATE, false) == true ||
+            intent?.getBooleanExtra(EXTRA_RESUME_UPDATE, false) == true
+        ) {
+            // 兼容旧入口（主页卡片 / 前台服务通知）：统一转到更新页处理检查与恢复。
+            binding.checkUpdateButton.post { UpdateActivity.start(this) }
         }
         binding.uploadDiagButton.setOnClickListener { confirmUploadDiagnostics() }
 

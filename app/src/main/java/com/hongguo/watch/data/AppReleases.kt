@@ -26,6 +26,18 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.11.0",
+            date = "2026-12-12",
+            headline = "更新改为独立页面",
+            notes = listOf(
+                "检查更新进入独立页面，不再用弹窗，误触空白不会再意外关闭",
+                "检查、下载、安装全流程都在页面内完成，切换带过渡动画",
+                "下载进度换成大号高对比数字，黑色小字看不清的问题已修正",
+                "后台下载与通知保活保持不变，退出页面仍继续下载",
+            ),
+        ),
+
+        AppRelease(
             versionName = "2.10.9",
             date = "2026-12-12",
             headline = "后台下载不再中断",

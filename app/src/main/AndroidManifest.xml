@@ -94,6 +94,12 @@
             android:screenOrientation="portrait" />
 
         <activity
+            android:name=".ui.UpdateActivity"
+            android:theme="@style/Theme.HongguoWatch.Settings"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <activity
             android:name=".ui.FavoritesFoldersActivity"
             android:theme="@style/Theme.HongguoWatch.Settings"
             android:exported="false"

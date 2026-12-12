@@ -480,6 +480,12 @@
     <string name="local_update_no_picker">手表上没有文件选择器，请把安装包放进 Download 目录后重试</string>
     <string name="local_update_scanning">正在查找安装包…</string>
     <string name="checking_update">正在检查更新…</string>
+    <!-- 独立更新页：检查 / 下载 / 安装都在页面内，不用弹窗 -->
+    <string name="update_page_title">检查更新</string>
+    <string name="update_apk_size">安装包大小 %1$s</string>
+    <string name="update_percent_big">%1$d%%</string>
+    <string name="update_retry">重新检查</string>
+    <string name="remote_update_offline_body">连不上更新服务。可以手动选取安装包，或打开下载页。</string>
     <string name="update_available_title">发现新版本 %1$s</string>
     <string name="update_available_meta">当前 %1$s · 最新 %2$s</string>
     <string name="update_install_apk">立即安装</string>
