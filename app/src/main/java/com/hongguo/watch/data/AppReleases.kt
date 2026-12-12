@@ -26,6 +26,16 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.11.4-beta",
+            date = "2026-12-13",
+            headline = "图标修正 beta",
+            notes = listOf(
+                "修复自适应图标前景未居中、三角偏移偏小的问题",
+                "重新生成全套图标：深色渐变底 + 金色立体播放三角，圆屏/方屏/自适应统一",
+                "此为 beta 测试版，用于验证图标显示效果",
+            ),
+        ),
+        AppRelease(
             versionName = "2.11.3",
             date = "2026-12-13",
             headline = "全新应用图标",
