@@ -13,8 +13,8 @@ android {
         applicationId = "com.duanjuwu.watch"
         minSdk = 24
         targetSdk = 34
-        versionCode = 38
-        versionName = "2.10.6"
+        versionCode = 39
+        versionName = "2.10.7"
         resourceConfigurations += listOf("zh", "en")
         // 自建诊断服务 base（可含非标准端口）。默认生产：http://121.4.26.60:18766
         // 环境变量 HG_DIAG_UPLOAD_URL 可覆盖；空字符串强制粘贴降级。切勿把密钥写进仓库 / APK。
@@ -172,6 +172,8 @@ dependencies {
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
     implementation("com.google.android.material:material:1.12.0")
+    // WearOS 环境模式（AOD）：非 Wear 设备上是安全空实现，单 APK 兼容。
+    implementation("androidx.wear:wear:1.3.0")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
 

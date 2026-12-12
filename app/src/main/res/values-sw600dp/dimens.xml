@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 平板 / 折叠屏展开：内容宽度已在代码中限到 520dp，这里只再放宽字号与间距。 -->
+    <dimen name="watch_pad">12dp</dimen>
+    <dimen name="watch_pad_tight">8dp</dimen>
+    <dimen name="watch_control_h">52dp</dimen>
+    <dimen name="watch_play_h">60dp</dimen>
+    <dimen name="watch_top_h">44dp</dimen>
+    <dimen name="watch_title">18sp</dimen>
+    <dimen name="watch_body">16sp</dimen>
+    <dimen name="watch_meta">14sp</dimen>
+    <dimen name="watch_cover_w">64dp</dimen>
+    <dimen name="watch_cover_h">84dp</dimen>
+    <dimen name="watch_banner_h">160dp</dimen>
+    <dimen name="watch_episode_h">50dp</dimen>
+    <dimen name="watch_tab_h">56dp</dimen>
+    <dimen name="splash_mark_max_size">240dp</dimen>
+    <dimen name="splash_title_size">27sp</dimen>
+</resources>

@@ -26,6 +26,20 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.10.7",
+            date = "2026-12-12",
+            headline = "手机与 WearOS 适配",
+            notes = listOf(
+                "单 APK 同时适配手机、方屏手表、圆屏手表与 WearOS，不再把 360dp 的手机误判成手表",
+                "手机竖屏内容居中限宽，播放与设置页按手机尺寸放大字号和触控区，平板另有一档尺寸",
+                "手机跟随系统旋转设置，横屏播放自动适配；手表仍锁竖屏避免腕姿翻转",
+                "WearOS 底部手势条避让，底栏不再被系统手势区盖住",
+                "WearOS 进入 AOD 息屏常亮时暂停播放并隐藏画面，抬腕退出后自动恢复",
+                "160–192dp 的超小圆表收紧间距与控件，避免内容互相挤压",
+            ),
+        ),
+
+        AppRelease(
             versionName = "2.10.6",
             date = "2026-12-12",
             headline = "在线检查更新回来了",

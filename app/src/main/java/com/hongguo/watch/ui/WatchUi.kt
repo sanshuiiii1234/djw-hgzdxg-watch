@@ -2,11 +2,13 @@ package com.hongguo.watch.ui
 
 import android.app.Activity
 import android.content.Context
+import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.Point
 import android.os.Build
 import android.util.TypedValue
+import android.view.Gravity
 import android.view.RoundedCorner
 import android.view.View
 import android.view.ViewGroup
@@ -32,19 +34,14 @@ object WatchUi {
         return (metrics.heightPixels / metrics.density).roundToInt()
     }
 
-    fun isCompactWatch(context: Context): Boolean {
-        val platform = context.applicationContext.resources
-        val density = platform.displayMetrics.density
-        val metrics = context.resources.displayMetrics
-        val shortest = (min(metrics.widthPixels, metrics.heightPixels) / density).roundToInt()
-        val config = platform.configuration
-        val smallSquare = max(metrics.widthPixels, metrics.heightPixels) <= 600 &&
-            WatchDisplayGeometry.isNearlySquare(metrics.widthPixels, metrics.heightPixels)
-        return shortest <= 360 ||
-            smallSquare ||
-            config.smallestScreenWidthDp in 1..360 ||
-            (config.uiMode and Configuration.UI_MODE_TYPE_MASK) == Configuration.UI_MODE_TYPE_WATCH
-    }
+    /**
+     * 是否按紧凑手表版式处理。普通手机（含 360dp 宽）不再落进这个分支，
+     * 否则会忽略系统栏 inset、边距按手表收紧、系统栏隐藏后底栏被手势条盖住。
+     */
+    fun isCompactWatch(context: Context): Boolean = DeviceFormDetector.isWatch(context)
+
+    /** 设备形态：手机 / 方屏表 / 圆屏表 / WearOS。 */
+    internal fun deviceForm(context: Context): DeviceForm = DeviceFormDetector.of(context)
 
     /**
      * 自动圆屏检测。仅信任系统 [Configuration.isScreenRound]；
@@ -143,6 +140,43 @@ object WatchUi {
         return preferred.coerceAtMost((availableWidthDp(context) / 43).coerceAtLeast(2))
     }
 
+    /**
+     * 统一旋转策略：手表锁竖屏，避免腕姿变化把界面翻过来；手机跟随用户旋转设置。
+     * 播放器会用 [PlayerActivity] 自己的横屏逻辑覆盖这里的结果。
+     */
+    fun applyOrientation(activity: Activity) {
+        activity.requestedOrientation = when (deviceForm(activity)) {
+            DeviceForm.PHONE -> ActivityInfo.SCREEN_ORIENTATION_USER
+            else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        }
+    }
+
+    /**
+     * 手机竖屏时把手表版式居中限宽，避免选集网格与播放控件被拉到整屏宽度。
+     * 窗口背景与内容同为 @color/bg，两侧留白不会有割裂感；横屏与手表不受影响。
+     */
+    fun applyContentWidth(activity: Activity, root: View) {
+        if (deviceForm(activity) != DeviceForm.PHONE) return
+        if (activity.resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT) return
+        val sw = activity.resources.configuration.smallestScreenWidthDp
+        val maxDp = when {
+            sw >= 600 -> 520
+            sw >= 400 -> 400
+            else -> return // 窄手机本身就是手表尺寸，无需再收
+        }
+        val maxPx = dp(activity, maxDp.toFloat())
+        val lp = root.layoutParams ?: return
+        if (lp is android.widget.FrameLayout.LayoutParams) {
+            if (lp.width == maxPx && lp.gravity == Gravity.CENTER_HORIZONTAL) return
+            lp.width = maxPx
+            lp.gravity = Gravity.CENTER_HORIZONTAL
+        } else {
+            if (lp.width == maxPx) return
+            lp.width = maxPx
+        }
+        root.layoutParams = lp
+    }
+
     fun applyImmersive(activity: Activity) {
         val window = activity.window
         // 与 fitsSystemWindows=false 一致：内容可画入系统栏区域，由各页自行 padding。
@@ -189,8 +223,11 @@ object WatchUi {
             val context = view.context
             val preferred = preferredInsets(context)
             val compact = isCompactWatch(context)
+            val wear = deviceForm(context) == DeviceForm.WEAR_OS
+            // 手表隐藏系统栏，但 WearOS 3+ 底部还有手势条；不避让会被底 Tab 盖住。
             val types = WindowInsetsCompat.Type.displayCutout() or
-                if (compact) 0 else WindowInsetsCompat.Type.systemBars()
+                if (compact && !wear) 0 else WindowInsetsCompat.Type.systemBars() or
+                if (wear) WindowInsetsCompat.Type.systemGestures() else 0
             val system = insets?.getInsets(types) ?: Insets.NONE
             val left = max(preferred.horizontal, system.left)
             val right = max(preferred.horizontal, system.right)

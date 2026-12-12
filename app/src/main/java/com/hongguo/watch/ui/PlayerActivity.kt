@@ -266,6 +266,8 @@ class PlayerActivity : WatchDisplayActivity() {
     private var seasonPrepared = false
     /** 手表默认竖屏；可切横屏（传感器横屏，允许倒装）。 */
     private var landscapePreferred = false
+    /** 进入 AOD 前是否在播放，退出后据此恢复；避免手表息屏常亮烧屏。 */
+    private var ambientPaused = false
 
     private enum class GestureMode { NONE, BOOST, PINCH, PAN, SEEK, BRIGHTNESS, VOLUME }
 
@@ -1097,12 +1099,53 @@ class PlayerActivity : WatchDisplayActivity() {
         }
     }
 
-    private fun applyRequestedOrientation(announce: Boolean) {
-        requestedOrientation = if (landscapePreferred) {
-            // sensorLandscape：允许倒装横屏，手表腕姿更友好
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    /**
+     * WearOS AOD：屏幕低亮常亮，视频继续刷帧会烧屏、耗电。
+     * 暂停并隐藏画面与控件；退出 AOD 后恢复原来的播放状态。
+     */
+    override fun onAmbientEntered() {
+        if (!::binding.isInitialized || ambientPaused) return
+        ambientPaused = isActivelyPlaying()
+        if (ambientPaused) {
+            pauseActive()
+            saveProgress(force = true)
+        }
+        binding.playerView.visibility = View.INVISIBLE
+        binding.controlsOverlay.visibility = View.GONE
+        binding.miniProgress.visibility = View.GONE
+        binding.brightnessMeter.visibility = View.GONE
+        binding.volumeMeter.visibility = View.GONE
+        hideGestureHint()
+        updatePlayPause()
+    }
+
+    override fun onAmbientExited() {
+        if (!::binding.isInitialized) return
+        binding.playerView.visibility = View.VISIBLE
+        if (locked) {
+            binding.controlsOverlay.visibility = View.GONE
+            showUnlockChip(autoHide = true)
         } else {
-            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            showControls(autoHide = true)
+        }
+        if (ambientPaused) {
+            ambientPaused = false
+            playActive()
+            updatePlayPause()
+        }
+    }
+
+    private fun applyRequestedOrientation(announce: Boolean) {
+        requestedOrientation = when {
+            landscapePreferred -> {
+                // sensorLandscape：允许倒装横屏，手表腕姿更友好
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            }
+            DeviceFormDetector.of(this) == DeviceForm.PHONE -> {
+                // 手机跟随用户旋转设置，横屏由 configuration 驱动布局调整
+                ActivityInfo.SCREEN_ORIENTATION_USER
+            }
+            else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         }
         binding.rotateButton.contentDescription = getString(
             if (landscapePreferred) R.string.rotate_portrait else R.string.rotate_landscape,

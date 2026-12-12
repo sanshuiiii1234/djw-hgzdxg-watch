@@ -2,6 +2,7 @@ package com.hongguo.watch.ui
 
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
 
 abstract class WatchDisplayActivity : AppCompatActivity() {
@@ -20,9 +21,34 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
         super.attachBaseContext(if (useCustomDisplaySize) appliedDisplay.withDisplayResources(newBase) else newBase)
     }
 
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WatchUi.applyOrientation(this)
+        if (DeviceFormDetector.isWearOs(this)) {
+            WearAmbient.install(
+                this,
+                object : WearAmbient.Callback {
+                    override fun onEnterAmbient() = onAmbientEntered()
+                    override fun onExitAmbient() = onAmbientExited()
+                },
+            )
+        }
+    }
+
+    /** 进入 AOD：子类隐藏动态内容；默认无操作。 */
+    protected open fun onAmbientEntered() = Unit
+
+    /** 退出 AOD：子类恢复内容；默认无操作。 */
+    protected open fun onAmbientExited() = Unit
+
     override fun onContentChanged() {
         super.onContentChanged()
         PageAnim.ensureOpaque(this)
+        // 手机竖屏限宽居中；手表保持全宽。必须在 setContentView 之后，故放这里。
+        (findViewById<android.view.View>(android.R.id.content) as? android.view.ViewGroup)
+            ?.getChildAt(0)?.let { root ->
+            WatchUi.applyContentWidth(this, root)
+        }
         tryPrepareEnter()
     }
 

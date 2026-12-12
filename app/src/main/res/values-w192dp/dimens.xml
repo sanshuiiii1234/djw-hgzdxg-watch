@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 超小圆表（如 160–192dp 的 WearOS 圆表）：收紧间距与控件，防止内容互相挤压。 -->
+    <dimen name="watch_pad">4dp</dimen>
+    <dimen name="watch_pad_tight">3dp</dimen>
+    <dimen name="watch_control_h">40dp</dimen>
+    <dimen name="watch_play_h">46dp</dimen>
+    <dimen name="watch_seek_h">20dp</dimen>
+    <dimen name="watch_top_h">32dp</dimen>
+    <dimen name="watch_title">13sp</dimen>
+    <dimen name="watch_body">12sp</dimen>
+    <dimen name="watch_meta">10sp</dimen>
+    <dimen name="watch_cover_w">38dp</dimen>
+    <dimen name="watch_cover_h">50dp</dimen>
+    <dimen name="watch_banner_h">96dp</dimen>
+    <dimen name="watch_rank_w">18dp</dimen>
+    <dimen name="watch_chip_pad_h">7dp</dimen>
+    <dimen name="watch_chip_pad_v">5dp</dimen>
+    <dimen name="watch_chip_min_h">32dp</dimen>
+    <dimen name="watch_episode_h">36dp</dimen>
+    <dimen name="watch_tab_h">40dp</dimen>
+    <dimen name="watch_safe_inset_min">6dp</dimen>
+    <dimen name="watch_corner_inset_min">10dp</dimen>
+    <dimen name="splash_content_pad_h">10dp</dimen>
+    <dimen name="splash_mark_max_size">120dp</dimen>
+    <dimen name="splash_title_size">16sp</dimen>
+    <dimen name="splash_subtitle_size">11sp</dimen>
+</resources>

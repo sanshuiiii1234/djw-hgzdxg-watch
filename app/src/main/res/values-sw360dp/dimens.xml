@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      手机 / 大屏方屏设备：默认那套尺寸是按 160–320dp 手表调的，
+      在 360dp+ 的手机上会显得过小、触控区偏窄。这里统一放大到 Material 推荐的可点面积。
+      内容宽度另由 WatchUi.applyContentWidth 限制并居中，不会把控件拉散。
+    -->
+    <dimen name="watch_pad">9dp</dimen>
+    <dimen name="watch_pad_tight">6dp</dimen>
+    <dimen name="watch_control_h">48dp</dimen>
+    <dimen name="watch_play_h">56dp</dimen>
+    <dimen name="watch_seek_h">24dp</dimen>
+    <dimen name="watch_top_h">40dp</dimen>
+    <dimen name="watch_title">17sp</dimen>
+    <dimen name="watch_body">15sp</dimen>
+    <dimen name="watch_meta">13sp</dimen>
+    <dimen name="watch_cover_w">56dp</dimen>
+    <dimen name="watch_cover_h">74dp</dimen>
+    <dimen name="watch_banner_h">140dp</dimen>
+    <dimen name="watch_rank_w">28dp</dimen>
+    <dimen name="watch_chip_pad_h">12dp</dimen>
+    <dimen name="watch_chip_pad_v">8dp</dimen>
+    <dimen name="watch_chip_min_h">42dp</dimen>
+    <dimen name="watch_episode_h">46dp</dimen>
+    <dimen name="watch_tab_h">52dp</dimen>
+    <dimen name="watch_safe_inset_min">12dp</dimen>
+    <dimen name="watch_corner_inset_min">18dp</dimen>
+    <dimen name="splash_content_pad_h">18dp</dimen>
+    <dimen name="splash_mark_max_size">200dp</dimen>
+    <dimen name="splash_title_size">24sp</dimen>
+    <dimen name="splash_subtitle_size">14sp</dimen>
+</resources>
