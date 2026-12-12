@@ -1109,6 +1109,10 @@ class MainActivity : WatchDisplayActivity() {
             return
         }
         mine.visibility = View.VISIBLE
+        // 清掉上一轮没跑完的位移，来回快切时两层不会叠着偏
+        WatchMotion.cancel(list)
+        list.translationX = 0f
+        list.alpha = 1f
         // 下层跟着同向轻移一段，制造前后层次；alpha 不动，避免双重淡出
         WatchMotion.enter(
             view = list,
@@ -1145,6 +1149,13 @@ class MainActivity : WatchDisplayActivity() {
         // applyHomeChrome / showLibrary 可能已经把上层藏掉，这里恢复成"可见但即将淡出"
         mine.visibility = View.VISIBLE
         list.visibility = View.VISIBLE
+        // 复位两层属性：上层接着从"完全不透明"开始淡出，下层从现在的位置归位
+        WatchMotion.cancel(mine)
+        mine.alpha = 1f
+        mine.translationX = 0f
+        WatchMotion.cancel(list)
+        list.translationX = 0f
+        list.alpha = 1f
         if (!WatchMotion.enabled()) {
             mine.visibility = View.GONE
             return

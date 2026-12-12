@@ -129,7 +129,7 @@ git push mine main
 
 - **A 端 / 2026-12-13 03:32** / 全局动效：`WatchMotion` 增加 `delayMs`/`bump`/`press`/`release` 与 `View.attachPressFeedback()`；首屏卡片逐张上浮（最多 8 张、间隔 28ms）；底栏选中胶囊弹跳；首页卡片与「我的」入口按压回弹；首页↔我的方向对调——`animatePageIn` 参数改为语义明确的 `fromLeft`（Slide 表示运动方向，原 `fromRight` 名实相反），回首页左侧进、进我的右侧进，库页/分段方向一并校正；版本升 `2.11.10-beta`/52，已发预发布版 / 见本次提交
 
-- **A 端 / 2026-12-13 03:36** / 切换衔接改用淡出淡入：新增 `fadeIntoMine`/`fadeOutOfMine`（`mineContent` 在 FrameLayout 中 z 序高于列表，故只动上层 alpha、下层保持 1 做视差，避免双层同降叠出黑帧）；`showHome` 的进入动画移到 `applyHomeChrome()` 之后并区分 `leavingMine`；`showLibrary` 的 `MINE→LIBRARY` 走 `fadeOutOfMine`；新增 `setPageTitle` 让标题换字上浮淡入；`mineContent` 补 `@color/bg` 底色避免淡化时与列表叠影；版本升 `2.11.11-beta`/53，已发预发布版 / 见本次提交
+- **A 端 / 2026-12-13 03:36** / 切换衔接改用淡出淡入：新增 `fadeIntoMine`/`fadeOutOfMine`（`mineContent` 在 FrameLayout 中 z 序高于列表，故只动上层 alpha、下层保持 1 做视差，避免双层同降叠出黑帧）；`showHome` 的进入动画移到 `applyHomeChrome()` 之后并区分 `leavingMine`；`showLibrary` 的 `MINE→LIBRARY` 走 `fadeOutOfMine`；新增 `setPageTitle` 让标题换字上浮淡入；`mineContent` 补 `@color/bg` 底色避免淡化时与列表叠影；两层动画前先 `cancel` 并复位 alpha/translation，快速来回切不叠偏；版本升 `2.11.11-beta`/53，已发预发布版 / 见本次提交
 
 ## 五·D、工作前后同步确认（用户要求：每次工作前先同步，完成后再次同步）
 
