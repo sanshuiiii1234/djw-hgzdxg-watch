@@ -323,6 +323,7 @@ class SeriesListAdapter(
             6 -> LoadingFooterHolder(ItemLoadingFooterBinding.inflate(inflater, parent, false))
             else -> ItemHolder(ItemSeriesBinding.inflate(inflater, parent, false))
         }
+        holder.itemView.attachPressFeedback()
         return holder
     }
 

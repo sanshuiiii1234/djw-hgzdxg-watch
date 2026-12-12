@@ -59,6 +59,8 @@ class MainActivity : WatchDisplayActivity() {
     private var mode = Mode.HOME
     /** 清空重拉后，等首批真实内容提交时做一次入场浮现（追加续页不播）。 */
     private var listEnterPending = false
+    /** 底栏上次点亮的 Tab（0 首页 / 1 我的），用于只在真正切换时播放弹跳。 */
+    private var lastBottomTabIndex = -1
     private var lastBackAt = 0L
     private var librarySegment = LibrarySegmentPolicy.Segment.FAVORITES
     private var homeNav = HomeNav.RECOMMEND
@@ -334,6 +336,15 @@ class MainActivity : WatchDisplayActivity() {
         }
         binding.mineResumeCard.setOnClickListener { openMineResume() }
         binding.mineUpdateCard.setOnClickListener { UpdateActivity.start(this) }
+        // 「我的」页各入口统一按压反馈，跟首页卡片手感一致
+        listOf(
+            binding.mineAccountEntry,
+            binding.mineGridFavorites,
+            binding.mineGridHistory,
+            binding.mineGridOffline,
+            binding.mineResumeCard,
+            binding.mineUpdateCard,
+        ).forEach { it.attachPressFeedback() }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -641,8 +652,8 @@ class MainActivity : WatchDisplayActivity() {
         mode = Mode.HOME
         if (switchingToHome && !fromSwipe) {
             binding.swipeRefresh.visibility = View.VISIBLE
-            // 从「我的」或库页返回首页：内容从左侧推回
-            animatePageIn(binding.swipeRefresh, fromRight = false)
+            // 从「我的」或库页回到首页（往左退）：内容从左侧推回来
+            animatePageIn(binding.swipeRefresh, fromLeft = true)
         }
         exitLibraryEditMode(reload = false)
         binding.libraryBackButton.visibility = View.GONE
@@ -850,8 +861,6 @@ class MainActivity : WatchDisplayActivity() {
 
     private fun showMine() {
         val switching = mode != Mode.MINE
-        // 从收藏 / 历史 / 离线退回「我的」属于返回，内容从左侧进
-        val returning = mode == Mode.LIBRARY
         if (mode == Mode.HOME) captureHomeFeedMemory()
         mode = Mode.MINE
         exitLibraryEditMode(reload = false)
@@ -875,7 +884,9 @@ class MainActivity : WatchDisplayActivity() {
         binding.emptyView.visibility = View.GONE
         binding.loading.visibility = View.GONE
         binding.mineContent.visibility = View.VISIBLE
-        if (switching) animatePageIn(binding.mineContent, fromRight = !returning)
+        // 「我的」与首页平级、位于首页右侧：从首页进入时从左侧推入，
+        // 从库页退回「我的」同属"回到我的"，方向一致
+        if (switching) animatePageIn(binding.mineContent, fromLeft = false)
         renderMineAccount(container.redfruitAccount.status.value)
         refreshMineResume()
         refreshMineUpdateCard()
@@ -1038,15 +1049,18 @@ class MainActivity : WatchDisplayActivity() {
     }
 
     /**
-     * 页内一级切换（首页 / 我的 / 库页）：平移一小段并淡入，方向与 Activity 转场一致。
+     * 页内一级切换（首页 / 我的 / 库页）：新内容从 [fromLeft] 指定的一侧滑入一小段并淡入。
+     *
+     * 注意 [WatchMotion.Slide] 表示**运动方向**：从左侧进入 = 向右运动 = [WatchMotion.Slide.RIGHT]。
+     * 这里用 [fromLeft] 把"从哪边进来"讲清楚，避免再被 fromRight 绕晕。
      *
      * 不能用 view.animate()：手表 ROM 把 animator_duration_scale 置 0，
      * ValueAnimator 会直接跳到终态，看起来就是硬切。改走 [WatchMotion] 的帧驱动。
      */
-    private fun animatePageIn(view: View, fromRight: Boolean) {
+    private fun animatePageIn(view: View, fromLeft: Boolean) {
         WatchMotion.enter(
             view = view,
-            from = if (fromRight) WatchMotion.Slide.RIGHT else WatchMotion.Slide.LEFT,
+            from = if (fromLeft) WatchMotion.Slide.RIGHT else WatchMotion.Slide.LEFT,
             distanceDp = 20f,
             durationMs = 240L,
             // 旧内容刚消失，从 0 起会闪一帧黑；留一点底透明度更像交叉淡入
@@ -1054,15 +1068,38 @@ class MainActivity : WatchDisplayActivity() {
         )
     }
 
-    /** 新一批内容到达：整块从下方 10dp 浮现，避免"啪"一下铺满。 */
+    /** 新一批内容到达：可见卡片依次从下方浮现，避免"啪"一下铺满。 */
     private fun playListEnter() {
-        WatchMotion.enter(
-            view = binding.seriesList,
-            from = WatchMotion.Slide.UP,
-            distanceDp = 10f,
-            durationMs = 200L,
-            startAlpha = 0.3f,
-        )
+        val list = binding.seriesList
+        if (!WatchMotion.enabled()) {
+            WatchMotion.settle(list)
+            return
+        }
+        // 列表容器本身先回到静止态（清掉上一轮残留的位移），只让卡片逐张进场
+        WatchMotion.settle(list)
+        val visible = list.childCount
+        if (visible <= 0) {
+            WatchMotion.enter(
+                view = list,
+                from = WatchMotion.Slide.UP,
+                distanceDp = 10f,
+                durationMs = 200L,
+                startAlpha = 0.3f,
+            )
+            return
+        }
+        val n = minOf(visible, 8)
+        for (i in 0 until n) {
+            val child = list.getChildAt(i) ?: continue
+            WatchMotion.enter(
+                view = child,
+                from = WatchMotion.Slide.UP,
+                distanceDp = 9f,
+                durationMs = 230L,
+                startAlpha = 0.25f,
+                delayMs = i * 28L,
+            )
+        }
     }
 
     private fun highlightHomeNav() {
@@ -1919,14 +1956,14 @@ class MainActivity : WatchDisplayActivity() {
         hideKeyboard()
         binding.mineContent.visibility = View.GONE
         binding.swipeRefresh.visibility = View.VISIBLE
-        // 从「我的」进入库页：内容从右侧推入；
-        // 已在库页时切换收藏 / 历史 / 离线：按分段顺序决定推入方向，与左右滑动一致
+        // 从「我的」进入库页（往右走）：内容从右侧推入；
+        // 已在库页时切换收藏 / 历史 / 离线：往右切从右侧进，往左切从左侧进，与左右滑动一致
         if (switching) {
-            animatePageIn(binding.swipeRefresh, fromRight = true)
+            animatePageIn(binding.swipeRefresh, fromLeft = false)
         } else if (switchingSegment && !fromSwipe) {
             animatePageIn(
                 binding.swipeRefresh,
-                fromRight = segment.ordinal > previousSegment.ordinal,
+                fromLeft = segment.ordinal < previousSegment.ordinal,
             )
         }
         binding.homeNavScroll.visibility = View.GONE
@@ -3102,6 +3139,24 @@ class MainActivity : WatchDisplayActivity() {
         // 设置是独立页面（SettingsActivity），底栏不高亮。
         style(binding.tabSetup, false)
         style(binding.tabSettings, mine || library)
+
+        // 切换 Tab 时选中胶囊轻弹一下（开关关闭时 bump 内部直接跳过）
+        val index = when {
+            home -> 0
+            mine || library -> 1
+            else -> -1
+        }
+        if (index != lastBottomTabIndex) {
+            val target = when (index) {
+                0 -> binding.tabHome
+                1 -> binding.tabSettings
+                else -> null
+            }
+            if (target != null && lastBottomTabIndex >= 0) {
+                WatchMotion.bump(target, fromScale = 0.9f, durationMs = 200L)
+            }
+            lastBottomTabIndex = index
+        }
     }
 
     private fun hideKeyboard() {

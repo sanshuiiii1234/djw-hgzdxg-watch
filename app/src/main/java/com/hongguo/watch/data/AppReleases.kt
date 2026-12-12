@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.11.10-beta",
+            date = "2026-12-13",
+            headline = "全局动效 + 首页/我的切换方向对调",
+            notes = listOf(
+                "首页 ↔ 我的 平移动画方向对调：进「我的」从右侧推入，回首页从左侧退回",
+                "库页与收藏/历史/离线分段切换方向一并校正，往右走从右侧进、往左走从左侧进",
+                "新内容首屏卡片逐张上浮（最多 8 张、每张错开 28ms），不再整块铺满",
+                "底栏切换时选中胶囊轻弹一下；首页卡片与「我的」各入口按下微缩、松手回弹",
+            ),
+        ),
+        AppRelease(
             versionName = "2.11.9-beta",
             date = "2026-12-13",
             headline = "三角几何修正：三个角到圆边等距",

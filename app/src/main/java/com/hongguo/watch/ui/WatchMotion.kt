@@ -41,6 +41,7 @@ object WatchMotion {
         distanceDp: Float = 10f,
         durationMs: Long = CONTENT_MS,
         startAlpha: Float = 0f,
+        delayMs: Long = 0L,
         onEnd: () -> Unit = {},
     ): Boolean {
         if (!enabled()) {
@@ -56,7 +57,7 @@ object WatchMotion {
             view.alpha = startAlpha + (1f - startAlpha) * e
             view.translationX = dx * (1f - e)
             view.translationY = dy * (1f - e)
-        }) {
+        }, delayMs = delayMs) {
             settle(view)
             onEnd()
         }
@@ -156,6 +157,46 @@ object WatchMotion {
         }
     }
 
+    /** 选中态反馈：只做缩放弹一下，不动透明度（用于底部 Tab、分段控件）。 */
+    fun bump(view: View, fromScale: Float = 0.88f, durationMs: Long = 180L) {
+        if (!enabled()) return
+        val s0 = fromScale.coerceAtMost(1f)
+        view.scaleX = s0
+        view.scaleY = s0
+        start(view, durationMs, ::easeOut, { e ->
+            val s = s0 + (1f - s0) * e
+            view.scaleX = s
+            view.scaleY = s
+        }, end = { view.scaleX = 1f; view.scaleY = 1f })
+    }
+
+    /** 按下：轻微缩一下；配合 [release] 使用，不改透明度。 */
+    fun press(view: View, toScale: Float = 0.95f, durationMs: Long = 70L) {
+        if (!enabled()) return
+        val s0 = view.scaleX
+        start(view, durationMs, ::easeOut, { e ->
+            val s = s0 + (toScale - s0) * e
+            view.scaleX = s
+            view.scaleY = s
+        }, end = {})
+    }
+
+    /** 松开 / 取消：弹回原尺寸。 */
+    fun release(view: View, durationMs: Long = 190L) {
+        if (!enabled()) {
+            view.scaleX = 1f
+            view.scaleY = 1f
+            return
+        }
+        val s0 = view.scaleX
+        if (s0 == 1f) return
+        start(view, durationMs, ::easeOut, { e ->
+            val s = s0 + (1f - s0) * e
+            view.scaleX = s
+            view.scaleY = s
+        }, end = { view.scaleX = 1f; view.scaleY = 1f })
+    }
+
     /** 立即落到"完全显示"的静止状态。 */
     fun settle(view: View) {
         runners.remove(view)?.let { it.finished = true }
@@ -186,6 +227,7 @@ object WatchMotion {
         durationMs: Long,
         easing: (Float) -> Float,
         update: (Float) -> Unit,
+        delayMs: Long = 0L,
         end: () -> Unit,
     ) {
         // 接手同一视图上的旧动画：先让它收尾，避免两个回调抢同一组属性
@@ -203,7 +245,9 @@ object WatchMotion {
         runners[view] = runner
 
         val durationNs = (durationMs.coerceAtLeast(1L)) * 1_000_000f
+        val delayNs = delayMs.coerceAtLeast(0L) * 1_000_000L
         var startNs = -1L
+        var fromNs = -1L
         val callback = object : Choreographer.FrameCallback {
             override fun doFrame(frameTimeNanos: Long) {
                 if (runner.finished) return
@@ -212,6 +256,12 @@ object WatchMotion {
                     runners.remove(view)
                     runner.finished = true
                     runner.finish()
+                    return
+                }
+                // 逐项浮现：延迟期间保持初始状态，只挂着等下一帧
+                if (fromNs < 0L) fromNs = frameTimeNanos
+                if (frameTimeNanos - fromNs < delayNs) {
+                    Choreographer.getInstance().postFrameCallback(this)
                     return
                 }
                 if (startNs < 0L) startNs = frameTimeNanos
@@ -234,4 +284,41 @@ object WatchMotion {
     private fun easeOut(p: Float): Float = 1f - (1f - p).pow(1.8f)
 
     private fun easeIn(p: Float): Float = p * (0.35f + 0.65f * p)
+}
+
+/**
+ * 给可点击卡片挂"按下微缩、松手回弹"的触感反馈。
+ *
+ * 返回 false 不拦截事件，原有点击 / 长按 / 滑动照常；横向或纵向拖动超过 touchSlop
+ * 就当作滑动，先把缩放收回，避免列表滚动时卡片一直缩着。
+ */
+fun View.attachPressFeedback() {
+    val slop = resources.displayMetrics.density * 10f
+    var downX = 0f
+    var downY = 0f
+    var pressed = false
+    setOnTouchListener { v, e ->
+        when (e.actionMasked) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                downX = e.rawX; downY = e.rawY
+                pressed = true
+                WatchMotion.press(v)
+            }
+            android.view.MotionEvent.ACTION_MOVE -> {
+                if (pressed && (kotlin.math.abs(e.rawX - downX) > slop ||
+                        kotlin.math.abs(e.rawY - downY) > slop)) {
+                    pressed = false
+                    WatchMotion.release(v)
+                }
+            }
+            android.view.MotionEvent.ACTION_UP,
+            android.view.MotionEvent.ACTION_CANCEL -> {
+                if (pressed) {
+                    pressed = false
+                    WatchMotion.release(v)
+                }
+            }
+        }
+        false
+    }
 }
