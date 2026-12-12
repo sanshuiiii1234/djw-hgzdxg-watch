@@ -4,9 +4,10 @@
     android:layout_height="wrap_content"
     android:foreground="?attr/selectableItemBackground"
     android:orientation="vertical"
-    android:paddingHorizontal="2dp"
-    android:paddingBottom="8dp">
+    android:paddingHorizontal="4dp"
+    android:paddingBottom="10dp">
 
+    <!-- 封面按 3:4 跟随列宽伸缩：两列瀑布流时自动变大，不再固定 96dp 压成方块 -->
     <FrameLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content">
@@ -14,7 +15,7 @@
         <ImageView
             android:id="@+id/posterCover"
             android:layout_width="match_parent"
-            android:layout_height="96dp"
+            android:layout_height="160dp"
             android:background="@drawable/bg_cover"
             android:contentDescription="@null"
             android:scaleType="centerCrop" />
@@ -30,12 +31,13 @@
             android:progressDrawable="@drawable/cover_progress"
             android:visibility="gone" />
 
-        <!-- 榜单名次角标：压在封面左上，与普通推荐三列区分 -->
+        <!-- 榜单名次角标：压在封面左上，与普通推荐海报区分 -->
         <TextView
             android:id="@+id/posterRankBadge"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="top|start"
+            android:layout_margin="4dp"
             android:background="@drawable/bg_rank_badge"
             android:gravity="center"
             android:includeFontPadding="false"
@@ -53,14 +55,14 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="top|start"
-            android:layout_margin="3dp"
+            android:layout_margin="4dp"
             android:background="@drawable/bg_recent_watching_badge"
             android:includeFontPadding="false"
-            android:paddingHorizontal="4dp"
-            android:paddingVertical="1dp"
+            android:paddingHorizontal="5dp"
+            android:paddingVertical="2dp"
             android:text="@string/history_recent_watching"
             android:textColor="@color/text_primary"
-            android:textSize="8sp"
+            android:textSize="9sp"
             android:textStyle="bold"
             android:visibility="gone" />
 
@@ -69,11 +71,11 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="top|end"
-            android:layout_margin="3dp"
+            android:layout_margin="4dp"
             android:background="@drawable/bg_update_badge"
             android:includeFontPadding="false"
-            android:paddingHorizontal="4dp"
-            android:paddingVertical="1dp"
+            android:paddingHorizontal="5dp"
+            android:paddingVertical="2dp"
             android:text="@string/chase_badge"
             android:textColor="@color/text_primary"
             android:textSize="9sp"
@@ -82,10 +84,10 @@
 
         <ImageView
             android:id="@+id/posterCheck"
-            android:layout_width="18dp"
-            android:layout_height="18dp"
+            android:layout_width="20dp"
+            android:layout_height="20dp"
             android:layout_gravity="bottom|end"
-            android:layout_margin="4dp"
+            android:layout_margin="6dp"
             android:background="@drawable/bg_poster_check"
             android:contentDescription="@null"
             android:padding="3dp"
@@ -97,18 +99,18 @@
         android:id="@+id/posterTitle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="3dp"
+        android:layout_marginTop="5dp"
         android:ellipsize="end"
         android:maxLines="2"
         android:textColor="@color/text_primary"
-        android:textSize="11sp"
+        android:textSize="12sp"
         android:textStyle="bold" />
 
     <TextView
         android:id="@+id/posterMeta"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="1dp"
+        android:layout_marginTop="2dp"
         android:ellipsize="end"
         android:maxLines="1"
         android:textColor="@color/text_secondary"

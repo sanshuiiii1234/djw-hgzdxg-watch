@@ -5,6 +5,7 @@ import android.app.Dialog
 import android.content.Context
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.LayoutInflater
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -29,10 +30,23 @@ object HistoryFilterSheet {
         val dialog = Dialog(context, R.style.Theme_HongguoWatch_FilterPanel)
         val binding = DialogHistoryFilterBinding.inflate(LayoutInflater.from(context))
         dialog.setContentView(binding.root)
-        dialog.setCancelable(true)
-        dialog.setCanceledOnTouchOutside(true)
+        // 关闭走自绘退场动画：先不让系统直接 cancel
+        dialog.setCancelable(false)
+        dialog.setCanceledOnTouchOutside(false)
 
         var draft = initial
+        var closing = false
+
+        fun close() {
+            if (closing) return
+            closing = true
+            WatchMotion.exit(
+                binding.historyFilterRoot,
+                to = WatchMotion.Slide.DOWN,
+                distanceDp = 14f,
+                durationMs = 170L,
+            ) { dialog.dismiss() }
+        }
 
         fun bindDuration() {
             fillChips(
@@ -100,7 +114,7 @@ object HistoryFilterSheet {
         bindTime()
         bindComplete()
 
-        binding.historyFilterDismiss.setOnClickListener { dialog.dismiss() }
+        binding.historyFilterDismiss.setOnClickListener { close() }
         binding.historyFilterClear.setOnClickListener {
             draft = HistoryFilterPolicy.Criteria()
             bindDuration()
@@ -110,7 +124,16 @@ object HistoryFilterSheet {
         }
         binding.historyFilterConfirm.setOnClickListener {
             onApply(draft)
-            dialog.dismiss()
+            close()
+        }
+        // 全屏面板只能用返回键关闭：接管后同样走退场动画
+        dialog.setOnKeyListener { _, keyCode, event ->
+            if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
+                close()
+                true
+            } else {
+                false
+            }
         }
 
         dialog.setOnShowListener {
@@ -129,6 +152,14 @@ object HistoryFilterSheet {
                 WatchUi.applyImmersive(host)
             }
             binding.historyFilterRoot.requestApplyInsets()
+            // 面板从下方轻浮上来，而不是整页"啪"地盖住列表
+            WatchMotion.enter(
+                binding.historyFilterRoot,
+                from = WatchMotion.Slide.UP,
+                distanceDp = 18f,
+                durationMs = 240L,
+                startAlpha = 0.35f,
+            )
         }
         dialog.show()
         return dialog

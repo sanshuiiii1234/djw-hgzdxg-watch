@@ -20,6 +20,19 @@ Lightweight short-drama player for Android watches and small-screen devices.
 
 ---
 
+> **关于本分支**
+>
+> 本仓库是面向紫光展锐 W527 手表的 **短剧屋** 定制分支，基于上游
+> [hongguo-watch](https://github.com/jiabenguiyin/hongguo-watch)（原作者：张の梦想，GPL-3.0）修改，
+> 遵循 GPL-3.0 并保留上游署名与许可声明。
+>
+> - **短剧屋更新群：QQ 群 1139828358**（本分支的安装包只在这里发布）
+> - 上游项目交流群：QQ 群 1130845653（由原作者维护）
+>
+> 两个群互相独立。短剧屋版本的问题请反馈到短剧屋群，不要向上游作者索要本版本。
+
+---
+
 ## 手表看红果短剧：功能亮点
 
 | 小屏追剧 | 播放体验 |
@@ -64,7 +77,7 @@ Lightweight short-drama player for Android watches and small-screen devices.
 
 确认系统为 Android 7.0+、设备支持 ARM APK，并检查剩余存储和运行内存。先重新下载完整安装包；部分设备需要卸载旧版本才能安装，卸载会清除本地历史、收藏、设置及离线内容。仍闪退请提供设备型号、系统版本、运行内存和软件版本。
 
-有声无画、卡顿、封面异常？先查看 [常见问题](docs/install.md#常见问题)，再按 [兼容性测试指南](docs/compatibility.md) 提交设备与播放信息。项目交流群：QQ群 1130845653。
+有声无画、卡顿、封面异常？先查看 [常见问题](docs/install.md#常见问题)，再按 [兼容性测试指南](docs/compatibility.md) 提交设备与播放信息。上游项目交流群：QQ群 1130845653（原作者维护，与短剧屋版本无关；短剧屋更新群见文首）。
 
 诊断事件留在本机。需要反馈时，可在设置中确认并手动上传至项目诊断服务，详情见 [诊断与隐私](docs/compatibility.md#诊断与隐私)。
 

@@ -37,6 +37,11 @@ class SettingsStore(private val context: Context) {
      * Default **off** — Medusa V5 remains the production path.
      */
     private val metasecExperimentalKey = booleanPreferencesKey("metasec_experimental")
+    /**
+     * 实验性：保留上游 bytevc2（H.266/VVC 变体）档位。
+     * 仅在设备真的注册了 bytevc2 解码器时生效，且强制 ≤720p；默认关。
+     */
+    private val byteVc2EnabledKey = booleanPreferencesKey("bytevc2_enabled")
     /** 息屏/退后台续听；默认关（省电）。 */
     private val screenOffContinueKey = booleanPreferencesKey("screen_off_continue")
     private val episodeWheelEnabledKey = booleanPreferencesKey("episode_wheel_enabled")
@@ -46,10 +51,13 @@ class SettingsStore(private val context: Context) {
      * 偏好键沿用 library_layout_classic，避免已有设置丢失。
      */
     private val libraryLayoutListKey = booleanPreferencesKey("library_layout_classic")
+    /**
+     * 短剧屋 v1.7 一次性迁移：覆盖安装老用户首次启动强制切到方案B（三列完整海报）。
+     * 只在未迁移过时执行；之后用户在设置里的手动选择不再被覆盖。
+     */
+    private val homeLayoutPosterMigratedKey = booleanPreferencesKey("home_layout_poster_v17_migrated")
     /** 更新检查与 APK 下载模式（默认 AUTO）。 */
-    private val updateMirrorModeKey = stringPreferencesKey("update_mirror_mode")
     /** 选中的官方源或镜像前缀。 */
-    private val updateMirrorBaseKey = stringPreferencesKey("update_mirror_base")
     private val danmakuEnabledKey = booleanPreferencesKey("danmaku_enabled")
     private val danmakuAreaKey = stringPreferencesKey("danmaku_area")
     private val danmakuOpacityKey = floatPreferencesKey("danmaku_opacity")
@@ -59,6 +67,7 @@ class SettingsStore(private val context: Context) {
 
     val wifiOnly: Flow<Boolean> = context.dataStore.data.map { it[wifiOnlyKey] ?: false }
     /** 首页+库共用：true = 列表模式；false = 三列模式（默认）。 */
+    /** 短剧屋 v1.7 定制：默认三列完整海报（方案B，更接近红果封面流）。 */
     val libraryLayoutList: Flow<Boolean> = context.dataStore.data.map {
         it[libraryLayoutListKey] ?: false
     }
@@ -103,9 +112,13 @@ class SettingsStore(private val context: Context) {
     val metasecExperimental: Flow<Boolean> = context.dataStore.data.map {
         it[metasecExperimentalKey] ?: false
     }
-    /** 显示弹幕；关则不拉不绘。默认开。 */
+    /** 实验性 bytevc2 档位；默认关。 */
+    val byteVc2Enabled: Flow<Boolean> = context.dataStore.data.map {
+        it[byteVc2EnabledKey] ?: false
+    }
+    /** 显示弹幕；关则不拉不绘。低配性能优化：默认关（原版默认开）。 */
     val danmakuEnabled: Flow<Boolean> = context.dataStore.data.map {
-        it[danmakuEnabledKey] ?: true
+        it[danmakuEnabledKey] ?: false
     }
     val danmakuArea: Flow<DanmakuArea> = context.dataStore.data.map {
         DanmakuArea.fromPreference(it[danmakuAreaKey])
@@ -136,7 +149,24 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun setLibraryLayoutList(listMode: Boolean) {
-        context.dataStore.edit { it[libraryLayoutListKey] = listMode }
+        context.dataStore.edit {
+            it[libraryLayoutListKey] = listMode
+            // 用户一旦手动选择，视为已迁移，之后不再强制回方案B。
+            it[homeLayoutPosterMigratedKey] = true
+        }
+    }
+
+    /**
+     * 覆盖安装一次性迁移：老用户 DataStore 里已是列表(true)，改默认值不会生效。
+     * 首次调用把布局强制切到方案B（三列海报 false），并写迁移标志；重复调用无副作用。
+     */
+    suspend fun migrateHomeLayoutToPosterOnce() {
+        context.dataStore.edit { prefs ->
+            if (prefs[homeLayoutPosterMigratedKey] != true) {
+                prefs[libraryLayoutListKey] = false
+                prefs[homeLayoutPosterMigratedKey] = true
+            }
+        }
     }
 
     suspend fun setMaxQuality(height: Int) {
@@ -183,19 +213,16 @@ class SettingsStore(private val context: Context) {
         setPlaybackSetting(metasecExperimentalKey, enabled)
     }
 
+    suspend fun setByteVc2Enabled(enabled: Boolean) {
+        setPlaybackSetting(byteVc2EnabledKey, enabled)
+    }
+
     private suspend fun <T> setPlaybackSetting(key: Preferences.Key<T>, value: T) {
         context.dataStore.edit { preferences ->
             if (preferences[key] != value) {
                 preferences[key] = value
                 playbackQualityConsent.clear()
             }
-        }
-    }
-
-    suspend fun setUpdateMirrorPreference(preference: UpdateMirrorPolicy.Preference) {
-        context.dataStore.edit {
-            it[updateMirrorModeKey] = preference.mode.name
-            it[updateMirrorBaseKey] = UpdateMirrorPolicy.normalizeMirrorBase(preference.mirrorBase)
         }
     }
 
@@ -235,14 +262,7 @@ class SettingsStore(private val context: Context) {
     suspend fun playbackProxyUrlNow(): String = playbackProxyUrl.first()
     suspend fun playbackProxyTokenNow(): String = playbackProxyToken.first()
     suspend fun metasecExperimentalNow(): Boolean = metasecExperimental.first()
-    suspend fun updateMirrorPreferenceNow(): UpdateMirrorPolicy.Preference {
-        val preferences = context.dataStore.data.first()
-        return UpdateMirrorPolicy.Preference(
-            mode = UpdateMirrorPolicy.parseMode(preferences[updateMirrorModeKey]),
-            mirrorBase = UpdateMirrorPolicy.normalizeMirrorBase(preferences[updateMirrorBaseKey]),
-        )
-    }
-
+    suspend fun byteVc2EnabledNow(): Boolean = byteVc2Enabled.first()
     suspend fun danmakuEnabledNow(): Boolean = danmakuEnabled.first()
     suspend fun danmakuAreaNow(): DanmakuArea = danmakuArea.first()
     suspend fun danmakuOpacityNow(): Float = danmakuOpacity.first()
@@ -262,7 +282,7 @@ class SettingsStore(private val context: Context) {
         const val ROUND_ADAPT_ON = 1
         const val ROUND_ADAPT_OFF = 2
 
-        val QUALITY_OPTIONS = listOf(480, 720, 1080)
+        val QUALITY_OPTIONS = listOf(360, 480, 540, 720, 1080)
         val SPEED_OPTIONS = listOf(0.75f, 1.0f, 1.25f, 1.5f, 2.0f)
         val DANMAKU_OPACITY_OPTIONS = listOf(0.60f, 0.85f, 1.0f)
         val DANMAKU_TEXT_SCALE_OPTIONS = listOf(0.70f, 0.85f, 1.0f)
@@ -276,7 +296,9 @@ class SettingsStore(private val context: Context) {
         fun normalizeQuality(height: Int): Int = when {
             height >= 1080 -> 1080
             height >= 720 -> 720
-            else -> 480
+            height >= 540 -> 540
+            height >= 480 -> 480
+            else -> 360
         }
 
         fun normalizeSpeed(speed: Float): Float {

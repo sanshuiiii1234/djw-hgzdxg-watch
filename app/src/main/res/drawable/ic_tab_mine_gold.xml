@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp"
+    android:height="20dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 我的：金色镂空用户 -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M12,8a3.5,3.5 0 1,0 0,-7 3.5,3.5 0 1,0 0,7z"
+        android:strokeWidth="1.7"
+        android:strokeColor="#FFC93C" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M4.8,20c0,-3.8 3.3,-6 7.2,-6s7.2,2.2 7.2,6"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round"
+        android:strokeColor="#FFC93C" />
+</vector>

@@ -1,12 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="mine_account_title">红果账号</string>
+    <string name="mine_account_entry">账号与同步</string>
     <string name="mine_account_sign_in">登录红果账号</string>
     <string name="mine_account_cloud_hint">查看云端历史和收藏</string>
     <string name="mine_account_connected">查看云端历史和收藏</string>
     <string name="mine_account_signed_out">登录后查看云端历史和收藏</string>
     <string name="mine_account_signed_in">已登录 %1$s · 云端收藏 %2$d · 历史 %3$d</string>
     <string name="mine_account_loading">正在读取账号信息…</string>
+    <string name="mine_resume_title">继续播放</string>
+    <string name="mine_resume_meta">%1$s · 第 %2$d 集</string>
+    <string name="mine_resume_episode">第 %1$d 集</string>
     <string name="mine_favorites">我的收藏</string>
     <string name="mine_history">观看历史</string>
     <string name="mine_offline">离线缓存</string>

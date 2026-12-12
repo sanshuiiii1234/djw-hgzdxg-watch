@@ -177,4 +177,13 @@ class HistoryFilterPolicyTest {
                 .map { it.seriesId },
         )
     }
+
+    @Test
+    fun displayEpisodeClampsStaleOffsetToTotal() {
+        // 旧片源留下「142 集里的第 143 集」：列表展示时夹到 142
+        assertEquals(142, HistoryFilterPolicy.displayEpisode(item(episode = 143), 142))
+        assertEquals(143, HistoryFilterPolicy.displayEpisode(item(episode = 143), null))
+        assertEquals(7, HistoryFilterPolicy.displayEpisode(item(episode = 7), 142))
+        assertNull(HistoryFilterPolicy.displayEpisode(item(episode = 0), 142))
+    }
 }

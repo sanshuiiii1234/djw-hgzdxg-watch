@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.widget.SeekBar
+import androidx.activity.addCallback
 import androidx.core.content.ContextCompat
 import com.hongguo.watch.R
 import com.hongguo.watch.databinding.ActivityDisplaySettingsBinding
@@ -33,12 +34,16 @@ class DisplaySettingsActivity : WatchDisplayActivity() {
             shape = WatchDisplaySettings.Shape.entries.firstOrNull {
                 it.name == savedInstanceState?.getString("shape")
             } ?: initial.shape,
+            transitions = savedInstanceState?.getBoolean("transitions") ?: initial.transitions,
+            keepAlive = savedInstanceState?.getBoolean("keepAlive") ?: initial.keepAlive,
         )
         binding = ActivityDisplaySettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
         if (WatchUi.isCompactWatch(this)) WatchUi.applyImmersive(this)
         WatchUi.applySafePadding(binding.displayRoot, topChrome = binding.displayToolbar, bottomChrome = binding.saveButton)
         WatchToolbarClock(this, binding.toolbarClock)
+        // 系统返回键 / 手势与左上角返回键保持一致
+        onBackPressedDispatcher.addCallback(this) { finish() }
         binding.backButton.setOnClickListener { finish() }
         binding.shapeAuto.setOnClickListener { setShape(WatchDisplaySettings.Shape.AUTO) }
         binding.shapeRound.setOnClickListener { setShape(WatchDisplaySettings.Shape.ROUND) }
@@ -60,7 +65,15 @@ class DisplaySettingsActivity : WatchDisplayActivity() {
             current = WatchDisplaySettings()
             refreshControls()
         }
+        binding.transitionsSwitch.setOnCheckedChangeListener { _, checked ->
+            current = current.copy(transitions = checked)
+        }
+        binding.keepAliveSwitch.setOnCheckedChangeListener { _, checked ->
+            current = current.copy(keepAlive = checked)
+        }
         binding.saveButton.setOnClickListener {
+            // 先落到运行时开关，保存后这次退出就能立刻看到效果
+            PageAnim.transitionsEnabled = current.transitions
             current.save(this)
             finish()
         }
@@ -77,6 +90,8 @@ class DisplaySettingsActivity : WatchDisplayActivity() {
         outState.putInt("horizontal", current.horizontalPercent)
         outState.putInt("vertical", current.verticalPercent)
         outState.putString("shape", current.shape.name)
+        outState.putBoolean("transitions", current.transitions)
+        outState.putBoolean("keepAlive", current.keepAlive)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -107,6 +122,8 @@ class DisplaySettingsActivity : WatchDisplayActivity() {
         binding.textSlider.progress = (current.textPercent - WatchDisplaySettings.MIN_TEXT) / WatchDisplaySettings.SIZE_STEP
         binding.horizontalSlider.progress = current.horizontalPercent + 1
         binding.verticalSlider.progress = current.verticalPercent + 1
+        binding.transitionsSwitch.isChecked = current.transitions
+        binding.keepAliveSwitch.isChecked = current.keepAlive
         binding.scaleValue.text = getString(R.string.display_scale_value, current.scalePercent)
         binding.textValue.text = getString(R.string.display_text_value, current.textPercent)
         binding.horizontalValue.text = getString(R.string.display_horizontal_value, marginLabel(current.horizontalPercent))
@@ -155,4 +172,5 @@ class DisplaySettingsActivity : WatchDisplayActivity() {
         binding.previewTitle.setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.watch_title) * sizeFactor)
         binding.previewBody.setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.watch_meta) * sizeFactor)
     }
+
 }

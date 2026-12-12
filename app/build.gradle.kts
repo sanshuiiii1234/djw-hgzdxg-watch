@@ -9,11 +9,12 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.hongguo.watch"
+        // 回到老包名：换包名会导致重新注册设备、命中残缺片源；老包名下选集正常。
+        applicationId = "com.duanjuwu.watch"
         minSdk = 24
         targetSdk = 34
-        versionCode = 66
-        versionName = "0.6.9"
+        versionCode = 37
+        versionName = "2.10.5"
         resourceConfigurations += listOf("zh", "en")
         // 自建诊断服务 base（可含非标准端口）。默认生产：http://121.4.26.60:18766
         // 环境变量 HG_DIAG_UPLOAD_URL 可覆盖；空字符串强制粘贴降级。切勿把密钥写进仓库 / APK。

@@ -7,6 +7,7 @@ import android.view.WindowManager
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Toast
+import androidx.activity.addCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
 import androidx.core.text.buildSpannedString
@@ -34,6 +35,8 @@ class TimeLockActivity : WatchDisplayActivity() {
         WatchUi.applySafePadding(binding.timeLockRoot, topChrome = binding.timeLockToolbar)
         toolbarClock = WatchToolbarClock(this, binding.toolbarClock)
 
+        // 系统返回键 / 手势与左上角返回键保持一致
+        onBackPressedDispatcher.addCallback(this) { finish() }
         binding.backButton.setOnClickListener { finish() }
         binding.dailyLimitButton.setOnClickListener { showLimitDialog() }
         binding.timeLockSwitch.setOnCheckedChangeListener { _, checked ->
@@ -224,4 +227,5 @@ class TimeLockActivity : WatchDisplayActivity() {
 
     private fun showWatchDialog(dialog: AlertDialog): AlertDialog =
         WatchAlertDialogs.show(this, dialog)
+
 }

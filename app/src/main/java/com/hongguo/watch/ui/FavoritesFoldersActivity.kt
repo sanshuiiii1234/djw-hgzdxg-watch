@@ -952,4 +952,5 @@ class FavoritesFoldersActivity : WatchDisplayActivity() {
     companion object {
         private const val POSTER_SPAN = 3
     }
+
 }

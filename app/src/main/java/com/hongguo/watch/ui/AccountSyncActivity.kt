@@ -203,6 +203,7 @@ class AccountSyncActivity : WatchDisplayActivity() {
 
     private fun renderDashboard(state: RedfruitAccountState) {
         binding.accountName.text = getString(R.string.account_sync_signed_in, state.accountName.orEmpty())
+        binding.accountAvatar.bindAccountAvatar(state.accountAvatarUrl)
         val failed = state.historyFailed || state.favoritesFailed
         binding.cloudOverviewStatus.setText(
             when {
@@ -250,14 +251,7 @@ class AccountSyncActivity : WatchDisplayActivity() {
         binding.signOutButton.isEnabled = !state.busy && !syncBusy
         binding.signOutButton.alpha = if (state.busy || syncBusy) 0.55f else 1f
 
-        val recent = state.history.orEmpty().firstOrNull { it.episodeId.isNotBlank() || it.episodeNumber > 0 }
-        binding.cloudResumeButton.isVisible = recent != null
-        binding.cloudResumeButton.setOnClickListener(
-            recent?.let { item -> android.view.View.OnClickListener { openCloudRow(historyRow(item)) } },
-        )
-        if (recent != null) {
-            binding.cloudResumeButton.text = getString(R.string.redfruit_cloud_continue_title, recent.seriesTitle)
-        }
+        // 「继续播放」放在「我的」页账号与同步下方，这里不再重复放按钮
         if (!state.needsInitialMergeChoice) {
             initialMergePromptShown = false
         } else {
@@ -490,4 +484,5 @@ class AccountSyncActivity : WatchDisplayActivity() {
     private companion object {
         const val STATE_CLOUD_MODE = "redfruit_cloud_mode"
     }
+
 }

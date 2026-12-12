@@ -36,6 +36,14 @@ import kotlin.math.abs
 private const val COVER_RETRY_MAX = 2
 private const val COVER_RETRY_DELAY_MS = 400L
 
+/** 瀑布流封面三档高度（dp）：150 / 172 / 194，两列自然错落。 */
+private val POSTER_HEIGHTS_DP = intArrayOf(150, 172, 194)
+
+private fun posterHeightDp(seriesId: String): Int {
+    val slot = (seriesId.hashCode() and 0x7fffffff) % POSTER_HEIGHTS_DP.size
+    return POSTER_HEIGHTS_DP[slot]
+}
+
 private fun ImageView.loadCoverFast(
     url: String?,
     width: Int,
@@ -43,6 +51,8 @@ private fun ImageView.loadCoverFast(
     radiusDp: Float,
     placeholderRes: Int = R.drawable.bg_cover_placeholder,
     errorRes: Int = R.drawable.bg_cover_failed,
+    /** 解码成功后回传 drawable 尺寸，瀑布流据此按原图比例撑高卡片。 */
+    onLoaded: ((Int, Int) -> Unit)? = null,
 ) {
     val radiusPx = resources.displayMetrics.density * radiusDp
     clipToOutline = true
@@ -76,10 +86,14 @@ private fun ImageView.loadCoverFast(
             placeholder(placeholderRes)
             error(errorRes)
             listener(
-                onSuccess = { _, _ ->
+                onSuccess = { _, result ->
                     (getTag(R.id.tag_cover_retry_runnable) as? Runnable)?.let { removeCallbacks(it) }
                     setTag(R.id.tag_cover_retry_runnable, null)
                     contentDescription = null
+                    val drawable = result.drawable
+                    if (drawable != null) {
+                        onLoaded?.invoke(drawable.intrinsicWidth, drawable.intrinsicHeight)
+                    }
                 },
                 onError = { _, _ ->
                     if (attempt >= COVER_RETRY_MAX) {
@@ -300,7 +314,7 @@ class SeriesListAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
         val inflater = LayoutInflater.from(parent.context)
-        return when (viewType) {
+        val holder = when (viewType) {
             0 -> BannerHolder(ItemBannerBinding.inflate(inflater, parent, false))
             1 -> HeaderHolder(ItemSectionHeaderBinding.inflate(inflater, parent, false))
             3 -> HotWordHolder(ItemHotSearchBinding.inflate(inflater, parent, false))
@@ -309,6 +323,7 @@ class SeriesListAdapter(
             6 -> LoadingFooterHolder(ItemLoadingFooterBinding.inflate(inflater, parent, false))
             else -> ItemHolder(ItemSeriesBinding.inflate(inflater, parent, false))
         }
+        return holder
     }
 
     override fun getItemCount(): Int = rows.size
@@ -447,9 +462,9 @@ class SeriesListAdapter(
             // 圆角走 clipToOutline，避免 Coil transform 在手表上拖住绑行
             binding.bannerCover.loadCoverFast(
                 url = series.cover,
-                width = 480,
-                height = 270,
-                radiusDp = 10f,
+                width = 300,
+                height = 450,
+                radiusDp = 8f,
                 placeholderRes = R.drawable.bg_banner,
                 errorRes = R.drawable.bg_banner,
             )
@@ -605,11 +620,20 @@ class SeriesListAdapter(
                 binding.posterCheck.visibility = View.GONE
                 binding.posterCheck.isSelected = false
             }
+            // 两列瀑布流：按剧集 id 稳定落到三档高度，长短错落且不随图片跳动
+            val targetHeight = (binding.root.resources.displayMetrics.density *
+                posterHeightDp(series.id)).toInt()
+            val coverLp = binding.posterCover.layoutParams
+            if (coverLp.height != targetHeight) {
+                coverLp.height = targetHeight
+                binding.posterCover.layoutParams = coverLp
+                binding.posterCover.requestLayout()
+            }
             binding.posterCover.loadCoverFast(
                 url = series.cover,
-                width = 180,
-                height = 240,
-                radiusDp = 6f,
+                width = 240,
+                height = 320,
+                radiusDp = 8f,
             )
             binding.root.setOnClickListener {
                 if (selectionMode) {

@@ -189,7 +189,11 @@ internal object PlaybackModels {
             if (codecBlob.contains("bytevc2") ||
                 Regex("(^|[^a-z0-9])bvc2([^a-z0-9]|$)").containsMatchIn(codecBlob)
             ) {
-                return drop("unsupported_bytevc2")
+                // 默认丢弃：本机无 bytevc2 解码器时保留只会黑屏。
+                // 开关打开且设备真的有解码器时保留，但只放行 ≤720p。
+                if (!ByteVc2Support.shouldKeep(quality)) {
+                    return drop("unsupported_bytevc2")
+                }
             }
             val seed = model.str("key_seed").takeIf { it.isNotEmpty() }?.let(::decode64)
             val encryption = entry.optJSONObject("encrypt_info")

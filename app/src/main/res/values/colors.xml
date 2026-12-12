@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- 稿面：深黑底 + 白字 + 红/粉强调 -->
+    <!-- 短剧屋定制：深黑底 + 白字 + 金黄强调（黄白配） -->
     <color name="bg">#000000</color>
     <color name="bg_elevated">#141414</color>
     <color name="bg_chip">#1C1C1E</color>
     <!-- 封面占位/失败：须明显亮于纯黑，否则像「黑块卡住」 -->
     <color name="cover_placeholder">#2E2E32</color>
-    <color name="accent">#FF3B5C</color>
-    <color name="accent_dim">#C92D48</color>
-    <color name="accent_soft">#33FF3B5C</color>
+    <color name="accent">#FFC93C</color>
+    <color name="accent_dim">#D9A800</color>
+    <color name="accent_soft">#33FFC93C</color>
     <color name="text_primary">#FFFFFF</color>
     <color name="text_secondary">#9A9A9A</color>
     <color name="stroke">#2A2A2A</color>
-    <color name="episode_selected">#FF3B5C</color>
+    <color name="episode_selected">#FFC93C</color>
     <color name="episode_normal">#1C1C1E</color>
     <color name="rank_gold">#E8B84A</color>
     <color name="rank_silver">#C0C8D0</color>
@@ -20,10 +20,12 @@
     <color name="banner_scrim_start">#00000000</color>
     <color name="banner_scrim_end">#CC000000</color>
     <color name="rating_good">#34C759</color>
-    <color name="heat">#FF6B4A</color>
-    <!-- 历史封面观看进度条沿用品牌红，与筛选/确定一致 -->
+    <color name="heat">#FFC93C</color>
+    <!-- 历史封面观看进度条沿用品牌金，与筛选/确定一致 -->
     <color name="history_progress">@color/accent</color>
     <!-- 开屏 v3：深炭黑气氛 + 浅灰副标 + 细轨 -->
     <color name="splash_bg">#050506</color>
     <color name="splash_subtitle">#CBBCC0</color>
+    <!-- 短剧屋图标底：炭黑底 + 金黄前景（黑金） -->
+    <color name="ic_launcher_bg">#141416</color>
 </resources>

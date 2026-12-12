@@ -16,6 +16,24 @@
         android:orientation="horizontal"
         android:paddingBottom="2dp">
 
+        <!-- 从「我的」进入收藏/历史/离线时的返回键 -->
+        <TextView
+            android:id="@+id/libraryBackButton"
+            android:layout_width="34dp"
+            android:layout_height="34dp"
+            android:layout_marginEnd="4dp"
+            android:background="@drawable/bg_control_button"
+            android:clickable="true"
+            android:contentDescription="@string/back"
+            android:focusable="true"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:text="@string/back"
+            android:textColor="@color/text_primary"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
         <ImageView
             android:id="@+id/brandIcon"
             android:layout_width="18dp"
@@ -283,11 +301,51 @@
         </LinearLayout>
     </HorizontalScrollView>
 
+    <!-- 短剧屋：首页搜索框常驻置顶（预览稿样式，圆角搜索条 + 放大镜） -->
+    <LinearLayout
+        android:id="@+id/searchRow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:orientation="horizontal"
+        android:visibility="gone">
+
+        <EditText
+            android:id="@+id/searchInput"
+            android:layout_width="0dp"
+            android:layout_height="40dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_search"
+            android:drawableStart="@drawable/ic_search"
+            android:drawablePadding="8dp"
+            android:hint="@string/search_hint"
+            android:imeOptions="actionSearch"
+            android:importantForAutofill="no"
+            android:inputType="text"
+            android:paddingHorizontal="12dp"
+            android:textColor="@color/text_primary"
+            android:textColorHint="@color/text_secondary"
+            android:textSize="@dimen/watch_meta" />
+
+        <Button
+            android:id="@+id/searchButton"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginStart="6dp"
+            android:backgroundTint="@color/accent"
+            android:minWidth="52dp"
+            android:minHeight="0dp"
+            android:paddingHorizontal="10dp"
+            android:text="@string/search"
+            android:textColor="@color/text_primary"
+            android:textSize="@dimen/watch_meta" />
+    </LinearLayout>
+
     <HorizontalScrollView
         android:id="@+id/homeNavScroll"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
+        android:layout_marginTop="6dp"
         android:clipToPadding="false"
         android:overScrollMode="never"
         android:scrollbars="none">
@@ -345,6 +403,7 @@
                 android:textColor="@color/text_secondary"
                 android:textSize="12sp" />
 
+            <!-- 短剧屋：搜索改为首页常驻搜索框，隐藏此重复入口（控件与逻辑保留，避免影响搜索发现页） -->
             <TextView
                 android:id="@+id/navSearch"
                 android:layout_width="wrap_content"
@@ -358,46 +417,10 @@
                 android:paddingVertical="6dp"
                 android:text="@string/nav_search"
                 android:textColor="@color/text_secondary"
-                android:textSize="12sp" />
+                android:textSize="12sp"
+                android:visibility="gone" />
         </LinearLayout>
     </HorizontalScrollView>
-
-    <LinearLayout
-        android:id="@+id/searchRow"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:orientation="horizontal"
-        android:visibility="gone">
-
-        <EditText
-            android:id="@+id/searchInput"
-            android:layout_width="0dp"
-            android:layout_height="44dp"
-            android:layout_weight="1"
-            android:background="@drawable/bg_search"
-            android:hint="@string/search_hint"
-            android:imeOptions="actionSearch"
-            android:importantForAutofill="no"
-            android:inputType="text"
-            android:paddingHorizontal="10dp"
-            android:textColor="@color/text_primary"
-            android:textColorHint="@color/text_secondary"
-            android:textSize="@dimen/watch_body" />
-
-        <Button
-            android:id="@+id/searchButton"
-            android:layout_width="wrap_content"
-            android:layout_height="44dp"
-            android:layout_marginStart="6dp"
-            android:backgroundTint="@color/accent"
-            android:minWidth="56dp"
-            android:minHeight="0dp"
-            android:paddingHorizontal="12dp"
-            android:text="@string/search"
-            android:textColor="@color/text_primary"
-            android:textSize="@dimen/watch_body" />
-    </LinearLayout>
 
     <HorizontalScrollView
         android:id="@+id/categoryScroll"
@@ -541,27 +564,81 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
+                <!-- 短剧屋：我的页大头像（居中，金色圆环） -->
+                <!-- 头像只做展示，点击无反馈；账号入口在下方独立一行 -->
                 <LinearLayout
                     android:id="@+id/mineAccountCard"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:background="@drawable/bg_setting_block"
+                    android:gravity="center_horizontal"
+                    android:orientation="vertical"
+                    android:paddingHorizontal="8dp"
+                    android:paddingVertical="14dp">
+
+                    <FrameLayout
+                        android:layout_width="62dp"
+                        android:layout_height="62dp"
+                        android:background="@drawable/bg_avatar_ring"
+                        android:padding="3dp">
+
+                        <ImageView
+                            android:id="@+id/mineAccountAvatar"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:contentDescription="@null"
+                            android:scaleType="centerCrop"
+                            android:src="@drawable/ic_brand_mark" />
+                    </FrameLayout>
+
+                    <TextView
+                        android:id="@+id/mineAccountName"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:gravity="center"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="@string/mine_account_sign_in"
+                        android:textColor="@color/accent"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/mineAccountHint"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:gravity="center"
+                        android:ellipsize="end"
+                        android:maxLines="1"
+                        android:text="@string/mine_account_cloud_hint"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="@dimen/watch_meta" />
+                </LinearLayout>
+
+
+                <!-- 账号与同步：从大头像拆出，避免误触 -->
+                <LinearLayout
+                    android:id="@+id/mineAccountEntry"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/watch_pad_tight"
+                    android:background="@drawable/bg_setting_block"
                     android:clickable="true"
                     android:focusable="true"
                     android:foreground="?attr/selectableItemBackground"
                     android:gravity="center_vertical"
-                    android:minHeight="@dimen/watch_control_h"
+                    android:minHeight="44dp"
                     android:orientation="horizontal"
-                    android:paddingHorizontal="8dp"
-                    android:paddingVertical="4dp">
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="7dp">
 
                     <ImageView
-                        android:id="@+id/mineAccountAvatar"
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
                         android:contentDescription="@null"
-                        android:scaleType="centerCrop"
-                        android:src="@drawable/ic_brand_mark" />
+                        android:src="@drawable/ic_mine_account_gold" />
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -571,21 +648,22 @@
                         android:orientation="vertical">
 
                         <TextView
-                            android:id="@+id/mineAccountName"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:ellipsize="end"
+                            android:includeFontPadding="false"
                             android:maxLines="1"
-                            android:text="@string/mine_account_sign_in"
+                            android:text="@string/mine_account_entry"
                             android:textColor="@color/text_primary"
-                            android:textSize="@dimen/watch_body"
+                            android:textSize="12sp"
                             android:textStyle="bold" />
 
                         <TextView
-                            android:id="@+id/mineAccountHint"
+                            android:id="@+id/mineAccountEntryHint"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
                             android:ellipsize="end"
+                            android:includeFontPadding="false"
                             android:maxLines="1"
                             android:text="@string/mine_account_cloud_hint"
                             android:textColor="@color/text_secondary"
@@ -595,15 +673,15 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="4dp"
-                        android:importantForAccessibility="no"
-                        android:text="@string/setting_chevron"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="16sp" />
+                        android:includeFontPadding="false"
+                        android:text="›"
+                        android:textColor="@color/accent"
+                        android:textSize="18sp" />
                 </LinearLayout>
 
+                <!-- 继续播放：账号与同步下方，一点直接接着看；无记录时整行隐藏 -->
                 <LinearLayout
-                    android:id="@+id/mineSettingsButton"
+                    android:id="@+id/mineResumeCard"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="@dimen/watch_pad_tight"
@@ -612,16 +690,18 @@
                     android:focusable="true"
                     android:foreground="?attr/selectableItemBackground"
                     android:gravity="center_vertical"
-                    android:minHeight="@dimen/watch_control_h"
+                    android:minHeight="48dp"
                     android:orientation="horizontal"
-                    android:paddingHorizontal="8dp"
-                    android:paddingVertical="4dp">
+                    android:paddingHorizontal="10dp"
+                    android:paddingVertical="6dp"
+                    android:visibility="gone">
 
                     <ImageView
-                        android:layout_width="24dp"
-                        android:layout_height="24dp"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
                         android:contentDescription="@null"
-                        android:src="@drawable/ic_settings_kernel" />
+                        android:src="@drawable/ic_play"
+                        android:tint="@color/accent" />
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -633,17 +713,21 @@
                         <TextView
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="@string/mine_settings"
+                            android:includeFontPadding="false"
+                            android:maxLines="1"
+                            android:text="@string/mine_resume_title"
                             android:textColor="@color/text_primary"
-                            android:textSize="@dimen/watch_body"
+                            android:textSize="12sp"
                             android:textStyle="bold" />
 
                         <TextView
+                            android:id="@+id/mineResumeSubtitle"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
                             android:ellipsize="end"
+                            android:includeFontPadding="false"
                             android:maxLines="1"
-                            android:text="@string/mine_settings_summary"
                             android:textColor="@color/text_secondary"
                             android:textSize="@dimen/watch_meta" />
                     </LinearLayout>
@@ -651,11 +735,115 @@
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginStart="4dp"
-                        android:importantForAccessibility="no"
-                        android:text="@string/setting_chevron"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="16sp" />
+                        android:includeFontPadding="false"
+                        android:text="›"
+                        android:textColor="@color/accent"
+                        android:textSize="18sp" />
+                </LinearLayout>
+
+                <!-- 短剧屋：我的页 —— 收藏 / 历史 / 离线 集成为一条长条胶囊 -->
+                <LinearLayout
+                    android:id="@+id/mineGridRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="@dimen/watch_pad_tight"
+                    android:baselineAligned="false"
+                    android:background="@drawable/bg_mine_seg_bar"
+                    android:orientation="horizontal"
+                    android:padding="3dp">
+
+                    <LinearLayout
+                        android:id="@+id/mineGridFavorites"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_tab_fav_gold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="5dp"
+                            android:includeFontPadding="false"
+                            android:text="@string/mine_favorites"
+                            android:textColor="@color/text_primary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="1dp"
+                        android:layout_height="16dp"
+                        android:layout_gravity="center_vertical"
+                        android:background="#26FFFFFF" />
+
+                    <LinearLayout
+                        android:id="@+id/mineGridHistory"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_tab_history_gold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="5dp"
+                            android:includeFontPadding="false"
+                            android:text="@string/mine_history"
+                            android:textColor="@color/text_primary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
+
+                    <View
+                        android:layout_width="1dp"
+                        android:layout_height="16dp"
+                        android:layout_gravity="center_vertical"
+                        android:background="#26FFFFFF" />
+
+                    <LinearLayout
+                        android:id="@+id/mineGridOffline"
+                        android:layout_width="0dp"
+                        android:layout_height="40dp"
+                        android:layout_weight="1"
+                        android:background="?attr/selectableItemBackground"
+                        android:clickable="true"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:orientation="horizontal">
+
+                        <ImageView
+                            android:layout_width="16dp"
+                            android:layout_height="16dp"
+                            android:contentDescription="@null"
+                            android:src="@drawable/ic_mine_offline_gold" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginStart="5dp"
+                            android:includeFontPadding="false"
+                            android:text="@string/mine_offline"
+                            android:textColor="@color/text_primary"
+                            android:textSize="11sp" />
+                    </LinearLayout>
                 </LinearLayout>
             </LinearLayout>
         </ScrollView>
@@ -679,41 +867,47 @@
             android:background="@drawable/bg_top_tab_active"
             android:clickable="true"
             android:focusable="true"
+            android:drawablePadding="1dp"
+            android:drawableTop="@drawable/ic_tab_home_gold"
             android:gravity="center"
             android:paddingHorizontal="0dp"
             android:text="@string/tab_home"
             android:textColor="@color/text_primary"
-            android:textSize="12sp"
+            android:textSize="10sp"
             android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/tabLibrary"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_marginHorizontal="2dp"
-            android:layout_weight="1"
-            android:background="@drawable/bg_top_tab_idle"
-            android:clickable="true"
-            android:focusable="true"
-            android:gravity="center"
-            android:paddingHorizontal="0dp"
-            android:text="@string/tab_library"
-            android:textColor="@color/text_secondary"
-            android:textSize="12sp" />
 
         <TextView
             android:id="@+id/tabSettings"
             android:layout_width="0dp"
             android:layout_height="match_parent"
-            android:layout_marginStart="2dp"
+            android:layout_marginHorizontal="1dp"
             android:layout_weight="1"
             android:background="@drawable/bg_top_tab_idle"
             android:clickable="true"
             android:focusable="true"
+            android:drawablePadding="1dp"
+            android:drawableTop="@drawable/ic_tab_mine_gold"
             android:gravity="center"
             android:paddingHorizontal="0dp"
             android:text="@string/tab_mine"
             android:textColor="@color/text_secondary"
-            android:textSize="12sp" />
+            android:textSize="10sp" />
+
+        <TextView
+            android:id="@+id/tabSetup"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginStart="1dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_top_tab_idle"
+            android:clickable="true"
+            android:focusable="true"
+            android:drawablePadding="1dp"
+            android:drawableTop="@drawable/ic_tab_setup_gold"
+            android:gravity="center"
+            android:paddingHorizontal="0dp"
+            android:text="@string/tab_setup"
+            android:textColor="@color/text_secondary"
+            android:textSize="10sp" />
     </LinearLayout>
 </LinearLayout>

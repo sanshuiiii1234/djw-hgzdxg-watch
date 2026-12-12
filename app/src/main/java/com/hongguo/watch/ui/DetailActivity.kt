@@ -22,6 +22,7 @@ import coil.transform.RoundedCornersTransformation
 import com.hongguo.watch.HongguoWatchApp
 import com.hongguo.watch.R
 import com.hongguo.watch.data.ChaseUpdatePolicy
+import com.hongguo.watch.data.BookapiDirectoryDetailParser
 import com.hongguo.watch.data.ContentRepository
 import com.hongguo.watch.data.CoverUrls
 import com.hongguo.watch.data.cache.CacheQualityLabel
@@ -275,7 +276,8 @@ class DetailActivity : WatchDisplayActivity() {
                 detailHeatText = detail.series.heatText
                 bindTags(tags)
                 bindHeatAndRating(tags)
-                episodes = detail.episodes
+                // 双保险：数据层已纠偏，这里再兜一次，任何来源的偏移列表都不会画进选集
+                episodes = BookapiDirectoryDetailParser.normalizeEpisodeNumbers(detail).episodes
                 // 换剧后清剧评缓存，避免串页。
                 repo.clearSeriesReviewsFor(seriesId)
                 resetReviewsState()
@@ -340,19 +342,23 @@ class DetailActivity : WatchDisplayActivity() {
         resumeEpisodeId = history?.episodeId
         resumePositionMs = repo.resumePositionMs(history)
         if (history != null && episodes.isNotEmpty()) {
+            // 历史里的集号可能是旧片源留下的偏移值（如「共 142 集却记成第 143 集」）。
+            // 选集才是当前真相：先按 episodeId 找回这一集，用它的集号显示；找不回再夹到总集数内。
+            val total = ContentRepository.episodeTotal(episodeCount, episodes.size).takeIf { it > 0 }
+            val resumeEpisode = episodes.firstOrNull { it.id == history.episodeId }
+            val resumeNumber = (resumeEpisode?.number ?: history.episodeNumber).let { number ->
+                if (total != null && number > total) total else number
+            }
             binding.continueButton.visibility = View.VISIBLE
             binding.continueButton.text = DetailResumePolicy.continueButtonText(
                 continueLabel = getString(R.string.continue_watch),
-                episodeNumber = history.episodeNumber,
-                percent = HistoryFilterPolicy.coverProgressPercent(
-                    history,
-                    ContentRepository.episodeTotal(episodeCount, episodes.size).takeIf { it > 0 },
-                ),
+                episodeNumber = resumeNumber,
+                percent = HistoryFilterPolicy.coverProgressPercent(history, total),
                 progressMeta = { ep, pct -> getString(R.string.progress_meta, ep, pct) },
             )
             if (updateRange && episodePages.isNotEmpty()) {
                 selectedRangeIndex = EpisodeExpandPolicy.pageIndexForEpisode(
-                    history.episodeNumber,
+                    resumeNumber,
                     episodePages,
                 )
                 if (episodesExpanded) renderEpisodeRanges()
@@ -367,7 +373,7 @@ class DetailActivity : WatchDisplayActivity() {
         episodesExpanded = !episodesExpanded
         applyEpisodeLayout()
         refreshDownloadChrome()
-        submitEpisodes()
+        submitEpisodes(animate = true)
         if (!episodesExpanded) {
             scrollEpisodesToResume()
         }
@@ -420,7 +426,7 @@ class DetailActivity : WatchDisplayActivity() {
                     if (selectedRangeIndex != index) {
                         selectedRangeIndex = index
                         renderEpisodeRanges()
-                        submitEpisodes()
+                        submitEpisodes(animate = true)
                         refreshDownloadChrome()
                     }
                 }
@@ -434,7 +440,8 @@ class DetailActivity : WatchDisplayActivity() {
         }
     }
 
-    private fun submitEpisodes() {
+    /** [animate] 只在用户主动翻页 / 展开收起时打开，初次加载交给整页转场。 */
+    private fun submitEpisodes(animate: Boolean = false) {
         val visible = when {
             episodesExpanded && episodePages.isNotEmpty() -> {
                 val page = episodePages[selectedRangeIndex.coerceIn(0, episodePages.lastIndex)]
@@ -451,6 +458,15 @@ class DetailActivity : WatchDisplayActivity() {
             checkedIds = downloadChecked.toSet(),
             cacheStates = buildCacheStates(),
         )
+        if (animate) {
+            WatchMotion.enter(
+                binding.episodeGrid,
+                from = WatchMotion.Slide.NONE,
+                distanceDp = 0f,
+                durationMs = 180L,
+                startAlpha = 0.4f,
+            )
+        }
         refreshDownloadSelectedLabel()
     }
 
@@ -1324,4 +1340,5 @@ class DetailActivity : WatchDisplayActivity() {
         const val EXTRA_SOURCE = "source"
         const val EXTRA_TAGS = "tags"
     }
+
 }

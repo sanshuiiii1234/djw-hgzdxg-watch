@@ -1,28 +1,37 @@
 package com.hongguo.watch.ui
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.Toast
+import androidx.activity.addCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.ContextCompat
 import androidx.core.text.buildSpannedString
 import androidx.core.text.color
 import androidx.lifecycle.lifecycleScope
-import androidx.lifecycle.withResumed
 import coil.imageLoader
 import com.hongguo.watch.BuildConfig
 import com.hongguo.watch.HongguoWatchApp
 import com.hongguo.watch.R
+import com.hongguo.watch.data.AppContact
+import com.hongguo.watch.data.AppReleases
 import com.hongguo.watch.data.DiagUploader
+import com.hongguo.watch.data.LocalUpdate
 import com.hongguo.watch.data.PlaybackRoutePreference
 import com.hongguo.watch.data.SettingsStore
-import com.hongguo.watch.data.UpdateMirrorPolicy
+import com.hongguo.watch.data.UpdateApkInstaller
 import com.hongguo.watch.databinding.ActivitySettingsBinding
 import com.hongguo.watch.player.DanmakuArea
 import com.hongguo.watch.player.DecodePath
@@ -46,14 +55,26 @@ class SettingsActivity : WatchDisplayActivity() {
     private var currentProxyUrl = ""
     private var currentProxyToken = ""
     private var currentMetasecExperimental = false
+    private var currentByteVc2 = false
     private var currentDanmakuEnabled = true
     private var currentDanmakuArea = DanmakuArea.TOP
     private var currentDanmakuOpacity = 0.85f
     private var currentDanmakuTextScale = 0.85f
     private var currentDanmakuSpeed = "normal"
     private var currentDanmakuMerge = true
+    private var libraryListMode = false
     private var updateChecking = false
-    private val updateDialogs by lazy { UpdateDialogs(this) { showWatchDialog(it) } }
+
+    private val pickApkLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) inspectPickedApk(uri)
+        }
+
+    private val requestStorage =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+            // 不管给不给，都继续扫一遍：应用专属目录本身不需要权限
+            startLocalScan()
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -63,6 +84,8 @@ class SettingsActivity : WatchDisplayActivity() {
         WatchUi.applySafePadding(binding.settingsRoot, topChrome = binding.settingsToolbar)
         toolbarClock = WatchToolbarClock(this, binding.toolbarClock)
 
+        // 系统返回键 / 手势与左上角返回键保持一致
+        onBackPressedDispatcher.addCallback(this) { finish() }
         binding.backButton.setOnClickListener { finish() }
         binding.displaySettingsButton.setOnClickListener {
             startActivity(Intent(this, DisplaySettingsActivity::class.java))
@@ -75,29 +98,13 @@ class SettingsActivity : WatchDisplayActivity() {
 
         lifecycleScope.launch {
             binding.wifiOnlySwitch.isChecked = container.settings.wifiOnly.first()
-            binding.screenOffContinueSwitch.isChecked =
-                container.settings.screenOffContinue.first()
-            binding.libraryLayoutListSwitch.isChecked =
-                container.settings.libraryLayoutList.first()
             binding.wifiOnlySwitch.setOnCheckedChangeListener { _, checked ->
                 lifecycleScope.launch { container.settings.setWifiOnly(checked) }
             }
-            binding.screenOffContinueSwitch.setOnCheckedChangeListener { _, checked ->
-                lifecycleScope.launch { container.settings.setScreenOffContinue(checked) }
-            }
-            binding.libraryLayoutListSwitch.setOnCheckedChangeListener { _, checked ->
-                lifecycleScope.launch { container.settings.setLibraryLayoutList(checked) }
-            }
             binding.wifiOnlySwitch.isEnabled = true
-            binding.screenOffContinueSwitch.isEnabled = true
-            binding.libraryLayoutListSwitch.isEnabled = true
-            if (EpisodeWheel.findSensor(this@SettingsActivity) != null) {
-                binding.episodeWheelSwitch.isChecked = container.settings.episodeWheelEnabled.first()
-                binding.episodeWheelSwitch.setOnCheckedChangeListener { _, checked ->
-                    lifecycleScope.launch { container.settings.setEpisodeWheelEnabled(checked) }
-                }
-                binding.episodeWheelRow.visibility = View.VISIBLE
-            }
+            libraryListMode = container.settings.libraryLayoutList.first()
+            refreshPersonalizeLabel(libraryListMode)
+            binding.personalizeButton.setOnClickListener { showPersonalizeDialog() }
             currentQuality = container.settings.maxQuality.first()
             currentKernel = container.settings.playerKernel.first()
             currentDecode = container.settings.decodePath.first()
@@ -105,6 +112,7 @@ class SettingsActivity : WatchDisplayActivity() {
             currentProxyUrl = container.settings.playbackProxyUrlNow()
             currentProxyToken = container.settings.playbackProxyTokenNow()
             currentMetasecExperimental = container.settings.metasecExperimentalNow()
+            currentByteVc2 = container.settings.byteVc2EnabledNow()
             currentDanmakuEnabled = container.settings.danmakuEnabledNow()
             currentDanmakuArea = container.settings.danmakuAreaNow()
             currentDanmakuOpacity = container.settings.danmakuOpacityNow()
@@ -120,7 +128,6 @@ class SettingsActivity : WatchDisplayActivity() {
             binding.decodeButton.setOnClickListener { showDecodeDialog() }
             binding.playbackRouteButton.setOnClickListener { showPlaybackRouteDialog() }
             binding.playbackProxyButton.setOnClickListener { showPlaybackProxyDialog() }
-            binding.updateMirrorButton.setOnClickListener { UpdateMirrorActivity.open(this@SettingsActivity) }
             binding.metasecExperimentalSwitch.isChecked = currentMetasecExperimental
             binding.metasecExperimentalSwitch.setOnCheckedChangeListener { _, checked ->
                 lifecycleScope.launch {
@@ -129,14 +136,25 @@ class SettingsActivity : WatchDisplayActivity() {
                     com.hongguo.watch.upstream.MetaSecPlayback.setExperimentalEnabled(checked)
                 }
             }
-            binding.danmakuEnabledSwitch.isChecked = currentDanmakuEnabled
-            binding.danmakuMergeSwitch.isChecked = currentDanmakuMerge
-            binding.danmakuEnabledSwitch.setOnCheckedChangeListener { _, checked ->
+            binding.byteVc2Switch.isChecked = currentByteVc2
+            binding.byteVc2Switch.setOnCheckedChangeListener { _, checked ->
+                currentByteVc2 = checked
                 lifecycleScope.launch {
-                    currentDanmakuEnabled = checked
-                    container.settings.setDanmakuEnabled(checked)
-                    refreshDanmakuLabels()
+                    container.settings.setByteVc2Enabled(checked)
+                    com.hongguo.watch.upstream.ByteVc2Support.setUserEnabled(checked)
                 }
+                if (checked) {
+                    val hasDecoder = com.hongguo.watch.upstream.ByteVc2Support.hasDecoder()
+                    Toast.makeText(
+                        this@SettingsActivity,
+                        if (hasDecoder) R.string.bytevc2_on_hint else R.string.bytevc2_no_decoder,
+                        Toast.LENGTH_LONG,
+                    ).show()
+                }
+            }
+            binding.danmakuMergeSwitch.isChecked = currentDanmakuMerge
+            binding.danmakuSettingsButton.setOnClickListener {
+                startActivity(Intent(this@SettingsActivity, DanmakuSettingsActivity::class.java))
             }
             binding.danmakuMergeSwitch.setOnCheckedChangeListener { _, checked ->
                 lifecycleScope.launch {
@@ -154,8 +172,7 @@ class SettingsActivity : WatchDisplayActivity() {
             binding.playbackRouteButton.isEnabled = true
             binding.playbackProxyButton.isEnabled = true
             binding.metasecExperimentalSwitch.isEnabled = true
-            binding.updateMirrorButton.isEnabled = true
-            binding.danmakuEnabledSwitch.isEnabled = true
+            binding.byteVc2Switch.isEnabled = true
             binding.danmakuMergeSwitch.isEnabled = true
             binding.danmakuAreaButton.isEnabled = true
             binding.danmakuOpacityButton.isEnabled = true
@@ -208,11 +225,8 @@ class SettingsActivity : WatchDisplayActivity() {
         }
 
         // 底部 QQ 群：轻量展示；点按/长按复制群号
-        val copyQq = View.OnClickListener {
-            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("qq", "1130845653"))
-            Toast.makeText(this, R.string.qq_group_copied, Toast.LENGTH_SHORT).show()
-        }
+        binding.qqGroupLabel.text = getString(R.string.qq_group, AppContact.QQ_GROUP)
+        val copyQq = View.OnClickListener { copyGroupNumber() }
         binding.qqGroupLabel.setOnClickListener(copyQq)
         binding.qqGroupLabel.setOnLongClickListener {
             copyQq.onClick(it)
@@ -230,19 +244,25 @@ class SettingsActivity : WatchDisplayActivity() {
         if (recreateForDisplaySizeChange()) return
         if (WatchUi.isCompactWatch(this)) WatchUi.applyImmersive(this)
         WatchUi.applySafePadding(binding.settingsRoot, topChrome = binding.settingsToolbar)
-        val isDefault = WatchDisplaySettings.load(this) == WatchDisplaySettings()
+        val display = WatchDisplaySettings.load(this)
+        val isDefault = display.scalePercent == 100 &&
+            display.textPercent == 100 &&
+            display.horizontalPercent == WatchDisplaySettings.AUTO_MARGIN &&
+            display.verticalPercent == WatchDisplaySettings.AUTO_MARGIN &&
+            display.shape == WatchDisplaySettings.Shape.AUTO
         binding.displaySettingsStatus.setText(
             if (isDefault) R.string.display_shape_auto else R.string.settings_display_custom,
         )
         refreshVideoCacheUi()
         refreshTimeLockStatus()
         lifecycleScope.launch {
-            val preference = container.settings.updateMirrorPreferenceNow()
-            binding.updateMirrorStatus.text = if (preference.mode == UpdateMirrorPolicy.Mode.AUTO) {
-                getText(R.string.update_mirror_auto)
-            } else {
-                UpdateMirrorPolicy.displayLabel(preference)
-            }
+            libraryListMode = container.settings.libraryLayoutListNow()
+            refreshPersonalizeLabel(libraryListMode)
+            val danmakuOn = container.settings.danmakuEnabledNow()
+            currentDanmakuEnabled = danmakuOn
+            binding.danmakuSettingsStatus.setText(
+                if (danmakuOn) R.string.danmaku_summary_on else R.string.danmaku_summary_off,
+            )
         }
     }
 
@@ -268,32 +288,137 @@ class SettingsActivity : WatchDisplayActivity() {
 
     private fun checkForUpdate() {
         if (updateChecking) return
+        if (Build.VERSION.SDK_INT in Build.VERSION_CODES.M..Build.VERSION_CODES.S_V2 &&
+            ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.READ_EXTERNAL_STORAGE,
+            ) != PackageManager.PERMISSION_GRANTED
+        ) {
+            requestStorage.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
+            return
+        }
+        startLocalScan()
+    }
+
+    private fun startLocalScan() {
+        if (updateChecking) return
         updateChecking = true
         binding.checkUpdateButton.isEnabled = false
-        Toast.makeText(this, R.string.checking_update, Toast.LENGTH_SHORT).show()
-        val updates = (application as HongguoWatchApp).appUpdates
+        Toast.makeText(this, R.string.local_update_scanning, Toast.LENGTH_SHORT).show()
         lifecycleScope.launch {
-            try {
-                val outcome = updates.checkManually()
-                lifecycle.withResumed {
-                    if (!isFinishing) {
-                        outcome.onSuccess { result ->
-                            updates.markManualResultShown()
-                            if (result.isNewer) updateDialogs.showAvailable(result) else updateDialogs.showLatest()
-                        }.onFailure { error ->
-                            val message = getString(
-                                R.string.update_check_failed,
-                                error.message ?: getString(R.string.error_network),
-                            )
-                            Toast.makeText(this@SettingsActivity, message, Toast.LENGTH_LONG).show()
-                        }
-                    }
-                }
-            } finally {
-                updateChecking = false
-                binding.checkUpdateButton.isEnabled = true
+            val found = withContext(Dispatchers.IO) {
+                LocalUpdate.findNewer(this@SettingsActivity)
+            }
+            updateChecking = false
+            if (isFinishing) return@launch
+            binding.checkUpdateButton.isEnabled = true
+            if (found != null) showLocalUpdate(found) else showLocalUpdateNotFound()
+        }
+    }
+
+    private fun showLocalUpdate(pkg: LocalUpdate.Package) {
+        val notes = AppReleases.ALL
+            .firstOrNull { it.versionName == pkg.versionName }
+            ?.notes
+            .orEmpty()
+        val body = buildString {
+            append(
+                getString(
+                    R.string.update_available_meta,
+                    BuildConfig.VERSION_NAME,
+                    pkg.versionName,
+                ),
+            )
+            append("\n\n")
+            if (notes.isEmpty()) {
+                append(getString(R.string.local_update_no_notes))
+            } else {
+                notes.forEach { append("· ").append(it).append('\n') }
+            }
+        }.trim()
+        val dialog = WatchAlertDialogs.builder(this)
+            .setTitle(getString(R.string.update_available_title, pkg.versionName))
+            .setMessage(body)
+            .setPositiveButton(R.string.update_install_apk) { _, _ -> installLocal(pkg) }
+            .setNegativeButton(R.string.update_cancel, null)
+            .create()
+        showWatchDialog(dialog)
+    }
+
+    private fun showLocalUpdateNotFound() {
+        val dialog = WatchAlertDialogs.builder(this)
+            .setTitle(R.string.local_update_not_found_title)
+            .setMessage(getString(R.string.local_update_not_found_body, AppContact.QQ_GROUP))
+            .setPositiveButton(R.string.local_update_copy_group) { _, _ ->
+                copyGroupNumber()
+            }
+            .setNeutralButton(R.string.local_update_choose) { _, _ ->
+                runCatching { pickApkLauncher.launch(arrayOf("*/*")) }
+                    .onFailure { toast(getString(R.string.local_update_no_picker)) }
+            }
+            .setNegativeButton(R.string.update_cancel, null)
+            .create()
+        showWatchDialog(dialog)
+    }
+
+    /** 群号抽到 AppContact 统一维护，复制文案也就地提示一次「已复制 + 群号」。 */
+    private fun copyGroupNumber() {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("qq", AppContact.QQ_GROUP))
+        Toast.makeText(
+            this,
+            getString(R.string.qq_group_copied_with_number, AppContact.QQ_GROUP),
+            Toast.LENGTH_SHORT,
+        ).show()
+    }
+
+    private fun inspectPickedApk(uri: Uri) {
+        lifecycleScope.launch {
+            val pkg = withContext(Dispatchers.IO) {
+                LocalUpdate.importFromUri(this@SettingsActivity, uri)
+            }
+            if (isFinishing) return@launch
+            when {
+                pkg == null -> toast(getString(R.string.local_update_invalid))
+                pkg.versionCode <= BuildConfig.VERSION_CODE.toLong() ->
+                    toast(getString(R.string.local_update_older, pkg.versionName))
+                else -> showLocalUpdate(pkg)
             }
         }
+    }
+
+    private fun installLocal(pkg: LocalUpdate.Package) {
+        lifecycleScope.launch {
+            val staged = withContext(Dispatchers.IO) {
+                runCatching { LocalUpdate.stage(this@SettingsActivity, pkg) }.getOrNull()
+            }
+            if (isFinishing) return@launch
+            if (staged == null) {
+                toast(
+                    getString(
+                        R.string.update_install_failed,
+                        getString(R.string.error_generic),
+                    ),
+                )
+                return@launch
+            }
+            try {
+                UpdateApkInstaller.install(this@SettingsActivity, staged, cleanupAfter = false)
+            } catch (e: SecurityException) {
+                toast(getString(R.string.update_install_permission))
+            } catch (e: Exception) {
+                toast(
+                    getString(
+                        R.string.update_install_failed,
+                        e.message ?: getString(R.string.error_generic),
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun toast(message: String) {
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
     }
 
     private fun confirmUploadDiagnostics() {
@@ -588,6 +713,30 @@ class SettingsActivity : WatchDisplayActivity() {
         binding.danmakuSpeedButton.alpha = if (on) 1f else 0.45f
     }
 
+    private fun refreshPersonalizeLabel(listMode: Boolean) {
+        binding.personalizeStatus.setText(
+            if (listMode) R.string.layout_style_list else R.string.layout_style_waterfall,
+        )
+    }
+
+    private fun showPersonalizeDialog() {
+        val labels = listOf(
+            getString(R.string.layout_style_waterfall),
+            getString(R.string.layout_style_list),
+        )
+        showChoiceDialog(
+            R.string.settings_personalize,
+            labels,
+            if (libraryListMode) 1 else 0,
+        ) { index ->
+            libraryListMode = index == 1
+            lifecycleScope.launch {
+                container.settings.setLibraryLayoutList(libraryListMode)
+                refreshPersonalizeLabel(libraryListMode)
+            }
+        }
+    }
+
     private fun showDanmakuAreaDialog() {
         val options = listOf(DanmakuArea.SINGLE, DanmakuArea.TOP, DanmakuArea.FULL)
         val labels = options.map { getString(danmakuAreaLabel(it)) }
@@ -659,4 +808,5 @@ class SettingsActivity : WatchDisplayActivity() {
         DecodePath.HARDWARE -> R.string.setting_decode_status_hw
         DecodePath.SOFTWARE -> R.string.setting_decode_status_sw
     }
+
 }

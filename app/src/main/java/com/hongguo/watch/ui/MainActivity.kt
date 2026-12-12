@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.SystemClock
 import android.util.TypedValue
 import android.view.GestureDetector
 import android.view.MotionEvent
@@ -13,7 +14,9 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.addCallback
 import androidx.appcompat.app.AlertDialog
+import android.content.res.ColorStateList
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -21,6 +24,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.StaggeredGridLayoutManager
 import com.hongguo.watch.HongguoWatchApp
 import com.hongguo.watch.R
 import com.hongguo.watch.data.ChaseUpdatePolicy
@@ -52,6 +56,9 @@ class MainActivity : WatchDisplayActivity() {
     private lateinit var adapter: SeriesListAdapter
     private lateinit var offlineAdapter: OfflineCacheAdapter
     private var mode = Mode.HOME
+    /** 清空重拉后，等首批真实内容提交时做一次入场浮现（追加续页不播）。 */
+    private var listEnterPending = false
+    private var lastBackAt = 0L
     private var librarySegment = LibrarySegmentPolicy.Segment.FAVORITES
     private var homeNav = HomeNav.RECOMMEND
     private var lastQuery: String = ""
@@ -62,6 +69,9 @@ class MainActivity : WatchDisplayActivity() {
     private var categoryChipViews: List<TextView> = emptyList()
     private var visibleChipCategories: List<HomeCategory> = emptyList()
     private var lastDisplaySettings = WatchDisplaySettings()
+
+    /** 「我的」页继续播放：本机最近一条优先，没有再用云端历史兜底。 */
+    private var mineResumeItem: WatchHistoryEntity? = null
     /** 进程内首次 onResume：与 Application 冷启动清盘汇合后再决定是否 toast。 */
     private var startupApkCleanupDone = false
     private var firstResume = true
@@ -105,6 +115,8 @@ class MainActivity : WatchDisplayActivity() {
     private var libraryEditMode = false
     private val librarySelectedIds = linkedSetOf<String>()
     private var libraryPosterSnapshot: List<HomeRow.Poster> = emptyList()
+    /** 当前网格列数：首页 3 列，收藏 / 历史 / 搜索 2 列。 */
+    private var posterSpan = HOME_POSTER_SPAN
     /** 库内搜索（顶栏时钟左侧放大镜）。 */
     private var librarySearchOpen = false
     private var librarySearchQuery = ""
@@ -113,7 +125,6 @@ class MainActivity : WatchDisplayActivity() {
 
     private val container get() = (application as HongguoWatchApp).container
     private val repo get() = container.repository
-    private val updateDialogs by lazy { UpdateDialogs(this) { showWatchDialog(it) } }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -182,6 +193,15 @@ class MainActivity : WatchDisplayActivity() {
         binding.seriesList.layoutManager = LinearLayoutManager(this)
         binding.seriesList.adapter = adapter
         binding.seriesList.itemAnimator = null
+        // 新内容（换 Tab / 换分类 / 换分段）首批提交时整块浮现；
+        // onChanged 里判断行数，clear 成空表时只保留待播标记，等真数据到了再播。
+        adapter.registerAdapterDataObserver(object : RecyclerView.AdapterDataObserver() {
+            override fun onChanged() {
+                if (!listEnterPending || adapter.contentItemCount() <= 0) return
+                listEnterPending = false
+                playListEnter()
+            }
+        })
         binding.seriesList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 if (dy <= 0) return
@@ -193,6 +213,9 @@ class MainActivity : WatchDisplayActivity() {
 
         binding.swipeRefresh.setColorSchemeResources(R.color.accent)
         binding.swipeRefresh.setProgressBackgroundColorSchemeResource(R.color.bg_elevated)
+
+        // 系统返回键 / 返回手势：先退编辑态，再按页面层级回退，最后双击退出
+        onBackPressedDispatcher.addCallback(this) { handleSystemBack() }
 
         binding.searchButton.setOnClickListener { runSearch() }
         binding.searchInput.setOnEditorActionListener { _, actionId, _ ->
@@ -221,8 +244,13 @@ class MainActivity : WatchDisplayActivity() {
         binding.navCategory.setOnClickListener { selectHomeNav(HomeNav.CATEGORY) }
         binding.navSearch.setOnClickListener { selectHomeNav(HomeNav.SEARCH) }
         binding.tabHome.setOnClickListener { showHome() }
-        binding.tabLibrary.setOnClickListener { showLibrary() }
+        // 短剧屋三 Tab：首页 / 设置 / 我的。收藏·历史·离线集成在「我的」三宫格，入口见 mineGrid*
+        // 转场由基类按目标页决定：设置平移，账号与同步缩放
+        binding.tabSetup.setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
         binding.tabSettings.setOnClickListener { showMine() }
+        binding.libraryBackButton.setOnClickListener { showMine() }
         binding.segmentFavorites.setOnClickListener {
             showLibrary(segment = LibrarySegmentPolicy.Segment.FAVORITES)
         }
@@ -288,12 +316,22 @@ class MainActivity : WatchDisplayActivity() {
                 false
             }
         }
-        binding.mineAccountCard.setOnClickListener {
+        // 头像只做展示，点击无反馈；账号与同步走下方独立入口
+        binding.mineAccountEntry.setOnClickListener {
             startActivity(Intent(this, AccountSyncActivity::class.java))
         }
-        binding.mineSettingsButton.setOnClickListener {
-            startActivity(Intent(this, SettingsActivity::class.java))
+        // 短剧屋：设置入口已移到下方 tab，我的页不再有设置项
+        // 短剧屋：我的页三宫格 —— 复用库页分段逻辑，不动选集/同步
+        binding.mineGridFavorites.setOnClickListener {
+            showLibrary(segment = LibrarySegmentPolicy.Segment.FAVORITES)
         }
+        binding.mineGridHistory.setOnClickListener {
+            showLibrary(segment = LibrarySegmentPolicy.Segment.HISTORY)
+        }
+        binding.mineGridOffline.setOnClickListener {
+            showLibrary(segment = LibrarySegmentPolicy.Segment.OFFLINE)
+        }
+        binding.mineResumeCard.setOnClickListener { openMineResume() }
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -316,46 +354,61 @@ class MainActivity : WatchDisplayActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 if (isFinishing) return@repeatOnLifecycle
-                val noticeShown = showFirstRunNotice {
-                    lifecycleScope.launch {
-                        val release = (application as HongguoWatchApp).appUpdates.takeStartupUpdate()
-                        if (!isFinishing) release?.let(updateDialogs::showAvailable)
-                    }
-                }
-                if (!noticeShown) {
-                    val release = (application as HongguoWatchApp).appUpdates.takeStartupUpdate()
-                    if (!isFinishing) release?.let(updateDialogs::showAvailable)
-                }
+                showFirstRunNotice { }
             }
         }
 
-        if (savedInstanceState != null) {
-            homeNav = HomeNav.entries.firstOrNull { it.name == savedInstanceState.getString(STATE_HOME_NAV) }
-                ?: HomeNav.RECOMMEND
-            selectedCategoryId = savedInstanceState.getString(STATE_CATEGORY) ?: HomeCategory.ID_RECOMMEND
-            librarySegment = LibrarySegmentPolicy.Segment.entries.firstOrNull {
-                it.name == savedInstanceState.getString(STATE_LIBRARY_SEGMENT)
-            } ?: LibrarySegmentPolicy.Segment.FAVORITES
-            mode = Mode.entries.firstOrNull {
-                it.name == savedInstanceState.getString(STATE_MODE)
-            } ?: if (savedInstanceState.getBoolean(STATE_LIBRARY)) Mode.LIBRARY else Mode.HOME
-            when (mode) {
-                Mode.MINE -> showMine()
-                Mode.LIBRARY -> showLibrary()
-                Mode.HOME -> when {
-                    homeNav == HomeNav.SEARCH -> {
-                        binding.searchInput.setText(savedInstanceState.getString(STATE_SEARCH).orEmpty())
-                        runSearch()
+        // 短剧屋 v1.7：首次启动先做布局迁移（覆盖安装老用户强制切到方案B三列海报），
+        // 迁移完成再决定首屏，避免首屏在迁移前按旧列表模式渲染。
+        lifecycleScope.launch {
+            container.settings.migrateHomeLayoutToPosterOnce()
+            if (isFinishing) return@launch
+            if (savedInstanceState != null) {
+                homeNav = HomeNav.entries.firstOrNull { it.name == savedInstanceState.getString(STATE_HOME_NAV) }
+                    ?: HomeNav.RECOMMEND
+                selectedCategoryId = savedInstanceState.getString(STATE_CATEGORY) ?: HomeCategory.ID_RECOMMEND
+                librarySegment = LibrarySegmentPolicy.Segment.entries.firstOrNull {
+                    it.name == savedInstanceState.getString(STATE_LIBRARY_SEGMENT)
+                } ?: LibrarySegmentPolicy.Segment.FAVORITES
+                mode = Mode.entries.firstOrNull {
+                    it.name == savedInstanceState.getString(STATE_MODE)
+                } ?: if (savedInstanceState.getBoolean(STATE_LIBRARY)) Mode.LIBRARY else Mode.HOME
+                when (mode) {
+                    Mode.MINE -> showMine()
+                    Mode.LIBRARY -> showLibrary()
+                    Mode.HOME -> when {
+                        homeNav == HomeNav.SEARCH -> {
+                            binding.searchInput.setText(savedInstanceState.getString(STATE_SEARCH).orEmpty())
+                            runSearch()
+                        }
+                        else -> showHome()
                     }
-                    else -> showHome()
+                }
+            } else if (intent.hasExtra(EXTRA_OPEN_LIBRARY_SEGMENT)) {
+                showLibrary(segment = requestedLibrarySegment(intent))
+            } else if (intent.getBooleanExtra(EXTRA_OPEN_LIBRARY_OFFLINE, false)) {
+                showLibrary(segment = LibrarySegmentPolicy.Segment.OFFLINE)
+            } else {
+                // 任务栈被系统丢弃后再点图标：优先回到上次停的一级页面，
+                // 而不是每次都从首页重新开始。超过 30 分钟按新一次使用处理。
+                val snapshot = LastScreen.restore(this@MainActivity)
+                val restored = snapshot?.let { item ->
+                    Mode.entries.firstOrNull { it.name == item.mode }
+                }
+                if (snapshot != null && restored != null) {
+                    librarySegment = LibrarySegmentPolicy.Segment.entries
+                        .firstOrNull { it.name == snapshot.segment }
+                        ?: LibrarySegmentPolicy.Segment.FAVORITES
+                    mode = restored
+                    when (restored) {
+                        Mode.MINE -> showMine()
+                        Mode.LIBRARY -> showLibrary()
+                        Mode.HOME -> showHome()
+                    }
+                } else {
+                    showHome()
                 }
             }
-        } else if (intent.hasExtra(EXTRA_OPEN_LIBRARY_SEGMENT)) {
-            showLibrary(segment = requestedLibrarySegment(intent))
-        } else if (intent.getBooleanExtra(EXTRA_OPEN_LIBRARY_OFFLINE, false)) {
-            showLibrary(segment = LibrarySegmentPolicy.Segment.OFFLINE)
-        } else {
-            showHome()
         }
     }
 
@@ -382,6 +435,12 @@ class MainActivity : WatchDisplayActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus && WatchUi.isCompactWatch(this)) WatchUi.applyImmersive(this)
+    }
+
+    override fun onPause() {
+        // 只记录一级页面（首页 / 我的 / 收藏历史离线），用于任务栈被丢弃后的恢复
+        LastScreen.save(this, mode.name, librarySegment.name)
+        super.onPause()
     }
 
     override fun onResume() {
@@ -552,7 +611,13 @@ class MainActivity : WatchDisplayActivity() {
     private fun showHome(forceReload: Boolean = false, fromSwipe: Boolean = false) {
         val switchingToHome = mode != Mode.HOME
         mode = Mode.HOME
+        if (switchingToHome && !fromSwipe) {
+            binding.swipeRefresh.visibility = View.VISIBLE
+            // 从「我的」或库页返回首页：内容从左侧推回
+            animatePageIn(binding.swipeRefresh, fromRight = false)
+        }
         exitLibraryEditMode(reload = false)
+        binding.libraryBackButton.visibility = View.GONE
         binding.librarySearchToggle.visibility = View.GONE
         binding.librarySearchRow.visibility = View.GONE
         binding.historyFilterChipScroll.visibility = View.GONE
@@ -644,7 +709,9 @@ class MainActivity : WatchDisplayActivity() {
     private suspend fun ensureHomeLayoutPreference() {
         libraryLayoutList = container.settings.libraryLayoutListNow()
         if (mode != Mode.HOME) return
-        useSeriesAdapter(posterGrid = LibrarySegmentPolicy.usesPosterGrid(libraryLayoutList))
+        useSeriesAdapter(
+            if (libraryLayoutList) PosterLayout.LIST else PosterLayout.GRID,
+        )
     }
 
     private suspend fun loadHomeNavigation(token: Int, forceCategories: Boolean = false) {
@@ -754,6 +821,9 @@ class MainActivity : WatchDisplayActivity() {
     }
 
     private fun showMine() {
+        val switching = mode != Mode.MINE
+        // 从收藏 / 历史 / 离线退回「我的」属于返回，内容从左侧进
+        val returning = mode == Mode.LIBRARY
         if (mode == Mode.HOME) captureHomeFeedMemory()
         mode = Mode.MINE
         exitLibraryEditMode(reload = false)
@@ -766,6 +836,7 @@ class MainActivity : WatchDisplayActivity() {
         binding.categoryScroll.visibility = View.GONE
         binding.librarySegmentRow.visibility = View.GONE
         binding.favoritesFilterRow.visibility = View.GONE
+        binding.libraryBackButton.visibility = View.GONE
         binding.librarySearchToggle.visibility = View.GONE
         binding.librarySearchRow.visibility = View.GONE
         binding.historyFilterChipScroll.visibility = View.GONE
@@ -776,7 +847,9 @@ class MainActivity : WatchDisplayActivity() {
         binding.emptyView.visibility = View.GONE
         binding.loading.visibility = View.GONE
         binding.mineContent.visibility = View.VISIBLE
+        if (switching) animatePageIn(binding.mineContent, fromRight = !returning)
         renderMineAccount(container.redfruitAccount.status.value)
+        refreshMineResume()
     }
 
     private fun renderMineAccount(state: RedfruitAccountState) {
@@ -786,23 +859,180 @@ class MainActivity : WatchDisplayActivity() {
         )
         binding.mineAccountHint.setText(
             when {
-                name != null -> R.string.mine_account_connected
-                state.restoring -> R.string.mine_account_loading
-                else -> R.string.mine_account_cloud_hint
+                name != null -> getString(R.string.mine_account_connected)
+                state.restoring -> getString(R.string.mine_account_loading)
+                else -> getString(R.string.mine_account_cloud_hint)
             },
         )
         binding.mineAccountAvatar.bindAccountAvatar(
             if (name != null) state.accountAvatarUrl else null,
         )
+        binding.mineAccountEntryHint.setText(
+            when {
+                name != null && state.favorites != null && state.history != null ->
+                    getString(
+                        R.string.mine_account_signed_in,
+                        name,
+                        state.favorites.size,
+                        state.history.size,
+                    )
+                name != null -> getString(R.string.mine_account_connected)
+                state.restoring -> getString(R.string.mine_account_loading)
+                else -> getString(R.string.mine_account_cloud_hint)
+            },
+        )
+        // 本机还没记录时用云端历史兜底；本机有记录则始终以本机为准
+        if (mineResumeItem == null) {
+            val cloud = state.history.orEmpty().firstOrNull {
+                it.episodeId.isNotBlank() || it.episodeNumber > 0
+            }
+            if (cloud != null) {
+                mineResumeItem = cloud
+                renderMineResume()
+            }
+        }
+    }
+
+    /** 每次回到「我的」重读本机历史：刚看完一集回来，卡片要跟着变。 */
+    private fun refreshMineResume() {
+        lifecycleScope.launch {
+            val local = withContext(Dispatchers.IO) {
+                runCatching { repo.recentHistory().firstOrNull() }.getOrNull()
+            }
+            val cloud = container.redfruitAccount.status.value.history.orEmpty().firstOrNull {
+                it.episodeId.isNotBlank() || it.episodeNumber > 0
+            }
+            mineResumeItem = local ?: cloud
+            renderMineResume()
+        }
+    }
+
+    private fun renderMineResume() {
+        val item = mineResumeItem
+        if (item == null) {
+            binding.mineResumeCard.visibility = View.GONE
+            return
+        }
+        binding.mineResumeCard.visibility = View.VISIBLE
+        val title = item.seriesTitle.ifBlank { getString(R.string.mine_resume_title) }
+        binding.mineResumeSubtitle.text = if (item.episodeNumber > 0) {
+            getString(R.string.mine_resume_meta, title, item.episodeNumber)
+        } else {
+            title
+        }
+    }
+
+    private fun openMineResume() {
+        val item = mineResumeItem ?: return
+        lifecycleScope.launch {
+            if (container.timeLock.isBlocked()) {
+                TimeLockGate.showLockDialog(this@MainActivity, container.timeLock)
+                return@launch
+            }
+            val canResume = item.episodeId.isNotBlank() || item.episodeNumber > 0
+            val intent = if (canResume) {
+                Intent(this@MainActivity, PlayerActivity::class.java).apply {
+                    putExtra(PlayerActivity.EXTRA_SERIES_ID, item.seriesId)
+                    putExtra(PlayerActivity.EXTRA_SERIES_TITLE, item.seriesTitle)
+                    putExtra(PlayerActivity.EXTRA_COVER, item.cover)
+                    putExtra(PlayerActivity.EXTRA_SOURCE, item.source)
+                    putExtra(PlayerActivity.EXTRA_EPISODE_ID, item.episodeId.takeIf { it.isNotBlank() })
+                    putExtra(PlayerActivity.EXTRA_EPISODE_NUMBER, item.episodeNumber)
+                    putExtra(
+                        PlayerActivity.EXTRA_START_POSITION_MS,
+                        repo.resumePositionMs(item),
+                    )
+                }
+            } else {
+                Intent(this@MainActivity, DetailActivity::class.java).apply {
+                    putExtra(DetailActivity.EXTRA_SERIES_ID, item.seriesId)
+                    putExtra(DetailActivity.EXTRA_SERIES_TITLE, item.seriesTitle)
+                    putExtra(DetailActivity.EXTRA_COVER, item.cover)
+                    putExtra(DetailActivity.EXTRA_SOURCE, item.source)
+                }
+            }
+            startActivity(intent)
+        }
+    }
+
+    /**
+     * 系统返回：先退编辑态，再按层级回退；停在一级菜单（首页推荐 / 我的）时
+     * 只提示，不退出，2 秒内再按一次才真正退出。
+     */
+    private fun handleSystemBack() {
+        if (libraryEditMode) {
+            exitLibraryEditMode(reload = true)
+            return
+        }
+        when (mode) {
+            // 收藏 / 历史 / 离线属于二级，退回「我的」
+            Mode.LIBRARY -> showMine()
+            // 「我的」是一级菜单，和首页一样需要连按两次才退出
+            Mode.MINE -> confirmExit()
+            Mode.HOME -> when {
+                homeNav == HomeNav.SEARCH && lastQuery.isNotBlank() -> {
+                    // 从搜索结果退回搜索发现页，并把输入框清空
+                    binding.searchInput.setText("")
+                    showSearchDiscovery()
+                }
+                homeNav != HomeNav.RECOMMEND -> selectHomeNav(HomeNav.RECOMMEND)
+                else -> confirmExit()
+            }
+        }
+    }
+
+    private fun confirmExit() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastBackAt <= 2000L) {
+            // 默认只把任务移到后台：页面实例与进程都保留，再点图标直接回到原处，
+            // 不会重新冷启动、重新拉首页。关掉「退出后保留后台」才真正结束。
+            if (WatchDisplaySettings.load(this).keepAlive && moveTaskToBack(true)) {
+                Toast.makeText(this, R.string.back_to_background_hint, Toast.LENGTH_SHORT).show()
+            } else {
+                finish()
+            }
+            return
+        }
+        lastBackAt = now
+        Toast.makeText(this, R.string.back_exit_hint, Toast.LENGTH_SHORT).show()
+    }
+
+    /**
+     * 页内一级切换（首页 / 我的 / 库页）：平移一小段并淡入，方向与 Activity 转场一致。
+     *
+     * 不能用 view.animate()：手表 ROM 把 animator_duration_scale 置 0，
+     * ValueAnimator 会直接跳到终态，看起来就是硬切。改走 [WatchMotion] 的帧驱动。
+     */
+    private fun animatePageIn(view: View, fromRight: Boolean) {
+        WatchMotion.enter(
+            view = view,
+            from = if (fromRight) WatchMotion.Slide.RIGHT else WatchMotion.Slide.LEFT,
+            distanceDp = 20f,
+            durationMs = 240L,
+            // 旧内容刚消失，从 0 起会闪一帧黑；留一点底透明度更像交叉淡入
+            startAlpha = 0.3f,
+        )
+    }
+
+    /** 新一批内容到达：整块从下方 10dp 浮现，避免"啪"一下铺满。 */
+    private fun playListEnter() {
+        WatchMotion.enter(
+            view = binding.seriesList,
+            from = WatchMotion.Slide.UP,
+            distanceDp = 10f,
+            durationMs = 200L,
+            startAlpha = 0.3f,
+        )
     }
 
     private fun highlightHomeNav() {
-        val active = ContextCompat.getColor(this, R.color.text_primary)
         val muted = ContextCompat.getColor(this, R.color.text_secondary)
+        val gold = ContextCompat.getColor(this, R.color.accent)
         fun style(view: TextView, selected: Boolean) {
-            view.setTextColor(if (selected) active else muted)
+            // 短剧屋：首页导航用「文字 + 底部金线」，不做实心色块
+            view.setTextColor(if (selected) gold else muted)
             view.setBackgroundResource(
-                if (selected) R.drawable.bg_top_tab_active else R.drawable.bg_top_tab_idle,
+                if (selected) R.drawable.bg_nav_underline else R.drawable.bg_nav_idle,
             )
             view.paint.isFakeBoldText = selected
             view.invalidate()
@@ -819,6 +1049,7 @@ class MainActivity : WatchDisplayActivity() {
         resetFeedState()
         val token = ++listGeneration
         if (clearAdapter) {
+            listEnterPending = true
             adapter.submit(emptyList())
         }
         return token
@@ -960,7 +1191,9 @@ class MainActivity : WatchDisplayActivity() {
         feedHasMore = mem.feedHasMore
         feedRankBase = mem.feedRankBase
 
-        useSeriesAdapter(posterGrid = LibrarySegmentPolicy.usesPosterGrid(libraryLayoutList))
+        useSeriesAdapter(
+            if (libraryLayoutList) PosterLayout.LIST else PosterLayout.GRID,
+        )
         val rows = if (mem.layoutList == libraryLayoutList) {
             mem.rows
         } else {
@@ -1231,6 +1464,16 @@ class MainActivity : WatchDisplayActivity() {
         )
     }
 
+    /** 强制双列瀑布流海报行（搜索结果用）。 */
+    private fun posterRow(
+        series: com.hongguo.watch.data.model.Series,
+        rank: Int? = null,
+    ): HomeRow.Poster = HomeRow.Poster(
+        series = series,
+        totalEpisodes = series.episodeCount.takeIf { it > 0 },
+        rank = rank?.takeIf { it > 0 },
+    )
+
     private fun maybeLoadMoreFeed() {
         if (mode != Mode.HOME || homeNav == HomeNav.SEARCH || lastQuery.isNotBlank()) return
         if (!HomeFeedLoadMoreUi.allowAutoPrefetch(feedLoadMoreUi, feedHasMore, feedLoadingMore)) {
@@ -1351,8 +1594,8 @@ class MainActivity : WatchDisplayActivity() {
                 text = cat.label
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
                 setPadding(padH, padV, padH, padV)
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
-                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_quality_chip)
+                setTextColor(ContextCompat.getColorStateList(this@MainActivity, R.color.chip_text))
+                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_chip_outline)
                 isSelected = cat.id == selectedCategoryId
                 minHeight = chipMinH
                 gravity = android.view.Gravity.CENTER
@@ -1419,14 +1662,18 @@ class MainActivity : WatchDisplayActivity() {
         val token = beginListLoad(clearAdapter = true)
         listJob = lifecycleScope.launch {
             try {
-                ensureHomeLayoutPreference()
+                // 搜索结果跟随「个性化显示」：列表 / 瀑布流
+                useSeriesAdapter(
+                    if (libraryLayoutList) PosterLayout.LIST else PosterLayout.WATERFALL,
+                )
                 if (token != listGeneration || mode != Mode.HOME) return@launch
                 val page = repo.search(query, page = 1)
                 if (token != listGeneration || mode != Mode.HOME) return@launch
                 val rows = mutableListOf<HomeRow>()
                 rows += HomeRow.Header(getString(R.string.app_section))
-                rows += page.items.map { homeContentRow(it) }
+                rows += page.items.map { posterRow(it) }
                 adapter.submit(rows)
+                ensurePostersVisible()
                 binding.emptyView.visibility = if (page.items.isEmpty()) View.VISIBLE else View.GONE
                 binding.emptyView.text =
                     if (page.items.isEmpty()) getString(R.string.empty_search_result) else ""
@@ -1569,8 +1816,8 @@ class MainActivity : WatchDisplayActivity() {
                 text = label
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, textSp)
                 setPadding(padH, padV, padH, padV)
-                setTextColor(ContextCompat.getColor(this@MainActivity, R.color.text_primary))
-                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_quality_chip)
+                setTextColor(ContextCompat.getColorStateList(this@MainActivity, R.color.chip_text))
+                background = ContextCompat.getDrawable(this@MainActivity, R.drawable.bg_chip_outline)
                 isSelected = id == searchChipId
                 minHeight = chipMinH
                 gravity = android.view.Gravity.CENTER
@@ -1613,6 +1860,9 @@ class MainActivity : WatchDisplayActivity() {
         fromSwipe: Boolean = false,
         segment: LibrarySegmentPolicy.Segment = librarySegment,
     ) {
+        val previousSegment = librarySegment
+        val switching = mode == Mode.MINE
+        val switchingSegment = mode == Mode.LIBRARY && segment != previousSegment
         if (mode == Mode.HOME) captureHomeFeedMemory()
         mode = Mode.LIBRARY
         if (segment != LibrarySegmentPolicy.Segment.OFFLINE) {
@@ -1629,19 +1879,38 @@ class MainActivity : WatchDisplayActivity() {
         hideKeyboard()
         binding.mineContent.visibility = View.GONE
         binding.swipeRefresh.visibility = View.VISIBLE
+        // 从「我的」进入库页：内容从右侧推入；
+        // 已在库页时切换收藏 / 历史 / 离线：按分段顺序决定推入方向，与左右滑动一致
+        if (switching) {
+            animatePageIn(binding.swipeRefresh, fromRight = true)
+        } else if (switchingSegment && !fromSwipe) {
+            animatePageIn(
+                binding.swipeRefresh,
+                fromRight = segment.ordinal > previousSegment.ordinal,
+            )
+        }
         binding.homeNavScroll.visibility = View.GONE
         binding.searchRow.visibility = View.GONE
         binding.categoryScroll.visibility = View.GONE
         binding.librarySegmentRow.visibility = View.VISIBLE
         binding.librarySearchToggle.visibility = View.VISIBLE
+        // 库页从「我的」进入，顶栏给出返回键，避免进收藏/历史/离线后无路可退
+        binding.libraryBackButton.visibility = View.VISIBLE
         refreshLibrarySearchRowVisibility()
         highlightLibrarySegment(librarySegment)
         refreshFavoritesFilterRow()
-        binding.brandTitle.text = getString(R.string.tab_library)
+        // 短剧屋四 Tab：标题跟随分段（收藏 / 历史 / 离线缓存），不再是笼统的「库」
+        binding.brandTitle.text = getString(
+            when (librarySegment) {
+                LibrarySegmentPolicy.Segment.FAVORITES -> R.string.tab_favorites
+                LibrarySegmentPolicy.Segment.HISTORY -> R.string.tab_history
+                LibrarySegmentPolicy.Segment.OFFLINE -> R.string.offline_title
+            }
+        )
         lifecycleScope.launch {
             libraryLayoutList = container.settings.libraryLayoutListNow()
             if (mode != Mode.LIBRARY) return@launch
-            val poster = LibrarySegmentPolicy.usesPosterGrid(librarySegment, libraryLayoutList)
+            // 收藏 / 历史跟随「个性化显示」：列表 / 瀑布流
             when (librarySegment) {
                 LibrarySegmentPolicy.Segment.OFFLINE -> {
                     binding.historyFilterChipScroll.visibility = View.GONE
@@ -1655,52 +1924,112 @@ class MainActivity : WatchDisplayActivity() {
                     refreshHistoryFilterChips()
                     binding.historyFilterChipScroll.visibility =
                         if (libraryEditMode) View.GONE else View.VISIBLE
-                    useSeriesAdapter(posterGrid = poster)
+                    useSeriesAdapter(
+                        if (libraryLayoutList) PosterLayout.LIST else PosterLayout.WATERFALL,
+                    )
                     loadHistoryList(fromSwipe)
                 }
                 LibrarySegmentPolicy.Segment.FAVORITES -> {
                     binding.historyFilterChipScroll.visibility = View.GONE
                     binding.pageSubtitle.visibility = View.GONE
-                    useSeriesAdapter(posterGrid = poster)
+                    useSeriesAdapter(
+                        if (libraryLayoutList) PosterLayout.LIST else PosterLayout.WATERFALL,
+                    )
                     loadFavoritesList(fromSwipe)
                 }
             }
         }
     }
 
-    private fun useSeriesAdapter(posterGrid: Boolean = false) {
+    /** 列表布局形态：首页三列网格、库/搜索双列瀑布流、离线钻入单列。 */
+    private enum class PosterLayout { GRID, WATERFALL, LIST }
+
+    private fun useSeriesAdapter(layout: PosterLayout = PosterLayout.WATERFALL) {
         if (binding.seriesList.adapter !== adapter) {
             binding.seriesList.adapter = adapter
         }
-        applyLibraryLayoutManager(posterGrid)
+        applyPosterLayout(layout)
     }
 
     private fun useOfflineAdapter() {
         if (binding.seriesList.adapter !== offlineAdapter) {
             binding.seriesList.adapter = offlineAdapter
         }
-        applyLibraryLayoutManager(posterGrid = false)
+        applyPosterLayout(PosterLayout.LIST)
     }
 
-    private fun applyLibraryLayoutManager(posterGrid: Boolean) {
+    private fun applyPosterLayout(layout: PosterLayout) {
         val current = binding.seriesList.layoutManager
-        if (posterGrid) {
-            val existing = current as? GridLayoutManager
-            if (existing != null && existing.spanCount == LIBRARY_POSTER_SPAN) {
-                existing.spanSizeLookup = libraryPosterSpanLookup
-                return
+        when (layout) {
+            PosterLayout.GRID -> {
+                if (current !is GridLayoutManager || current.spanCount != HOME_POSTER_SPAN) {
+                    posterSpan = HOME_POSTER_SPAN
+                    swapLayoutManager(
+                        GridLayoutManager(this, HOME_POSTER_SPAN).apply {
+                            spanSizeLookup = posterSpanLookup
+                        },
+                    )
+                } else {
+                    posterSpan = HOME_POSTER_SPAN
+                    current.spanSizeLookup = posterSpanLookup
+                }
             }
-            binding.seriesList.layoutManager = GridLayoutManager(this, LIBRARY_POSTER_SPAN).apply {
-                spanSizeLookup = libraryPosterSpanLookup
+            PosterLayout.WATERFALL -> {
+                if (current !is StaggeredGridLayoutManager ||
+                    current.spanCount != WATERFALL_SPAN
+                ) {
+                    swapLayoutManager(
+                        StaggeredGridLayoutManager(
+                            WATERFALL_SPAN,
+                            StaggeredGridLayoutManager.VERTICAL,
+                        ).apply {
+                            // 封面按原图比例撑高，关掉空隙补整，避免错落被抹平
+                            gapStrategy = StaggeredGridLayoutManager.GAP_HANDLING_NONE
+                        },
+                    )
+                }
             }
-        } else if (current !is LinearLayoutManager || current is GridLayoutManager) {
-            binding.seriesList.layoutManager = LinearLayoutManager(this)
+            PosterLayout.LIST -> {
+                if (current !is LinearLayoutManager || current is GridLayoutManager) {
+                    swapLayoutManager(LinearLayoutManager(this))
+                }
+            }
         }
     }
 
-    private val libraryPosterSpanLookup = object : GridLayoutManager.SpanSizeLookup() {
+    /**
+     * 换 LayoutManager 时清一次复用池：池里旧 view 带着上一种 Manager 的
+     * LayoutParams，瀑布流的 fullSpan 会被静默忽略，标题行就只占半行。
+     */
+    private fun swapLayoutManager(lm: RecyclerView.LayoutManager) {
+        binding.seriesList.layoutManager = lm
+        binding.seriesList.recycledViewPool.clear()
+    }
+
+    /**
+     * 瀑布流兜底：个别 ROM 上 Staggered 若没排出任何子项，400ms 后自动退回
+     * 两列等高网格，宁可整齐也不留空白页。
+     */
+    private fun ensurePostersVisible() {
+        binding.seriesList.postDelayed({
+            val lm = binding.seriesList.layoutManager
+            if (lm is StaggeredGridLayoutManager &&
+                adapter.itemCount > 0 &&
+                binding.seriesList.childCount == 0
+            ) {
+                posterSpan = WATERFALL_SPAN
+                swapLayoutManager(
+                    GridLayoutManager(this, WATERFALL_SPAN).apply {
+                        spanSizeLookup = posterSpanLookup
+                    },
+                )
+            }
+        }, 400L)
+    }
+
+    private val posterSpanLookup = object : GridLayoutManager.SpanSizeLookup() {
         override fun getSpanSize(position: Int): Int =
-            adapter.spanSizeFor(position, LIBRARY_POSTER_SPAN)
+            adapter.spanSizeFor(position, posterSpan)
     }
 
     private fun loadOfflineCacheList(fromSwipe: Boolean) {
@@ -1728,7 +2057,7 @@ class MainActivity : WatchDisplayActivity() {
                 }
                 offlineGroupsSnapshot = groups
                 val drilled = offlineAdapter.isDrilledIn()
-                val usePoster = !libraryLayoutList && !drilled
+                val usePoster = !drilled
                 if (usePoster) {
                     // 三列：与历史/收藏同一套勾选批量编辑（封面勾选，底栏删除，不盖红「删除」字）
                     adapter.selectionMode = libraryEditMode
@@ -1738,7 +2067,9 @@ class MainActivity : WatchDisplayActivity() {
                             if (it.seriesId !in this) put(it.seriesId, it.cover)
                         }
                     }
-                    useSeriesAdapter(posterGrid = true)
+                    useSeriesAdapter(
+                        if (libraryLayoutList) PosterLayout.LIST else PosterLayout.WATERFALL,
+                    )
                     val posters = groups.map { group ->
                         HomeRow.Poster(
                             series = Series(
@@ -1756,23 +2087,8 @@ class MainActivity : WatchDisplayActivity() {
                         )
                     }
                     libraryPosterSnapshot = posters
-                    val header = HomeRow.Header(
-                        title = getString(R.string.segment_offline),
-                        subtitle = if (libraryEditMode) {
-                            getString(R.string.library_selected_count, librarySelectedIds.size)
-                        } else {
-                            getString(
-                                R.string.library_cache_hook,
-                                "${summary.usedLabel}/${summary.budgetLabel}",
-                            )
-                        },
-                        actionLabel = if (libraryEditMode) {
-                            ""
-                        } else {
-                            getString(R.string.library_edit)
-                        },
-                    )
-                    adapter.submit(listOf(header) + posters)
+                    adapter.submit(posters)
+                    ensurePostersVisible()
                     binding.emptyView.visibility =
                         if (posters.isEmpty()) View.VISIBLE else View.GONE
                     binding.emptyView.text = libraryEmptyText(R.string.offline_empty)
@@ -2015,21 +2331,26 @@ class MainActivity : WatchDisplayActivity() {
                         )
                     }
                     libraryPosterSnapshot = posters
-                    // 「编辑」只留 chip 行，避免与标题行重复
-                    val header = HomeRow.Header(
-                        title = getString(R.string.segment_history),
-                        subtitle = getString(R.string.favorites_count, history.size),
-                    )
                     if (token != listGeneration || mode != Mode.LIBRARY ||
                         librarySegment != LibrarySegmentPolicy.Segment.HISTORY
                     ) {
                         return@launch
                     }
-                    adapter.submit(listOf(header) + posters)
+                    // 瀑布流首行直接是卡片：标题行会破坏两列错落，数量交给标题栏
+                    adapter.submit(posters)
+                    ensurePostersVisible()
                     binding.seriesList.scrollToPosition(0)
                     binding.emptyView.visibility = if (posters.isEmpty()) View.VISIBLE else View.GONE
                     binding.emptyView.text = historyEmptyText()
                     refreshLibraryEditChrome()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (token == listGeneration) {
+                    adapter.submit(emptyList())
+                    binding.emptyView.visibility = View.VISIBLE
+                    binding.emptyView.text = e.message ?: getString(R.string.error_network)
                 }
             } finally {
                 if (token == listGeneration) {
@@ -2063,7 +2384,7 @@ class MainActivity : WatchDisplayActivity() {
                 source = runCatching { SeriesSource.valueOf(item.source) }
                     .getOrDefault(SeriesSource.APP),
             ),
-            watchedEpisode = item.episodeNumber.takeIf { it > 0 },
+            watchedEpisode = HistoryFilterPolicy.displayEpisode(item, total),
             totalEpisodes = total.takeIf { it > 0 },
             selected = selected,
             progressPercent = HistoryFilterPolicy.coverProgressPercent(item, total.takeIf { it > 0 }),
@@ -2095,7 +2416,7 @@ class MainActivity : WatchDisplayActivity() {
                     .getOrDefault(SeriesSource.APP),
             ),
             progressPercent = percent,
-            watchedEpisode = item.episodeNumber.takeIf { it > 0 },
+            watchedEpisode = HistoryFilterPolicy.displayEpisode(item, total),
             totalEpisodes = total,
         )
     }
@@ -2245,21 +2566,25 @@ class MainActivity : WatchDisplayActivity() {
                         )
                     }
                     libraryPosterSnapshot = posters
-                    // 「编辑」只留 chip 行，避免与标题行重复（对齐历史）
-                    val header = HomeRow.Header(
-                        title = getString(R.string.segment_favorites),
-                        subtitle = getString(R.string.favorites_count, favorites.size),
-                    )
                     if (token != listGeneration || mode != Mode.LIBRARY ||
                         librarySegment != LibrarySegmentPolicy.Segment.FAVORITES
                     ) {
                         return@launch
                     }
-                    adapter.submit(listOf(header) + posters)
+                    adapter.submit(posters)
+                    ensurePostersVisible()
                     binding.seriesList.scrollToPosition(0)
                     binding.emptyView.visibility = if (posters.isEmpty()) View.VISIBLE else View.GONE
                     binding.emptyView.text = libraryEmptyText(R.string.empty_favorites)
                     refreshLibraryEditChrome()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (token == listGeneration) {
+                    adapter.submit(emptyList())
+                    binding.emptyView.visibility = View.VISIBLE
+                    binding.emptyView.text = e.message ?: getString(R.string.error_network)
                 }
             } finally {
                 if (token == listGeneration) {
@@ -2719,19 +3044,24 @@ class MainActivity : WatchDisplayActivity() {
         library: Boolean = false,
         mine: Boolean = false,
     ) {
-        val active = ContextCompat.getColor(this, R.color.text_primary)
         val muted = ContextCompat.getColor(this, R.color.text_secondary)
+        val gold = ContextCompat.getColor(this, R.color.accent)
+        val onGold = 0xFF1A1200.toInt() // 金色胶囊上的深色图标/文字
         fun style(view: TextView, selected: Boolean) {
-            view.setTextColor(if (selected) active else muted)
+            // 短剧屋：选中 = 金色胶囊 + 深色图标/文字；未选中 = 深色底 + 金色图标 + 灰字
+            view.setTextColor(if (selected) onGold else muted)
             view.setBackgroundResource(
                 if (selected) R.drawable.bg_top_tab_active else R.drawable.bg_top_tab_idle,
             )
+            view.compoundDrawableTintList = ColorStateList.valueOf(if (selected) onGold else gold)
             view.paint.isFakeBoldText = selected
             view.invalidate()
         }
         style(binding.tabHome, home)
-        style(binding.tabLibrary, library)
-        style(binding.tabSettings, mine)
+        // 三 Tab：首页 / 设置 / 我的。收藏·历史·离线集成在「我的」，进入库页时保持「我的」点亮。
+        // 设置是独立页面（SettingsActivity），底栏不高亮。
+        style(binding.tabSetup, false)
+        style(binding.tabSettings, mine || library)
     }
 
     private fun hideKeyboard() {
@@ -2763,7 +3093,10 @@ class MainActivity : WatchDisplayActivity() {
     companion object {
         const val EXTRA_OPEN_LIBRARY_OFFLINE = "open_library_offline"
         const val EXTRA_OPEN_LIBRARY_SEGMENT = "open_library_segment"
-        private const val LIBRARY_POSTER_SPAN = 3
+        /** 首页推荐 / 榜单：三列小海报 */
+        private const val HOME_POSTER_SPAN = 3
+        /** 收藏 / 历史 / 搜索结果：双列瀑布流（不等高） */
+        private const val WATERFALL_SPAN = 2
         private const val STATE_MODE = "mode"
         private const val STATE_HOME_NAV = "homeNav"
         private const val STATE_CATEGORY = "selectedCategory"

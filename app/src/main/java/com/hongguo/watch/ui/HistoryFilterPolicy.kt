@@ -96,6 +96,16 @@ object HistoryFilterPolicy {
         return null
     }
 
+    /**
+     * 展示用集号：历史行里可能残留旧片源的偏移集号（「共 142 集却记成 143」）。
+     * 有总集数时夹到 1..total，避免列表里出现不存在的集；没有总集数就原样返回。
+     */
+    fun displayEpisode(item: WatchHistoryEntity, totalEpisodes: Int?): Int? {
+        val ep = item.episodeNumber.takeIf { it > 0 } ?: return null
+        val total = totalEpisodes?.takeIf { it > 0 } ?: return ep
+        return ep.coerceAtMost(total)
+    }
+
     fun isCompleted(item: WatchHistoryEntity, totalEpisodes: Int?): Boolean {
         val total = totalEpisodes?.takeIf { it > 0 } ?: return false
         if (item.episodeNumber < total) return false

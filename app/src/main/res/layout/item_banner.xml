@@ -1,51 +1,64 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
-    android:layout_height="112dp"
+    android:layout_height="134dp"
     android:layout_marginTop="2dp"
     android:layout_marginBottom="6dp"
     android:background="@drawable/bg_banner"
+    android:clipToOutline="true"
     android:foreground="?attr/selectableItemBackground">
 
+    <!-- 左：竖版封面按 2:3 完整展示，不再横向裁掉人物 -->
     <ImageView
         android:id="@+id/bannerCover"
-        android:layout_width="match_parent"
+        android:layout_width="86dp"
         android:layout_height="match_parent"
+        android:layout_margin="3dp"
         android:contentDescription="@null"
         android:scaleType="centerCrop" />
 
-    <View
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:background="@drawable/bg_banner_scrim" />
-
+    <!-- 右：剧名与信息 -->
     <LinearLayout
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_gravity="bottom"
-        android:orientation="vertical"
-        android:paddingHorizontal="10dp"
-        android:paddingBottom="10dp">
+        android:layout_height="match_parent"
+        android:layout_marginStart="99dp"
+        android:layout_marginEnd="10dp"
+        android:gravity="center_vertical"
+        android:orientation="vertical">
 
         <TextView
             android:id="@+id/bannerTitle"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
-            android:maxLines="1"
+            android:maxLines="2"
             android:textColor="@color/text_primary"
-            android:textSize="15sp"
+            android:textSize="14sp"
             android:textStyle="bold" />
 
         <TextView
             android:id="@+id/bannerMeta"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
+            android:layout_marginTop="3dp"
             android:ellipsize="end"
             android:maxLines="1"
             android:textColor="@color/text_secondary"
-            android:textSize="11sp" />
+            android:textSize="10sp" />
+
+        <TextView
+            android:id="@+id/bannerCta"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="7dp"
+            android:background="@drawable/bg_top_tab_active"
+            android:includeFontPadding="false"
+            android:paddingHorizontal="10dp"
+            android:paddingVertical="4dp"
+            android:text="@string/banner_cta"
+            android:textColor="@color/bg"
+            android:textSize="10sp"
+            android:textStyle="bold" />
     </LinearLayout>
 
     <LinearLayout
@@ -54,7 +67,7 @@
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
         android:layout_marginEnd="10dp"
-        android:layout_marginBottom="8dp"
+        android:layout_marginBottom="7dp"
         android:gravity="center_vertical"
         android:orientation="horizontal" />
 </FrameLayout>

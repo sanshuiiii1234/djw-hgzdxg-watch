@@ -13,6 +13,10 @@ internal data class WatchDisplaySettings(
     val horizontalPercent: Int = AUTO_MARGIN,
     val verticalPercent: Int = AUTO_MARGIN,
     val shape: Shape = Shape.AUTO,
+    /** 页面切换时的平移 / 缩放过渡。关掉后直接切换，省电也更快。 */
+    val transitions: Boolean = true,
+    /** 退出时退到后台而不是结束进程，再点图标直接回到原页面。 */
+    val keepAlive: Boolean = true,
 ) {
     enum class Shape { AUTO, ROUND, RECTANGLE }
 
@@ -49,6 +53,8 @@ internal data class WatchDisplaySettings(
             .putInt(HORIZONTAL, horizontalPercent)
             .putInt(VERTICAL, verticalPercent)
             .putString(SHAPE, shape.name)
+            .putBoolean(TRANSITIONS, transitions)
+            .putBoolean(KEEP_ALIVE, keepAlive)
             .apply()
     }
 
@@ -74,6 +80,8 @@ internal data class WatchDisplaySettings(
         private const val HORIZONTAL = "horizontal"
         private const val VERTICAL = "vertical"
         private const val SHAPE = "shape"
+        private const val TRANSITIONS = "transitions"
+        private const val KEEP_ALIVE = "keep_alive"
 
         private fun preferences(context: Context) =
             context.getSharedPreferences("watch_display", Context.MODE_PRIVATE)
@@ -86,6 +94,8 @@ internal data class WatchDisplaySettings(
                 horizontalPercent = prefs.getInt(HORIZONTAL, AUTO_MARGIN).coerceIn(AUTO_MARGIN, MAX_MARGIN),
                 verticalPercent = prefs.getInt(VERTICAL, AUTO_MARGIN).coerceIn(AUTO_MARGIN, MAX_MARGIN),
                 shape = Shape.entries.firstOrNull { it.name == prefs.getString(SHAPE, null) } ?: Shape.AUTO,
+                transitions = prefs.getBoolean(TRANSITIONS, true),
+                keepAlive = prefs.getBoolean(KEEP_ALIVE, true),
             )
         }
 

@@ -1,0 +1,237 @@
+package com.hongguo.watch.ui
+
+import android.view.Choreographer
+import android.view.View
+import java.util.WeakHashMap
+import kotlin.math.pow
+
+/**
+ * 页内与弹层的缓动动画。
+ *
+ * 和 [PageAnim] 用同一套 Choreographer 自驱计时：
+ * 手表 ROM 常把 animator_duration_scale 置 0，`View.animate()` / `ValueAnimator`
+ * 会直接跳到终态（看起来就是硬切）。这里按真实帧时间推进，绕开系统缩放。
+ *
+ * 只做轻量属性（alpha / translation / scale），不触发布局，列表滚动时也安全。
+ * 统一受「显示与交互 → 过渡效果」开关控制。
+ */
+object WatchMotion {
+
+    /** 位移方向；[NONE] 表示原地淡入 / 淡出。 */
+    enum class Slide { NONE, UP, DOWN, LEFT, RIGHT }
+
+    private const val CONTENT_MS = 210L
+    private const val SHEET_MS = 220L
+    private const val SHEET_OUT_MS = 160L
+
+    /** 同一视图上只保留一个动画，新动画接手时先把旧动画落到终态。 */
+    private class Runner {
+        var finished = false
+        var finish: () -> Unit = {}
+    }
+
+    private val runners = WeakHashMap<View, Runner>()
+
+    fun enabled(): Boolean = PageAnim.transitionsEnabled
+
+    /** 内容入场：按 [from] 方向位移 + 淡入。返回是否真的播放了动画。 */
+    fun enter(
+        view: View,
+        from: Slide = Slide.UP,
+        distanceDp: Float = 10f,
+        durationMs: Long = CONTENT_MS,
+        startAlpha: Float = 0f,
+        onEnd: () -> Unit = {},
+    ): Boolean {
+        if (!enabled()) {
+            settle(view)
+            return false
+        }
+        val distance = distanceDp * view.resources.displayMetrics.density
+        val (dx, dy) = offsetOf(from, distance)
+        view.alpha = startAlpha
+        view.translationX = dx
+        view.translationY = dy
+        start(view, durationMs, ::easeOut, { e ->
+            view.alpha = startAlpha + (1f - startAlpha) * e
+            view.translationX = dx * (1f - e)
+            view.translationY = dy * (1f - e)
+        }) {
+            settle(view)
+            onEnd()
+        }
+        return true
+    }
+
+    /** 内容退场；动画结束后再执行 [onEnd]（通常是置 GONE）。 */
+    fun exit(
+        view: View,
+        to: Slide = Slide.DOWN,
+        distanceDp: Float = 12f,
+        durationMs: Long = SHEET_OUT_MS,
+        endAlpha: Float = 0f,
+        onEnd: () -> Unit = {},
+    ) {
+        if (!enabled()) {
+            settle(view)
+            onEnd()
+            return
+        }
+        val distance = distanceDp * view.resources.displayMetrics.density
+        val (dx, dy) = offsetOf(to, distance)
+        val fromAlpha = if (view.alpha <= 0.01f) 1f else view.alpha
+        start(view, durationMs, ::easeIn, { e ->
+            view.alpha = fromAlpha + (endAlpha - fromAlpha) * e
+            view.translationX = dx * e
+            view.translationY = dy * e
+        }) {
+            settle(view)
+            onEnd()
+        }
+    }
+
+    /** 轻量淡入，用于遮罩、状态区这类不需要位移的层。 */
+    fun fadeIn(
+        view: View,
+        durationMs: Long = 180L,
+        startAlpha: Float = 0f,
+        onEnd: () -> Unit = {},
+    ) {
+        if (!enabled()) {
+            view.alpha = 1f
+            onEnd()
+            return
+        }
+        val from = startAlpha.coerceIn(0f, 1f)
+        view.alpha = from
+        start(view, durationMs, ::easeOut, { e ->
+            view.alpha = from + (1f - from) * e
+        }) {
+            view.alpha = 1f
+            onEnd()
+        }
+    }
+
+    fun fadeOut(
+        view: View,
+        durationMs: Long = 150L,
+        onEnd: () -> Unit = {},
+    ) {
+        if (!enabled()) {
+            onEnd()
+            return
+        }
+        val from = if (view.alpha <= 0.01f) 1f else view.alpha
+        start(view, durationMs, ::easeIn, { e ->
+            view.alpha = from * (1f - e)
+        }) {
+            view.alpha = 1f
+            onEnd()
+        }
+    }
+
+    /** 弹窗 / 卡片：从略小放大并淡入，收尾不做过冲。 */
+    fun popIn(
+        view: View,
+        fromScale: Float = 0.94f,
+        durationMs: Long = 190L,
+        onEnd: () -> Unit = {},
+    ) {
+        if (!enabled()) {
+            settle(view)
+            onEnd()
+            return
+        }
+        view.alpha = 0f
+        view.scaleX = fromScale
+        view.scaleY = fromScale
+        start(view, durationMs, ::easeOut, { e ->
+            view.alpha = e
+            val s = fromScale + (1f - fromScale) * e
+            view.scaleX = s
+            view.scaleY = s
+        }) {
+            settle(view)
+            onEnd()
+        }
+    }
+
+    /** 立即落到"完全显示"的静止状态。 */
+    fun settle(view: View) {
+        runners.remove(view)?.let { it.finished = true }
+        view.alpha = 1f
+        view.translationX = 0f
+        view.translationY = 0f
+        view.scaleX = 1f
+        view.scaleY = 1f
+    }
+
+    /** 取消该视图上尚未结束的动画，不再回调收尾。 */
+    fun cancel(view: View) {
+        runners.remove(view)?.let { it.finished = true }
+    }
+
+    fun sheetEnterDuration(): Long = SHEET_MS
+
+    private fun offsetOf(slide: Slide, distance: Float): Pair<Float, Float> = when (slide) {
+        Slide.NONE -> 0f to 0f
+        Slide.UP -> 0f to distance
+        Slide.DOWN -> 0f to -distance
+        Slide.LEFT -> distance to 0f
+        Slide.RIGHT -> -distance to 0f
+    }
+
+    private fun start(
+        view: View,
+        durationMs: Long,
+        easing: (Float) -> Float,
+        update: (Float) -> Unit,
+        end: () -> Unit,
+    ) {
+        // 接手同一视图上的旧动画：先让它收尾，避免两个回调抢同一组属性
+        runners.remove(view)?.let { old ->
+            if (!old.finished) {
+                old.finished = true
+                old.finish()
+            }
+        }
+        val runner = Runner()
+        runner.finish = {
+            update(1f)
+            end()
+        }
+        runners[view] = runner
+
+        val durationNs = (durationMs.coerceAtLeast(1L)) * 1_000_000f
+        var startNs = -1L
+        val callback = object : Choreographer.FrameCallback {
+            override fun doFrame(frameTimeNanos: Long) {
+                if (runner.finished) return
+                // 页面 / 弹窗已经关掉：直接落终态，别对脱离窗口的视图继续写属性
+                if (!view.isAttachedToWindow) {
+                    runners.remove(view)
+                    runner.finished = true
+                    runner.finish()
+                    return
+                }
+                if (startNs < 0L) startNs = frameTimeNanos
+                val raw = ((frameTimeNanos - startNs) / durationNs).coerceIn(0f, 1f)
+                update(easing(raw))
+                if (raw < 1f) {
+                    Choreographer.getInstance().postFrameCallback(this)
+                } else {
+                    // 结束即摘除：WeakHashMap 的 value 闭包持有 view，
+                    // 留着会让 key 永远强可达，等于没弱引用。
+                    runners.remove(view)
+                    runner.finished = true
+                    end()
+                }
+            }
+        }
+        Choreographer.getInstance().postFrameCallback(callback)
+    }
+
+    private fun easeOut(p: Float): Float = 1f - (1f - p).pow(1.8f)
+
+    private fun easeIn(p: Float): Float = p * (0.35f + 0.65f * p)
+}

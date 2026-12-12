@@ -150,9 +150,12 @@ class BookapiDirectoryDetailParserTest {
     }
 
     @Test
-    fun keepsPrimaryWhenDirectoryIsPartialMismatchedOrNotInPrimaryIdOrder() {
+    fun keepsPrimaryWhenDirectoryIsPartialOrMalformed() {
         val primary = detail(13..154, episodeCount = 154, offset = 130)
         val directory = detail(1..154)
+        // 目录本身残缺 / 编号不连续 / 有重复 ID / 剧 ID 不同 —— 仍拒绝，防止错误目录被采用。
+        // 注意：ID 体系不同或乱序不再是拒绝理由（见 adoptsDirectoryWhenPrimaryIsOffset），
+        // 因为 series.id 校验已保证同剧，而片源冲突下两个接口的 episode ID 常常对不上。
         val alternatives = listOf(
             detail(2..154, episodeCount = 154, offset = -1),
             directory.copy(series = directory.series.copy(episodeCount = 155)),
@@ -160,14 +163,87 @@ class BookapiDirectoryDetailParserTest {
             directory.copy(episodes = listOf(directory.episodes.first().copy(id = directory.episodes[1].id)) +
                 directory.episodes.drop(1)),
             directory.copy(series = directory.series.copy(id = "7702682740923042842")),
-            directory.copy(episodes = directory.episodes.map { it.copy(id = "9${it.id}") }),
-            directory.copy(episodes = directory.episodes.mapIndexed { index, episode ->
-                episode.copy(id = directory.episodes[directory.episodes.lastIndex - index].id)
-            }),
         )
         alternatives.forEach { candidate ->
             assertEquals(primary, BookapiDirectoryDetailParser.preferFullDirectory(primary, candidate))
         }
+    }
+
+    @Test
+    fun adoptsDirectoryWhenPrimaryIsOffsetEvenIfIdsDiffer() {
+        // 复现真机「1/142 却从 143 开始」：主接口返回偏移残缺列表，
+        // 目录接口返回同剧完整列表但 episode ID 体系不同（片源冲突）。应改用完整目录。
+        val primary = detail(13..154, episodeCount = 142, offset = 130)
+        val offIdDir = detail(1..154).let {
+            it.copy(episodes = it.episodes.map { ep -> ep.copy(id = "9${ep.id}") })
+        }
+        assertEquals(142, primary.episodes.size)
+        assertEquals(143, primary.episodes.first().number)
+
+        val preferred = BookapiDirectoryDetailParser.preferFullDirectory(primary, offIdDir)
+        assertEquals((1..154).toList(), preferred.episodes.map { it.number })
+        assertEquals(154, preferred.series.episodeCount)
+    }
+
+    @Test
+    fun adoptsDirectoryWithEqualCountWhenPrimaryIsOffset() {
+        // 真机复现：主接口返回 142 集但编号 143..284（错位），
+        // 目录接口这次只返回 142 集但编号正确的 1..142。旧逻辑因「集数没有更多」误拒，
+        // 这里验证相等集数也应采用目录，让选集从 1 开始。
+        val primary = detail(13..154, episodeCount = 142, offset = 130)
+        val directory = detail(1..142)
+        assertEquals(142, primary.episodes.size)
+        assertEquals(143, primary.episodes.first().number)
+
+        val preferred = BookapiDirectoryDetailParser.preferFullDirectory(primary, directory)
+
+        assertEquals((1..142).toList(), preferred.episodes.map { it.number })
+        assertEquals(142, preferred.series.episodeCount)
+    }
+
+    @Test
+    fun normalizeShiftsWholeOffsetListBackToOne() {
+        // 真机：142 集却编号 143..284（片源整体偏移）。应平移回 1..142。
+        val offset = detail(13..154, episodeCount = 142, offset = 130)
+        assertEquals(143, offset.episodes.first().number)
+
+        val fixed = BookapiDirectoryDetailParser.normalizeEpisodeNumbers(offset)
+
+        assertEquals((1..142).toList(), fixed.episodes.map { it.number })
+        assertEquals(142, fixed.series.episodeCount)
+        // ID 与顺序原样保留，续播/下载不受影响
+        assertEquals(offset.episodes.map { it.id }, fixed.episodes.map { it.id })
+    }
+
+    @Test
+    fun normalizeKeepsGapsInsteadOfRenumbering() {
+        // 中间缺集时只平移，不按下标补成连续号（否则会点到不存在的集）
+        val ep1 = detail(143..145).episodes[0]
+        val ep3 = detail(143..145).episodes[2]
+        val detail = SeriesDetail(
+            series = Series(id = seriesId, title = "t", description = "", episodeCount = 3),
+            episodes = listOf(ep1, ep3),
+        )
+
+        val fixed = BookapiDirectoryDetailParser.normalizeEpisodeNumbers(detail)
+
+        assertEquals(listOf(1, 3), fixed.episodes.map { it.number })
+        assertEquals(3, fixed.series.episodeCount)
+    }
+
+    @Test
+    fun normalizeKeepsListStartingAtOne() {
+        val normal = detail(1..142)
+        assertEquals(normal, BookapiDirectoryDetailParser.normalizeEpisodeNumbers(normal))
+    }
+
+    @Test
+    fun normalizeRewritesDefaultEpisodeTitle() {
+        val offset = detail(143..144, episodeCount = 2).let { d ->
+            d.copy(episodes = d.episodes.map { it.copy(title = "第 ${it.number} 集") })
+        }
+        val fixed = BookapiDirectoryDetailParser.normalizeEpisodeNumbers(offset)
+        assertEquals(listOf("第 1 集", "第 2 集"), fixed.episodes.map { it.title })
     }
 
     @Test

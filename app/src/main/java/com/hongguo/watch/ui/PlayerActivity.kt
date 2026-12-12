@@ -769,7 +769,9 @@ class PlayerActivity : WatchDisplayActivity() {
         binding.commentImageFull.setOnClickListener { closeCommentImageViewer() }
 
         binding.sheetScrim.setOnClickListener { closeSheets() }
+        binding.quality360.setOnClickListener { applyQuality(360) }
         binding.quality480.setOnClickListener { applyQuality(480) }
+        binding.quality540.setOnClickListener { applyQuality(540) }
         binding.quality720.setOnClickListener { applyQuality(720) }
         binding.quality1080.setOnClickListener { applyQuality(1080) }
         binding.speed075.setOnClickListener { applySpeed(0.75f) }
@@ -1504,7 +1506,17 @@ class PlayerActivity : WatchDisplayActivity() {
     private fun showControls(autoHide: Boolean) {
         if (locked) return
         controlsVisible = true
-        binding.controlsOverlay.visibility = View.VISIBLE
+        val overlay = binding.controlsOverlay
+        val wasVisible = overlay.visibility == View.VISIBLE
+        overlay.visibility = View.VISIBLE
+        if (wasVisible) {
+            // 上一段收起还没走完：直接回到全亮，别先暗一下再亮
+            WatchMotion.cancel(overlay)
+            overlay.alpha = 1f
+        } else {
+            overlay.alpha = 0f
+            WatchMotion.fadeIn(overlay, durationMs = 150L, startAlpha = 0f)
+        }
         binding.miniProgress.visibility = View.GONE
         binding.seasonBanner.visibility = if (nextSeasonWork != null) View.VISIBLE else View.GONE
         // 状态条可能在 chrome 隐藏期间被 inset 回调设为 GONE，唤出时必须拉回。
@@ -1516,9 +1528,22 @@ class PlayerActivity : WatchDisplayActivity() {
         ensureSheetScrimConsistent()
         if (binding.sheetScrim.visibility == View.VISIBLE) return
         controlsVisible = false
-        binding.controlsOverlay.visibility = View.GONE
+        val overlay = binding.controlsOverlay
+        if (overlay.visibility == View.VISIBLE && WatchMotion.enabled()) {
+            // 控制栏淡出后再收起，点屏幕唤出时不会"啪"地闪一下
+            WatchMotion.fadeOut(overlay, durationMs = 130L) { overlay.visibility = View.GONE }
+        } else {
+            WatchMotion.cancel(overlay)
+            overlay.visibility = View.GONE
+        }
         binding.seasonBanner.visibility = View.GONE
-        binding.miniProgress.visibility = if (locked) View.GONE else View.VISIBLE
+        if (locked) {
+            binding.miniProgress.visibility = View.GONE
+        } else {
+            // 与控制栏淡出同步浮现，避免底边进度条"跳"出来
+            binding.miniProgress.visibility = View.VISIBLE
+            WatchMotion.fadeIn(binding.miniProgress, durationMs = 160L, startAlpha = 0f)
+        }
         // 不单独 GONE 状态条：随 overlay 隐藏即可；避免再显时条仍 GONE。
         hideControlsJob?.cancel()
         updateSeekUi()
@@ -1534,15 +1559,63 @@ class PlayerActivity : WatchDisplayActivity() {
         }
     }
 
+    /** 面板关闭动画进行中：遮罩还在，避免连点重复触发。 */
+    private var sheetClosing = false
+
+    /**
+     * 打开播放器面板：遮罩淡入 + 面板轻微上浮。
+     *
+     * 面板本身只是改 Visibility，系统窗口动画被 ROM 关掉后就是硬切；
+     * 这里用 [WatchMotion] 的帧驱动补上层次感。面板之间直接互切时只给短淡入，
+     * 避免遮罩反复黑一下。
+     */
+    private fun showSheetPanel(panel: View) {
+        val panels = arrayOf(
+            binding.qualitySheet,
+            binding.speedSheet,
+            binding.moreSheet,
+            binding.aspectSheet,
+            binding.episodesSheet,
+            binding.commentsSheet,
+        )
+        panels.forEach { other ->
+            if (other !== panel) {
+                WatchMotion.cancel(other)
+                other.visibility = View.GONE
+            }
+        }
+        // 若上一段关闭动画还没收尾，直接接手（closeSheets 的收尾不会再跑）
+        sheetClosing = false
+        val scrimAlreadyShown = binding.sheetScrim.visibility == View.VISIBLE
+        // 先在动画层停住，再改可见性：否则上一段淡出的收尾会把遮罩重新置 GONE
+        WatchMotion.cancel(binding.sheetScrim)
+        WatchMotion.cancel(panel)
+        binding.sheetScrim.visibility = View.VISIBLE
+        panel.visibility = View.VISIBLE
+        if (scrimAlreadyShown) {
+            WatchMotion.enter(
+                panel,
+                from = WatchMotion.Slide.NONE,
+                distanceDp = 0f,
+                durationMs = 150L,
+                startAlpha = 0f,
+            )
+        } else {
+            WatchMotion.fadeIn(binding.sheetScrim, durationMs = 200L, startAlpha = 0f)
+            // 只做位移，透明度交给遮罩整体淡入，避免两层 alpha 相乘显得拖沓
+            WatchMotion.enter(
+                panel,
+                from = WatchMotion.Slide.UP,
+                distanceDp = 10f,
+                durationMs = 220L,
+                startAlpha = 1f,
+            )
+        }
+    }
+
     private fun openQualitySheet() {
         if (locked) return
-        binding.sheetScrim.visibility = View.VISIBLE
-        binding.qualitySheet.visibility = View.VISIBLE
-        binding.speedSheet.visibility = View.GONE
-        binding.moreSheet.visibility = View.GONE
-        binding.aspectSheet.visibility = View.GONE
-        binding.episodesSheet.visibility = View.GONE
-        binding.commentsSheet.visibility = View.GONE
+        showSheetPanel(binding.qualitySheet)
         setCommentsSheetOpen(false)
         refreshQualityUi()
         hideControlsJob?.cancel()
@@ -1552,13 +1625,7 @@ class PlayerActivity : WatchDisplayActivity() {
     private fun openSpeedSheet() {
         if (locked) return
         endSpeedBoost()
-        binding.sheetScrim.visibility = View.VISIBLE
-        binding.speedSheet.visibility = View.VISIBLE
-        binding.qualitySheet.visibility = View.GONE
-        binding.moreSheet.visibility = View.GONE
-        binding.aspectSheet.visibility = View.GONE
-        binding.episodesSheet.visibility = View.GONE
-        binding.commentsSheet.visibility = View.GONE
+        showSheetPanel(binding.speedSheet)
         setCommentsSheetOpen(false)
         refreshSpeedUi()
         hideControlsJob?.cancel()
@@ -1567,13 +1634,7 @@ class PlayerActivity : WatchDisplayActivity() {
 
     private fun openMoreSheet() {
         if (locked) return
-        binding.sheetScrim.visibility = View.VISIBLE
-        binding.moreSheet.visibility = View.VISIBLE
-        binding.qualitySheet.visibility = View.GONE
-        binding.speedSheet.visibility = View.GONE
-        binding.aspectSheet.visibility = View.GONE
-        binding.episodesSheet.visibility = View.GONE
-        binding.commentsSheet.visibility = View.GONE
+        showSheetPanel(binding.moreSheet)
         setCommentsSheetOpen(false)
         hideControlsJob?.cancel()
         showControls(autoHide = false)
@@ -1581,13 +1642,7 @@ class PlayerActivity : WatchDisplayActivity() {
 
     private fun openAspectSheet() {
         if (locked) return
-        binding.sheetScrim.visibility = View.VISIBLE
-        binding.aspectSheet.visibility = View.VISIBLE
-        binding.moreSheet.visibility = View.GONE
-        binding.qualitySheet.visibility = View.GONE
-        binding.speedSheet.visibility = View.GONE
-        binding.episodesSheet.visibility = View.GONE
-        binding.commentsSheet.visibility = View.GONE
+        showSheetPanel(binding.aspectSheet)
         setCommentsSheetOpen(false)
         refreshAspectUi()
         hideControlsJob?.cancel()
@@ -1597,13 +1652,7 @@ class PlayerActivity : WatchDisplayActivity() {
     private fun openEpisodesSheet() {
         if (locked) return
         refreshEpisodePicker()
-        binding.sheetScrim.visibility = View.VISIBLE
-        binding.episodesSheet.visibility = View.VISIBLE
-        binding.qualitySheet.visibility = View.GONE
-        binding.speedSheet.visibility = View.GONE
-        binding.moreSheet.visibility = View.GONE
-        binding.aspectSheet.visibility = View.GONE
-        binding.commentsSheet.visibility = View.GONE
+        showSheetPanel(binding.episodesSheet)
         setCommentsSheetOpen(false)
         hideControlsJob?.cancel()
         showControls(autoHide = false)
@@ -1615,13 +1664,7 @@ class PlayerActivity : WatchDisplayActivity() {
     /** 打开评论 sheet；不暂停播放；仅此时才拉第一页。离线包入口不展示评论钮。 */
     private fun openCommentsSheet() {
         if (locked || offlineOnly) return
-        binding.sheetScrim.visibility = View.VISIBLE
-        binding.commentsSheet.visibility = View.VISIBLE
-        binding.qualitySheet.visibility = View.GONE
-        binding.speedSheet.visibility = View.GONE
-        binding.moreSheet.visibility = View.GONE
-        binding.aspectSheet.visibility = View.GONE
-        binding.episodesSheet.visibility = View.GONE
+        showSheetPanel(binding.commentsSheet)
         setCommentsSheetOpen(true)
         hideControlsJob?.cancel()
         showControls(autoHide = false)
@@ -1807,17 +1850,36 @@ class PlayerActivity : WatchDisplayActivity() {
     }
 
     private fun closeSheets() {
+        if (sheetClosing) return
         closeCommentImageViewer()
-        binding.sheetScrim.visibility = View.GONE
-        binding.qualitySheet.visibility = View.GONE
-        binding.speedSheet.visibility = View.GONE
-        binding.moreSheet.visibility = View.GONE
-        binding.aspectSheet.visibility = View.GONE
-        binding.episodesSheet.visibility = View.GONE
-        binding.commentsSheet.visibility = View.GONE
+        val panels = arrayOf(
+            binding.qualitySheet,
+            binding.speedSheet,
+            binding.moreSheet,
+            binding.aspectSheet,
+            binding.episodesSheet,
+            binding.commentsSheet,
+        )
+        val visible = panels.firstOrNull { it.visibility == View.VISIBLE }
         setCommentsSheetOpen(false)
-        ensureSheetScrimConsistent()
-        scheduleHideControls()
+        if (visible == null || !WatchMotion.enabled() || binding.sheetScrim.visibility != View.VISIBLE) {
+            binding.sheetScrim.visibility = View.GONE
+            panels.forEach { it.visibility = View.GONE }
+            ensureSheetScrimConsistent()
+            scheduleHideControls()
+            return
+        }
+        // 面板下沉淡出 + 遮罩淡出，与打开互为反向；动画结束再真正收起
+        sheetClosing = true
+        panels.forEach { if (it !== visible) it.visibility = View.GONE }
+        WatchMotion.exit(visible, to = WatchMotion.Slide.DOWN, distanceDp = 10f, durationMs = 150L) {
+            visible.visibility = View.GONE
+        }
+        WatchMotion.fadeOut(binding.sheetScrim, durationMs = 150L) {
+            binding.sheetScrim.visibility = View.GONE
+            sheetClosing = false
+            scheduleHideControls()
+        }
     }
 
     /** 手表精简全屏：点缩略图看原图/大图，再点关闭；不暂停播放。 */
@@ -2107,7 +2169,9 @@ class PlayerActivity : WatchDisplayActivity() {
             playableQualities = ladderRenditions.map { it.quality },
         )
         val chips = listOf(
+            360 to binding.quality360,
             480 to binding.quality480,
+            540 to binding.quality540,
             720 to binding.quality720,
             1080 to binding.quality1080,
         )
@@ -3881,4 +3945,5 @@ class PlayerActivity : WatchDisplayActivity() {
             .followRedirects(true)
             .build()
     }
+
 }

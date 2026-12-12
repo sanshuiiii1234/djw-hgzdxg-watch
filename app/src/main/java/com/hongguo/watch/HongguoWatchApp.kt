@@ -10,10 +10,7 @@ import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import coil.request.CachePolicy
 import com.hongguo.watch.data.AppContainer
-import com.hongguo.watch.data.AppUpdateSession
 import com.hongguo.watch.data.UpdateApkInstaller
-import com.hongguo.watch.data.UpdateChecker
-import com.hongguo.watch.data.UpdateMirrorPolicy
 import com.hongguo.watch.player.PlayerDiagLog
 import com.hongguo.watch.ui.SplashGate
 import com.hongguo.watch.ui.WatchDisplaySettings
@@ -24,7 +21,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 
@@ -32,16 +28,6 @@ class HongguoWatchApp : Application(), ImageLoaderFactory {
     lateinit var container: AppContainer
         private set
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    internal val appUpdates = AppUpdateSession(appScope) {
-        withContext(Dispatchers.IO) {
-            val preference = container.settings.updateMirrorPreferenceNow()
-            val apiUrls = UpdateMirrorPolicy.apiCandidateUrls(
-                preference = preference,
-                officialApi = UpdateChecker.latestApiUrl(),
-            )
-            UpdateChecker.check(apiUrls = apiUrls)
-        }
-    }
 
     override fun onCreate() {
         super.onCreate()
@@ -64,6 +50,14 @@ class HongguoWatchApp : Application(), ImageLoaderFactory {
         appScope.launch(Dispatchers.IO) {
             runCatching {
                 MetaSecPlayback.setExperimentalEnabled(container.settings.metasecExperimental.first())
+            }
+        }
+        // bytevc2 档位：默认关；只有设备真有解码器时才会生效（见 ByteVc2Support）
+        appScope.launch(Dispatchers.IO) {
+            runCatching {
+                com.hongguo.watch.upstream.ByteVc2Support.setUserEnabled(
+                    container.settings.byteVc2Enabled.first(),
+                )
             }
         }
     }

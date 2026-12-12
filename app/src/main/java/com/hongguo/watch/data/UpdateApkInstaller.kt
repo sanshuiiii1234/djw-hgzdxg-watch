@@ -374,10 +374,17 @@ object UpdateApkInstaller {
             data = Uri.parse("package:${context.packageName}")
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        context.startActivity(intent)
+        if (runCatching { context.startActivity(intent) }.isSuccess) return
+        // 部分手表 ROM 裁掉了单应用授权页，退到应用设置列表
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_APPLICATION_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }
     }
 
-    fun install(context: Context, apkFile: File) {
+    fun install(context: Context, apkFile: File, cleanupAfter: Boolean = true) {
         if (!apkFile.exists() || apkFile.length() <= 0L) {
             throw IllegalStateException("安装包不存在")
         }
@@ -396,6 +403,7 @@ object UpdateApkInstaller {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(intent)
+        if (!cleanupAfter) return
         // 安装器已拿到 URI：立刻记待清理，并尽快删盘（再加冷启动兜底）
         markPendingCleanup(context)
         scheduleCleanupAfterInstall(context)

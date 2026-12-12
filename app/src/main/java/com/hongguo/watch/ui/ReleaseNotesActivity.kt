@@ -2,21 +2,15 @@
 package com.hongguo.watch.ui
 
 import android.os.Bundle
-import android.view.View
+import androidx.activity.addCallback
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.lifecycleScope
-import com.hongguo.watch.HongguoWatchApp
 import com.hongguo.watch.R
-import com.hongguo.watch.data.UpdateChecker
-import com.hongguo.watch.data.UpdateMirrorPolicy
+import com.hongguo.watch.data.AppReleases
 import com.hongguo.watch.databinding.ActivityReleaseNotesBinding
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /**
- * 应用内展示单条 Release 更新说明（拉取 GitHub body 后排版，不外链浏览器）。
- * 可传入 [EXTRA_TITLE] / [EXTRA_BODY]；缺省则拉取最新正式版。
+ * 应用内展示单条更新说明（本地 [AppReleases] 文案，不外链浏览器）。
+ * 可传入 [EXTRA_TITLE] / [EXTRA_BODY]；缺省展示当前最新版本。
  */
 class ReleaseNotesActivity : WatchDisplayActivity() {
     private lateinit var binding: ActivityReleaseNotesBinding
@@ -29,18 +23,16 @@ class ReleaseNotesActivity : WatchDisplayActivity() {
         WatchUi.applySafePadding(binding.releaseNotesRoot, topChrome = binding.releaseNotesToolbar)
         WatchToolbarClock(this, binding.toolbarClock)
 
+        // 系统返回键 / 手势与左上角返回键保持一致
+        onBackPressedDispatcher.addCallback(this) { finish() }
         binding.backButton.setOnClickListener { finish() }
 
         val title = intent.getStringExtra(EXTRA_TITLE).orEmpty()
         val body = intent.getStringExtra(EXTRA_BODY)
-        if (title.isNotBlank()) {
-            binding.releaseNotesTitle.text = title
-        }
-        if (body != null) {
-            showBody(body)
-        } else {
-            loadLatest()
-        }
+        val latest = AppReleases.latest
+        binding.releaseNotesTitle.text = title.ifBlank { latest.displayTitle }
+        binding.releaseNotesProgress.visibility = android.view.View.GONE
+        showBody(body ?: latest.body)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -53,36 +45,6 @@ class ReleaseNotesActivity : WatchDisplayActivity() {
         if (recreateForDisplaySizeChange()) return
         if (WatchUi.isCompactWatch(this)) WatchUi.applyImmersive(this)
         WatchUi.applySafePadding(binding.releaseNotesRoot, topChrome = binding.releaseNotesToolbar)
-    }
-
-    private fun loadLatest() {
-        binding.releaseNotesProgress.visibility = View.VISIBLE
-        binding.releaseNotesBody.text = getString(R.string.loading)
-        lifecycleScope.launch {
-            val result = runCatching {
-                withContext(Dispatchers.IO) {
-                    val preference =
-                        (application as HongguoWatchApp).container.settings.updateMirrorPreferenceNow()
-                    val apiUrls = UpdateMirrorPolicy.apiCandidateUrls(
-                        preference = preference,
-                        officialApi = UpdateChecker.latestApiUrl(),
-                    )
-                    UpdateChecker.check(apiUrls = apiUrls)
-                }
-            }
-            binding.releaseNotesProgress.visibility = View.GONE
-            result.onSuccess { release ->
-                binding.releaseNotesTitle.text = release.releaseName.ifBlank {
-                    getString(R.string.about_release_notes_version, release.versionName)
-                }
-                showBody(release.body)
-            }.onFailure {
-                binding.releaseNotesBody.setTextColor(
-                    ContextCompat.getColor(this@ReleaseNotesActivity, R.color.text_secondary),
-                )
-                binding.releaseNotesBody.text = getString(R.string.about_notes_load_failed)
-            }
-        }
     }
 
     private fun showBody(raw: String) {
@@ -109,4 +71,5 @@ class ReleaseNotesActivity : WatchDisplayActivity() {
         const val EXTRA_TITLE = "release_notes_title"
         const val EXTRA_BODY = "release_notes_body"
     }
+
 }

@@ -406,14 +406,16 @@ class AppSourceClient(
             if (!BookapiDirectoryDetailParser.shouldUseDirectoryFallback(primary)) throw primary
             PlayerDiagLog.w("video_detail unavailable → bookapi directory (${primary.message})")
             return try {
-                fetchDetailFromBookapiDirectory(id)
+                // 目录兜底同样可能整体偏移（143 起）：这里必须一并重排，
+                // 否则主接口一失败，选集就直接回到「共 142 集却从 143 开始」。
+                normalizeEpisodeNumbers(fetchDetailFromBookapiDirectory(id), "directory-fallback")
             } catch (directory: Exception) {
                 // 末位廉价再试旧 preload；不作为主路径
                 PlayerDiagLog.w(
                     "bookapi directory failed → multi_video_detail/preload last try (${directory.message})",
                 )
                 try {
-                    fetchDetailFromMultiVideo(id)
+                    normalizeEpisodeNumbers(fetchDetailFromMultiVideo(id), "preload-fallback")
                 } catch (preload: Exception) {
                     directory.addSuppressed(primary)
                     directory.addSuppressed(preload)
@@ -424,7 +426,9 @@ class AppSourceClient(
         if (!BookapiDirectoryDetailParser.needsFullDirectory(detail)) return detail
 
         val directory = try {
-            RequestScope.withDeadline(System.nanoTime() + TimeUnit.SECONDS.toNanos(4)) {
+            // 低性能手表 / 弱网下 4s 容易超时导致补查失败、退回残缺列表；
+            // 延长到 12s 以提高拿到完整目录的概率。
+            RequestScope.withDeadline(System.nanoTime() + TimeUnit.SECONDS.toNanos(12)) {
                 fetchDetailFromBookapiDirectory(id, knownSeries = detail.series)
             }
         } catch (error: Exception) {
@@ -433,7 +437,9 @@ class AppSourceClient(
                 "episode directory unavailable seriesId=$id " +
                     "episodes=${detail.episodes.size} expected=${detail.series.episodeCount}",
             )
-            return detail
+            // 保底：目录接口这次拿不到完整列表时，把错位集号平移回 1..N，
+            // 避免「共 142 集却从 143 开始」的选集错乱（续播按 episodeId 匹配，不受影响）。
+            return normalizeEpisodeNumbers(detail, "directory-timeout")
         }
         val result = BookapiDirectoryDetailParser.preferFullDirectory(detail, directory)
         PlayerDiagLog.i(
@@ -441,7 +447,21 @@ class AppSourceClient(
                 "first=${detail.episodes.firstOrNull()?.number} " +
                 "directory=${directory.episodes.size} adopted=${result !== detail}",
         )
-        return result
+        // 目录被拒（残缺/编号不符）但主列表仍错位时，保底重排集号，保证选集显示自洽。
+        return normalizeEpisodeNumbers(result, "primary")
+    }
+
+    /** 所有详情出口统一收口：首集号 > 1 视为整体偏移，平移回 1 起并记诊断。 */
+    private fun normalizeEpisodeNumbers(detail: SeriesDetail, source: String): SeriesDetail {
+        val first = detail.episodes.firstOrNull()?.number ?: return detail
+        if (first <= 1) return detail
+        val fixed = BookapiDirectoryDetailParser.normalizeEpisodeNumbers(detail)
+        PlayerDiagLog.w(
+            "episode numbers renumbered source=$source seriesId=${detail.series.id} " +
+                "first=$first count=${detail.episodes.size} " +
+                "→ 1..${fixed.episodes.maxOfOrNull { it.number } ?: 0}",
+        )
+        return fixed
     }
 
     /**

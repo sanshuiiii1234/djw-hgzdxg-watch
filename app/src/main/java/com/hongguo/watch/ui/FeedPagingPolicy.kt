@@ -13,7 +13,8 @@ import kotlinx.coroutines.withTimeoutOrNull
  * `appendRows` 造成「几个几个出来」。
  */
 object FeedPagingPolicy {
-    const val INITIAL_BATCH_TARGET = 8
+    // 低配性能优化：降低初始批次目标，减少单次内存分配（原版 8）。
+    const val INITIAL_BATCH_TARGET = 6
 
     /**
      * 首屏一次出画目标条数（三列约 2～3 行海报）。

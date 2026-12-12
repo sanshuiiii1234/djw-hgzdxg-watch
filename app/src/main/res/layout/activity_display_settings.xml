@@ -16,15 +16,17 @@
 
         <TextView
             android:id="@+id/backButton"
-            android:layout_width="@dimen/watch_control_h"
-            android:layout_height="@dimen/watch_control_h"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
             android:background="@drawable/bg_control_button"
-            android:contentDescription="@string/settings_back"
+            android:contentDescription="@string/back"
             android:focusable="true"
             android:gravity="center"
+            android:includeFontPadding="false"
             android:text="@string/back"
             android:textColor="@color/text_primary"
-            android:textSize="16sp" />
+            android:textSize="18sp"
+            android:textStyle="bold" />
 
         <TextView
             android:layout_width="0dp"
@@ -238,6 +240,60 @@
                     android:layout_height="@dimen/watch_control_h"
                     android:progressTint="@color/accent"
                     android:thumbTint="@color/accent" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/watch_pad"
+                android:background="@drawable/bg_setting_block"
+                android:orientation="vertical"
+                android:padding="@dimen/watch_pad">
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/transitionsSwitch"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="@dimen/watch_control_h"
+                    android:gravity="center_vertical"
+                    android:text="@string/display_transitions"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/watch_body" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="2dp"
+                    android:text="@string/display_transitions_hint"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="@dimen/watch_meta" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/watch_pad"
+                android:background="@drawable/bg_setting_block"
+                android:orientation="vertical"
+                android:padding="@dimen/watch_pad">
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/keepAliveSwitch"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:minHeight="@dimen/watch_control_h"
+                    android:gravity="center_vertical"
+                    android:text="@string/display_keep_alive"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/watch_body" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:paddingTop="2dp"
+                    android:text="@string/display_keep_alive_hint"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="@dimen/watch_meta" />
             </LinearLayout>
 
             <TextView

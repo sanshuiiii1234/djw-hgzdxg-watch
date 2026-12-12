@@ -1,22 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 深炭黑 + 软红气氛光（对齐参考 05：角落/中心后方光晕，非紫霓虹） -->
+<!-- 深炭黑 + 淡金气氛光（黑金主题） -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
             <solid android:color="@color/splash_bg" />
         </shape>
     </item>
-    <!-- 中心后方软红晕（在印后方） -->
+    <!-- 中心后方淡金晕（在印后方） -->
     <item
         android:width="220dp"
         android:height="220dp"
         android:gravity="center">
         <shape android:shape="oval">
             <gradient
-                android:centerColor="#12FF3B5C"
+                android:centerColor="#14FFC93C"
                 android:endColor="#00000000"
                 android:gradientRadius="110dp"
-                android:startColor="#22FF5A45"
+                android:startColor="#1EFFC93C"
                 android:type="radial" />
         </shape>
     </item>
@@ -28,10 +28,10 @@
         android:top="-56dp">
         <shape android:shape="oval">
             <gradient
-                android:centerColor="#19FF3B5C"
+                android:centerColor="#19FFC93C"
                 android:endColor="#00000000"
                 android:gradientRadius="100dp"
-                android:startColor="#32FF6B4A"
+                android:startColor="#26FFC93C"
                 android:type="radial" />
         </shape>
     </item>
@@ -43,10 +43,10 @@
         android:left="-40dp">
         <shape android:shape="oval">
             <gradient
-                android:centerColor="#18FF3B5C"
+                android:centerColor="#18FFC93C"
                 android:endColor="#00000000"
                 android:gradientRadius="95dp"
-                android:startColor="#2AFF3B5C"
+                android:startColor="#22FFC93C"
                 android:type="radial" />
         </shape>
     </item>

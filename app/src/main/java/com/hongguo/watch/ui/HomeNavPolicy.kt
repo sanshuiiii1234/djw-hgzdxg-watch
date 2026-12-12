@@ -16,7 +16,8 @@ enum class HomeNav {
  */
 object HomeNavPolicy {
     const val BANNER_PAGE_COUNT = 3
-    fun showSearchRow(nav: HomeNav): Boolean = nav == HomeNav.SEARCH
+    /** 短剧屋定制：首页搜索框常驻置顶（推荐/榜单/分类下也显示）。 */
+    fun showSearchRow(nav: HomeNav): Boolean = true
 
     fun showSubChips(nav: HomeNav): Boolean =
         nav == HomeNav.RANK || nav == HomeNav.CATEGORY
