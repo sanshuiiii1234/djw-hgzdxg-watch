@@ -65,7 +65,7 @@
             android:orientation="vertical"
             android:paddingBottom="@dimen/watch_pad">
 
-            <!-- 应用图标：给页面一个品牌锚点，空状态不再单调 -->
+            <!-- 应用图标：只用金色镂空三角，透明底不压深色块 -->
             <ImageView
                 android:id="@+id/appIcon"
                 android:layout_width="56dp"
@@ -74,7 +74,7 @@
                 android:layout_marginTop="10dp"
                 android:layout_marginBottom="6dp"
                 android:contentDescription="@string/app_name"
-                android:src="@mipmap/ic_launcher" />
+                android:src="@drawable/brand_triangle" />
 
             <!-- 检查中 -->
             <LinearLayout

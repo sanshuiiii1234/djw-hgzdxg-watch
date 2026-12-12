@@ -26,6 +26,16 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.11.7-beta",
+            date = "2026-12-13",
+            headline = "图标比例重做，应用内换纯金三角",
+            notes = listOf(
+                "圆屏 / 方屏 / 圆角方统一缩小三角占比，四周留白充足，不再贴边裁切",
+                "深色方块由铺满改为四周留 8% 边距，桌面圆角框内不再被切角",
+                "应用内品牌标识（标题栏、更新页）改为透明底金色镂空三角，去掉深色底块",
+            ),
+        ),
+        AppRelease(
             versionName = "2.11.6-beta",
             date = "2026-12-13",
             headline = "beta 通道实测版",
