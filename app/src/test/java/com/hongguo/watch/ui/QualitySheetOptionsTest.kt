@@ -6,7 +6,7 @@ import org.junit.Test
 class QualitySheetOptionsTest {
     @Test
     fun emptyLadderShowsAllDefaults() {
-        assertEquals(listOf(480, 720, 1080), QualitySheetOptions.visibleOptions(emptyList()))
+        assertEquals(listOf(360, 480, 540, 720, 1080), QualitySheetOptions.visibleOptions(emptyList()))
     }
 
     @Test
@@ -18,9 +18,9 @@ class QualitySheetOptionsTest {
 
     @Test
     fun showsOfferedEvenIfNotYetPlayable() {
-        // 上游声明 480/720/1080（480 可能是 bytevc2 DROP）→ 仍显示，切画质会换源
+        // 上游声明 360/480/720/1080（可能部分为 bytevc2 DROP）→ 仍显示，切画质会换源
         assertEquals(
-            listOf(480, 720, 1080),
+            listOf(360, 480, 720, 1080),
             QualitySheetOptions.visibleOptions(
                 offeredQualities = listOf(360, 480, 720, 1080),
                 playableQualities = listOf(1080),
@@ -38,7 +38,7 @@ class QualitySheetOptionsTest {
 
     @Test
     fun mapsOddRungsWhenNoExactChipMatch() {
-        // 仅 360/540：归到 480（normalize），不展示空的 720/1080
-        assertEquals(listOf(480), QualitySheetOptions.visibleOptions(listOf(360, 540)))
+        // 360/540 已是面板五档之一，直接展示，不归并到 480
+        assertEquals(listOf(360, 540), QualitySheetOptions.visibleOptions(listOf(360, 540)))
     }
 }

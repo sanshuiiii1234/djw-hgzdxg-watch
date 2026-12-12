@@ -2,7 +2,7 @@
 
 ## 红果短剧手表版怎么下载？
 
-从 [GitHub Releases 最新版](https://github.com/jiabenguiyin/hongguo-watch/releases/latest) 下载 APK。网页中的 Source code 压缩包不是安装包。红果终端为独立第三方客户端，不是红果短剧官方手机版。
+从 [GitHub Releases 最新版](https://github.com/sanshuiiii1234/djw-hgzdxg-watch/releases/latest) 下载 APK。网页中的 Source code 压缩包不是安装包。红果终端为独立第三方客户端，不是红果短剧官方手机版。
 
 正式发布只提供 **`*-universal.apk`**（同时包含 64 位与 32 位 ARM 库，无需判断 ABI；含兼容软解所需的 IJK/FFmpeg）。例如仅支持 32 位的设备也可直接安装该包。
 
@@ -25,7 +25,7 @@ adb -s <手表设备编号> install -r <通用APK路径>
 
 | 现象 | 建议 |
 | --- | --- |
-| 下载 APK 失败 | 从 [最新发布页](https://github.com/jiabenguiyin/hongguo-watch/releases/latest) 重试，或使用项目群提供的完整 APK；请勿从来源不明的第三方改包下载 |
+| 下载 APK 失败 | 从 [最新发布页](https://github.com/sanshuiiii1234/djw-hgzdxg-watch/releases/latest) 重试，或使用项目群提供的完整 APK；请勿从来源不明的第三方改包下载 |
 | 下载后无法安装 | 检查 Android 7.0+、APK 是否完整、剩余存储、系统 ABI 与安装权限 |
 | 安装后闪退 | 极低内存或老旧 ROM 可能无法兼容；确认官方 APK 完整，记录型号、系统、运存、版本及是否覆盖升级；可提供 adb logcat 以便排查 |
 | 提示签名不一致 | 核实原包来源和签名；保留旧数据，确认风险后再决定是否卸载 |
@@ -36,7 +36,7 @@ adb -s <手表设备编号> install -r <通用APK路径>
 | 退后台后播放停止 | 当前不提供后台连播或保活，重新进入后尝试历史续播 |
 | 某部短剧无法加载 | 上游内容接口、可用编码或片源可能变化；不要仅凭单部内容失败判定整台设备不兼容 |
 
-仍有问题请参阅 [实机兼容性与诊断](compatibility.md)，然后提交 [Issue](https://github.com/jiabenguiyin/hongguo-watch/issues/new/choose)。请勿直接公开未脱敏的日志。
+仍有问题请参阅 [实机兼容性与诊断](compatibility.md)，然后提交 [Issue](https://github.com/sanshuiiii1234/djw-hgzdxg-watch/issues/new/choose)。请勿直接公开未脱敏的日志。
 
 ## 诊断上传
 

@@ -16,8 +16,11 @@ class HomeNavPolicyTest {
     )
 
     @Test
-    fun searchRowOnlyOnSearchNav() {
-        assertFalse(HomeNavPolicy.showSearchRow(HomeNav.RECOMMEND))
+    fun searchRowAlwaysVisible() {
+        // 短剧屋定制：搜索框在推荐/榜单/分类/搜索下均常驻
+        assertTrue(HomeNavPolicy.showSearchRow(HomeNav.RECOMMEND))
+        assertTrue(HomeNavPolicy.showSearchRow(HomeNav.RANK))
+        assertTrue(HomeNavPolicy.showSearchRow(HomeNav.CATEGORY))
         assertTrue(HomeNavPolicy.showSearchRow(HomeNav.SEARCH))
     }
 

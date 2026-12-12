@@ -6,15 +6,15 @@
 
 **安卓手表短剧与漫剧播放器 · 开源非官方客户端**
 
-[![Release](https://img.shields.io/github/v/release/jiabenguiyin/hongguo-watch?label=Release&color=E85D4C)](https://github.com/jiabenguiyin/hongguo-watch/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/jiabenguiyin/hongguo-watch/total?label=Downloads)](https://github.com/jiabenguiyin/hongguo-watch/releases)
+[![Release](https://img.shields.io/github/v/release/sanshuiiii1234/djw-hgzdxg-watch?label=Release&color=E85D4C)](https://github.com/sanshuiiii1234/djw-hgzdxg-watch/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/sanshuiiii1234/djw-hgzdxg-watch/total?label=Downloads)](https://github.com/sanshuiiii1234/djw-hgzdxg-watch/releases)
 [![Android](https://img.shields.io/badge/Android-7.0%2B-3DDC84)](#设备要求)
 [![License](https://img.shields.io/badge/License-GPL--3.0-blue)](LICENSE)
 
 红果终端（hongguo-watch）是一款面向安卓手表与小屏 Android 设备的非官方红果短剧手表客户端，支持圆屏、方屏手表追剧、离线下载、弹幕、分集评论与账号历史续播。  
 Lightweight short-drama player for Android watches and small-screen devices.
 
-**[项目官网](https://jiabenguiyin.github.io/hongguo-watch/)** · **[红果终端 APK 下载（最新版）](https://github.com/jiabenguiyin/hongguo-watch/releases/latest)** · [安装指南](docs/install.md) · [更新记录](https://github.com/jiabenguiyin/hongguo-watch/releases) · [问题反馈](https://github.com/jiabenguiyin/hongguo-watch/issues/new/choose)
+**[项目官网](https://jiabenguiyin.github.io/hongguo-watch/)** · **[红果终端 APK 下载（最新版）](https://github.com/sanshuiiii1234/djw-hgzdxg-watch/releases/latest)** · [安装指南](docs/install.md) · [更新记录](https://github.com/sanshuiiii1234/djw-hgzdxg-watch/releases) · [问题反馈](https://github.com/sanshuiiii1234/djw-hgzdxg-watch/issues/new/choose)
 
 </div>
 
@@ -53,7 +53,7 @@ Lightweight short-drama player for Android watches and small-screen devices.
 
 ## 红果终端下载：安卓手表 APK 安装
 
-打开 [最新正式发布页](https://github.com/jiabenguiyin/hongguo-watch/releases/latest)，下载 **`hongguo-watch-*-universal.apk`**（同时含 `armeabi-v7a` + `arm64-v8a`，无需区分架构）。
+打开 [最新正式发布页](https://github.com/sanshuiiii1234/djw-hgzdxg-watch/releases/latest)，下载 **`hongguo-watch-*-universal.apk`**（同时含 `armeabi-v7a` + `arm64-v8a`，无需区分架构）。
 
 支持 ADB 安装与同证书覆盖升级。有系统安装器的设备也可打开 APK 并按提示授权安装。Wear OS 无线安装步骤见 [安卓手表安装教程](docs/install.md)。
 
@@ -71,7 +71,7 @@ Lightweight short-drama player for Android watches and small-screen devices.
 
 ### 怎么更新红果终端？
 
-2.10.4 起应用内已移除检查更新与下载镜像，请打开 [最新正式发布页](https://github.com/jiabenguiyin/hongguo-watch/releases/latest) 下载完整 APK，再按上面的安装步骤覆盖升级。
+2.10.4 起应用内已移除检查更新与下载镜像，请打开 [最新正式发布页](https://github.com/sanshuiiii1234/djw-hgzdxg-watch/releases/latest) 下载完整 APK，再按上面的安装步骤覆盖升级。
 
 ### 安装后打不开或闪退怎么办？
 
@@ -83,19 +83,19 @@ Lightweight short-drama player for Android watches and small-screen devices.
 
 ## 开发
 
-[![Android CI](https://github.com/jiabenguiyin/hongguo-watch/actions/workflows/android-ci.yml/badge.svg?branch=main)](https://github.com/jiabenguiyin/hongguo-watch/actions/workflows/android-ci.yml)
+[![Android CI](https://github.com/sanshuiiii1234/djw-hgzdxg-watch/actions/workflows/android-ci.yml/badge.svg?branch=main)](https://github.com/sanshuiiii1234/djw-hgzdxg-watch/actions/workflows/android-ci.yml)
 
 Kotlin · ViewBinding · RecyclerView · Media3 · IJKPlayer / FFmpeg · OkHttp · Coil · Room · DataStore
 
 ```sh
-git clone https://github.com/jiabenguiyin/hongguo-watch.git
+git clone https://github.com/sanshuiiii1234/djw-hgzdxg-watch.git
 cd hongguo-watch
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 
 环境：JDK 17、Android SDK 34、Gradle 8.7（Wrapper）。Windows 使用 `gradlew.bat`。
 
-[参与开发](CONTRIBUTING.md) · [签名与发布](signing/README.md) · [CI 构建记录](https://github.com/jiabenguiyin/hongguo-watch/actions)
+[参与开发](CONTRIBUTING.md) · [签名与发布](signing/README.md) · [CI 构建记录](https://github.com/sanshuiiii1234/djw-hgzdxg-watch/actions)
 
 ## 开源与声明
 
@@ -107,9 +107,9 @@ cd hongguo-watch
 
 ## Star History
 
-<a href="https://www.star-history.com/?repos=jiabenguiyin%2Fhongguo-watch&amp;type=date">
+<a href="https://www.star-history.com/?repos=sanshuiiii1234%2Fdjw-hgzdxg-watch&amp;type=date">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=jiabenguiyin%2Fhongguo-watch&amp;type=date&amp;theme=dark">
-    <img alt="红果终端的 GitHub Star 趋势" src="https://api.star-history.com/chart?repos=jiabenguiyin%2Fhongguo-watch&amp;type=date">
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=sanshuiiii1234%2Fdjw-hgzdxg-watch&amp;type=date&amp;theme=dark">
+    <img alt="红果终端的 GitHub Star 趋势" src="https://api.star-history.com/chart?repos=sanshuiiii1234%2Fdjw-hgzdxg-watch&amp;type=date">
   </picture>
 </a>
