@@ -26,6 +26,15 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.11.3",
+            date = "2026-12-13",
+            headline = "全新应用图标",
+            notes = listOf(
+                "启用新设计的品牌图标：深紫灰立体圆角底 + 金色立体播放三角",
+                "桌面图标、开屏标识、应用内品牌占位统一换新",
+            ),
+        ),
+        AppRelease(
             versionName = "2.11.2",
             date = "2026-12-13",
             headline = "下载速度实时可见",
