@@ -2,7 +2,7 @@
 
 > **这是两个 WorkBuddy 共享的唯一权威资料源。** 任何资料/方案/数据的变更，都必须 commit + push 到 `main`，对方 pull 后生效。**禁止把改动只留在本地**（详见 `HANDOFF.md` 的同步铁律）。
 >
-> 最后整理：2026-12-13 · 对应版本 v2.11.4-beta · 整理方：A 端（图标修复）
+> 最后整理：2026-12-13 · 对应版本 v2.11.5-beta · 整理方：A 端（beta 更新通道）
 
 ---
 
@@ -15,7 +15,7 @@
 | 应用名 / 定位 | 短剧屋（红果短剧手表版，非官方开源客户端） |
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.hongguo.watch` |
-| 当前版本 | v2.11.4-beta / versionCode 46（beta 测试版，验证图标修复） |
+| 当前版本 | v2.11.5-beta / versionCode 47（beta 测试版，更新检测支持预发布通道） |
 | 上游项目 | `jiabenguiyin/hongguo-watch`（原作者 张の梦想，GPL-3.0） |
 | 短剧屋更新群 | QQ 1139828358（本分支安装包只在此 + GitHub Releases 发布） |
 | 上游交流群 | QQ 1130845653（原作者维护，与短剧屋无关） |
@@ -30,6 +30,7 @@
 
 ### 2.1 在线更新系统（重点定制）
 - **检查**：设置 → 检查更新 → 解析 GitHub Releases 最新版（`data/RemoteUpdate.kt`），比当前新则提示；启动每天静默检查一次，「我的」页出现入口，不打断观看；连不上服务回退本地 APK 扫描。
+- **beta 通道（2.11.5-beta 起）**：`checkLatest(includePrerelease)` 两个入口分开——用户主动「检查更新」传 `true`，拉 `/releases` 列表并纳入 `prerelease` 版本（更新页标注「测试版」+ 稳定性提示）；启动静默检查传 `false`，仍走 `releases/latest` 只认正式版。**beta 永不主动弹窗**，只在主动检查时出现。挑选逻辑抽为 `pickBestRelease(json, includePrerelease)` 纯函数，由 `app/src/test/.../RemoteUpdateTest.kt` 覆盖（draft 跳过、同版本正式版优先、静默过滤 beta）。
 - **独立更新页**：`ui/UpdateActivity.kt` + `res/layout/activity_update.xml`，检查/下载/安装全流程在页面内，继承 `WatchDisplayActivity` 复用 `PageAnim` 自绘转场。
 - **下载器**：`data/UpdateApkInstaller.kt`，镜像优先、GitHub 直连兜底；显示「线路 n/m」；进度只增不减；600ms 节流速率采样 + 轻度平滑（`formatSpeed`）；下载前校验 size + SHA-256。
 - **后台保活**：`data/UpdateDownloadManager.kt`（应用级 StateFlow）、`data/UpdateDownloadService.kt`（前台服务 + 通知），切页/返回/锁屏不中断，重进自动恢复进度，通知栏显示百分比/速度/线路并可取消。

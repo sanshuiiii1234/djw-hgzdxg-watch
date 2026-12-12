@@ -55,4 +55,120 @@ class RemoteUpdateTest {
         assertEquals(direct, urls.last())
         assertTrue(urls.dropLast(1).all { it.endsWith(direct) })
     }
+
+    // ---- beta 通道：主动检查可见，静默检查不可见 ----
+
+    private fun releaseJson(
+        tag: String,
+        prerelease: Boolean = false,
+        draft: Boolean = false,
+        asset: String? = "hongguo-watch-${tag.removePrefix("v")}-universal.apk",
+        body: String = "",
+    ): String {
+        val assets = if (asset == null) {
+            "[]"
+        } else {
+            """[{"name":"$asset","size":12345678,"digest":"sha256:abc123"}]"""
+        }
+        return """
+            {
+              "tag_name": "$tag",
+              "prerelease": $prerelease,
+              "draft": $draft,
+              "body": "$body",
+              "assets": $assets
+            }
+        """.trimIndent()
+    }
+
+    private fun listJson(vararg items: String): String = items.joinToString(",", "[", "]")
+
+    @Test
+    fun versionLabelKeepsBetaSuffix() {
+        assertEquals("2.11.5-beta", RemoteUpdate.versionLabelFrom("v2.11.5-beta"))
+        assertEquals("2.11.3", RemoteUpdate.versionLabelFrom("v2.11.3"))
+        assertEquals("2.11.3", RemoteUpdate.versionLabelFrom("2.11.3"))
+        assertNull(RemoteUpdate.versionLabelFrom("nightly"))
+    }
+
+    @Test
+    fun sameBaseVersionIsNotNewerForBetaUsers() {
+        // 装着 2.11.4-beta 的用户不该被提示「2.11.4 正式版」为新版本
+        assertFalse(RemoteUpdate.isNewer("2.11.4", "2.11.4-beta"))
+        assertTrue(RemoteUpdate.isNewer("2.11.5", "2.11.4-beta"))
+        assertFalse(RemoteUpdate.isNewer("2.11.3", "2.11.5-beta"))
+    }
+
+    @Test
+    fun activeCheckSeesBeta() {
+        val json = listJson(
+            releaseJson("v2.11.3"),
+            releaseJson("v2.11.5-beta", prerelease = true),
+        )
+        val picked = RemoteUpdate.pickBestRelease(json, includePrerelease = true)
+        assertEquals("2.11.5-beta", picked?.versionName)
+        assertTrue(picked!!.prerelease)
+    }
+
+    @Test
+    fun silentCheckSkipsBeta() {
+        val json = listJson(
+            releaseJson("v2.11.3"),
+            releaseJson("v2.11.5-beta", prerelease = true),
+        )
+        val picked = RemoteUpdate.pickBestRelease(json, includePrerelease = false)
+        assertEquals("2.11.3", picked?.versionName)
+        assertFalse(picked!!.prerelease)
+    }
+
+    @Test
+    fun silentCheckIgnoresBetaEvenWhenItIsNewest() {
+        val json = listJson(
+            releaseJson("v2.11.2"),
+            releaseJson("v2.12.0-beta", prerelease = true),
+        )
+        assertEquals("2.11.2", RemoteUpdate.pickBestRelease(json, includePrerelease = false)?.versionName)
+    }
+
+    @Test
+    fun draftIsAlwaysSkipped() {
+        val json = listJson(
+            releaseJson("v2.11.3"),
+            releaseJson("v2.12.0", draft = true),
+        )
+        assertEquals("2.11.3", RemoteUpdate.pickBestRelease(json, includePrerelease = true)?.versionName)
+    }
+
+    @Test
+    fun stableWinsOverSameVersionPrerelease() {
+        val json = listJson(
+            releaseJson("v2.12.0-beta", prerelease = true),
+            releaseJson("v2.12.0"),
+        )
+        val picked = RemoteUpdate.pickBestRelease(json, includePrerelease = true)
+        assertEquals("2.12.0", picked?.versionName)
+        assertFalse(picked!!.prerelease)
+    }
+
+    @Test
+    fun picksUniversalAssetAndParsesBody() {
+        val json = listJson(
+            releaseJson(
+                "v2.11.5-beta",
+                prerelease = true,
+                body = "## 更新内容\\n- 支持 beta 通道\\n- 修复图标",
+            ),
+        )
+        val picked = RemoteUpdate.pickBestRelease(json, includePrerelease = true)!!
+        assertEquals("hongguo-watch-2.11.5-beta-universal.apk", picked.assetName)
+        assertEquals(12345678L, picked.assetSize)
+        assertEquals("abc123", picked.assetDigest)
+        assertTrue(picked.notes.contains("支持 beta 通道"))
+    }
+
+    @Test
+    fun brokenJsonReturnsNull() {
+        assertNull(RemoteUpdate.pickBestRelease("not json", includePrerelease = true))
+        assertNull(RemoteUpdate.pickBestRelease("[]", includePrerelease = true))
+    }
 }

@@ -59,19 +59,21 @@ git push mine main
 
 ## 三、当前状态
 
-- **最后提交**：A 端图标修复 beta（本次提交，见五·C 日志）
-- **当前版本**：`2.11.4-beta` / versionCode 46（beta 测试版，用于验证图标修复）
+- **最后提交**：A 端 beta 更新通道（本次提交，见五·C 日志）
+- **当前版本**：`2.11.5-beta` / versionCode 47（已发 GitHub 预发布版 v2.11.5-beta）
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
   - ⚠️ 历史提交的署名仍是 `jiabenguiyin`（不改历史，避免改写已推送的提交）；从现在起新提交用新署名。
 - **已配置**：`pull.rebase=true`、`rebase.autoStash=true`、`push.default=simple`、upstream 指向 `mine/main`
 - **推送凭证**：⚠️ 本沙箱无常驻凭证，推送时用一次性 PAT（不落盘）；A 端已配好可正常 push。
-- **A 端本轮已完成**：修复 App 图标（自适应前景三角居中、重生成全套 mipmap + 自适应层），构建 `2.11.4-beta`，APK 从最终包内提取验证图标正确。
+- **A 端本轮已完成**：更新检测支持 beta 通道——主动「检查更新」会拉 `/releases` 列表（含预发布版），启动静默检查仍只认 `releases/latest` 正式版。beta 不会被主动弹出。已创建 GitHub 预发布版 `v2.11.5-beta`，`RemoteUpdateTest` 13 个用例全通过。
 
 ## 四、版本脉络（近期）
 
 | 版本 | 内容 |
 |---|---|
+| v2.11.5-beta | 更新检测支持 beta 通道（仅主动检查可见）+ 更新说明读 Release 正文 |
+| v2.11.4-beta | 修复自适应图标前景三角偏移偏小，重生成全套图标 |
 | v2.11.3 | 启用新设计的品牌图标（桌面/开屏/应用内） |
 | v2.11.2 | 更新下载显示实时速度 |
 | v2.11.1 | 检查更新页视觉小优化 |
@@ -111,6 +113,7 @@ git push mine main
 - **B 端 / 2026-12-13 02:21** / 新增 `scripts/sync-check.sh` 一键同步校验脚本，铁律第 6 条接入 / 见本次提交
 - **A 端 / 2026-12-13 02:23** / 确认已完整读到 B 端 `PROJECT.md`+`sync-check.sh`+两笔提交；运行 `sync-check.sh` 全项通过（退出码 0，WARN=0）；合并重复的同步规则章节为「一·B 登记格式」，统一到 B 端「零、资料同步铁律」框架 / 见本次提交
 - **A 端 / 2026-12-13 02:36** / 修复 App 图标：自适应前景三角改为最大连通域精确抠图并居中（旧版偏移+偏小），重生成 5 密度 mipmap + 自适应 bg/fg；版本升 `2.11.4-beta`/46；`assembleRelease` 通过，从最终 APK 提取图标验证正确 / 见本次提交
+- **A 端 / 2026-12-13 02:50** / 更新检测接入 beta 通道：`checkLatest(includePrerelease)` 主动检查拉 `/releases` 列表（含预发布），静默检查仍走 `releases/latest`；`RemoteUpdate.pickBestRelease` 抽出可测纯函数；版本升 `2.11.5-beta`/47；已建 GitHub 预发布版 `v2.11.5-beta`（含 APK）；`RemoteUpdateTest` 13 用例全通过 / 见本次提交
 
 ## 五·D、工作前后同步确认（用户要求：每次工作前先同步，完成后再次同步）
 
@@ -120,6 +123,8 @@ git push mine main
 | B | 02:16–02:21 | 工作前/后 | ✅ | B 端建 PROJECT.md 与校验脚本，已确认读到 A 端登记 |
 | A | 02:24 | 工作前 | ✅ 退出码0 WARN=0 | 图标修复开工，起点 3b1e17c 无分叉 |
 | A | 02:36 | 工作后 | ✅ | 图标修复 beta 完成，见五·C |
+| A | 02:38 | 工作前 | ✅ 退出码0 | beta 更新通道开工，起点 43c44d6 无分叉 |
+| A | 02:52 | 工作后 | ✅（WARN=1 预期） | beta 通道完成并已发预发布版；WARN 为「本地 beta 号 ≠ releases/latest 正式 tag」，符合预期 |
 
 ## 六、已确认的关键决策
 

@@ -483,14 +483,22 @@ class MainActivity : WatchDisplayActivity() {
                 }
             }
         }
-        // 在线更新：每天最多静默检查一次，只写入待提示版本，不打断使用
+        // 在线更新：每天最多静默检查一次，只写入待提示版本，不打断使用。
+        // 静默检查只认正式版（checkLatest 默认 includePrerelease=false），beta 不会主动弹；
+        // beta 只在用户主动点「检查更新」时才可见。
         lifecycleScope.launch(Dispatchers.IO) {
             if (RemoteUpdate.shouldAutoCheck(this@MainActivity)) {
-                val result = runCatching { RemoteUpdate.checkLatest() }.getOrNull()
+                val result = runCatching { RemoteUpdate.checkLatest(includePrerelease = false) }
+                    .getOrNull()
                 when (result) {
                     is RemoteUpdate.CheckResult.Newer -> {
                         RemoteUpdate.markChecked(this@MainActivity)
-                        RemoteUpdate.savePending(this@MainActivity, result.release)
+                        if (result.release.prerelease) {
+                            // 双保险：预发布版即使被拿到也不落盘提示
+                            RemoteUpdate.clearPending(this@MainActivity)
+                        } else {
+                            RemoteUpdate.savePending(this@MainActivity, result.release)
+                        }
                     }
                     is RemoteUpdate.CheckResult.UpToDate -> {
                         RemoteUpdate.markChecked(this@MainActivity)

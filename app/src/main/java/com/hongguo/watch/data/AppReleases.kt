@@ -26,6 +26,16 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.11.5-beta",
+            date = "2026-12-13",
+            headline = "测试版通道",
+            notes = listOf(
+                "检测更新支持预发布版：主动点「检查更新」可看到 beta，启动时不会主动弹",
+                "更新说明改为读取 Release 正文，beta 更新内容不再空白",
+                "预发布版在更新页会明确标注「测试版」并提供稳定性提示",
+            ),
+        ),
+        AppRelease(
             versionName = "2.11.4-beta",
             date = "2026-12-13",
             headline = "图标修正 beta",

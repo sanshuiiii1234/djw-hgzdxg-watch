@@ -314,7 +314,8 @@ class SettingsActivity : WatchDisplayActivity() {
         Toast.makeText(this, R.string.checking_update, Toast.LENGTH_SHORT).show()
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
-                runCatching { RemoteUpdate.checkLatest() }
+                // 主动检查：包含 beta / rc；静默检查才排除预发布版
+                runCatching { RemoteUpdate.checkLatest(includePrerelease = true) }
                     .getOrElse { RemoteUpdate.CheckResult.Failed(it.message.orEmpty()) }
             }
             updateChecking = false
@@ -364,6 +365,9 @@ class SettingsActivity : WatchDisplayActivity() {
                 ),
             )
             append("\n\n")
+            if (release.prerelease) {
+                append(getString(R.string.update_beta_hint)).append("\n\n")
+            }
             if (notes.isEmpty()) {
                 append(getString(R.string.local_update_no_notes))
             } else {
@@ -371,7 +375,16 @@ class SettingsActivity : WatchDisplayActivity() {
             }
         }.trim()
         val dialog = WatchAlertDialogs.builder(this)
-            .setTitle(getString(R.string.update_available_title, release.versionName))
+            .setTitle(
+                getString(
+                    if (release.prerelease) {
+                        R.string.update_available_beta_title
+                    } else {
+                        R.string.update_available_title
+                    },
+                    release.versionName,
+                ),
+            )
             .setMessage(body)
             .setPositiveButton(R.string.remote_update_download_action) { _, _ ->
                 downloadRemote(release)

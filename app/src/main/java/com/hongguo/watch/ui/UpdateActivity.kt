@@ -117,7 +117,8 @@ class UpdateActivity : WatchDisplayActivity() {
         showChecking()
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
-                runCatching { RemoteUpdate.checkLatest() }
+                // 主动检查：把 beta / rc 也算进来（静默检查不会，见 RemoteUpdate.checkLatest 注释）
+                runCatching { RemoteUpdate.checkLatest(includePrerelease = true) }
                     .getOrElse { RemoteUpdate.CheckResult.Failed(it.message.orEmpty()) }
             }
             checking = false
@@ -145,7 +146,11 @@ class UpdateActivity : WatchDisplayActivity() {
         val notes = release.notes.ifEmpty {
             AppReleases.ALL.firstOrNull { it.versionName == release.versionName }?.notes.orEmpty()
         }
-        binding.versionTitle.text = getString(R.string.update_available_title, release.versionName)
+        binding.versionTitle.text = if (release.prerelease) {
+            getString(R.string.update_available_beta_title, release.versionName)
+        } else {
+            getString(R.string.update_available_title, release.versionName)
+        }
         binding.versionMeta.text = getString(
             R.string.update_available_meta,
             BuildConfig.VERSION_NAME,
@@ -160,10 +165,15 @@ class UpdateActivity : WatchDisplayActivity() {
         } else {
             binding.versionSize.visibility = View.GONE
         }
-        binding.versionNotes.text = if (notes.isEmpty()) {
-            getString(R.string.local_update_no_notes)
-        } else {
-            notes.joinToString("\n") { "• $it" }
+        binding.versionNotes.text = buildList {
+            if (release.prerelease) add(getString(R.string.update_beta_hint))
+            addAll(notes)
+        }.let { lines ->
+            if (lines.isEmpty()) {
+                getString(R.string.local_update_no_notes)
+            } else {
+                lines.joinToString("\n") { "• $it" }
+            }
         }
         only(binding.infoState)
 

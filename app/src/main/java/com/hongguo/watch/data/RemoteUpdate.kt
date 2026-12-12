@@ -4,6 +4,7 @@ import android.content.Context
 import com.hongguo.watch.BuildConfig
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONArray
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
@@ -19,6 +20,7 @@ object RemoteUpdate {
     const val PAGE_LATEST = "https://github.com/$REPO/releases/latest"
 
     private const val API_LATEST = "https://api.github.com/repos/$REPO/releases/latest"
+    private const val API_RELEASES = "https://api.github.com/repos/$REPO/releases?per_page=30"
     private const val PREFS = "remote_update"
     private const val KEY_LAST_CHECK = "last_check_at"
     private const val KEY_PENDING_VERSION = "pending_version"
@@ -50,6 +52,8 @@ object RemoteUpdate {
         val assetDigest: String?,
         val notes: List<String>,
         val pageUrl: String,
+        /** 预发布版（beta / rc）。只在用户主动「检查更新」时才会被推送，不参与静默提示。 */
+        val prerelease: Boolean = false,
     ) {
         /** 国内镜像优先，直连兜底；同一下载路径加上镜像前缀。 */
         val downloadUrls: List<String>
@@ -73,16 +77,35 @@ object RemoteUpdate {
     }
 
     /** 语义版本比较；缺位按 0 处理，`2.10.10` 大于 `2.10.9`。 */
-    fun isNewer(candidate: String, current: String): Boolean {
-        val a = parseVersion(candidate) ?: return false
-        val b = parseVersion(current) ?: return false
+    fun compareVersion(candidate: String, current: String): Int {
+        val a = parseVersion(candidate) ?: return 0
+        val b = parseVersion(current) ?: return 0
         val size = maxOf(a.size, b.size)
         for (i in 0 until size) {
             val x = a.getOrElse(i) { 0 }
             val y = b.getOrElse(i) { 0 }
-            if (x != y) return x > y
+            if (x != y) return x.compareTo(y)
         }
-        return false
+        return 0
+    }
+
+    fun isNewer(candidate: String, current: String): Boolean =
+        compareVersion(candidate, current) > 0
+
+    /**
+     * `v2.11.4-beta` → `2.11.4-beta`（保留 beta / rc 后缀用于展示）。
+     * 解析不出数字版本时返回 null。
+     */
+    fun versionLabelFrom(tag: String): String? {
+        val trimmed = tag.trim()
+        val noPrefix = if (trimmed.length > 1 && (trimmed[0] == 'v' || trimmed[0] == 'V') &&
+            trimmed[1].isDigit()
+        ) {
+            trimmed.substring(1)
+        } else {
+            trimmed
+        }
+        return noPrefix.takeIf { parseVersion(it) != null }
     }
 
     /** 从 `.../releases/tag/v2.10.5` 取 `v2.10.5`。 */
@@ -107,19 +130,25 @@ object RemoteUpdate {
         }
     }
 
-    /** 阻塞检查，调用方放在 IO 线程。 */
-    fun checkLatest(): CheckResult {
-        val viaApi = runCatching { fetchViaApi() }.getOrNull()
-        if (viaApi != null) {
-            return if (isNewer(viaApi.versionName, BuildConfig.VERSION_NAME)) {
-                CheckResult.Newer(viaApi)
-            } else {
-                CheckResult.UpToDate(viaApi)
-            }
+    /**
+     * 阻塞检查，调用方放在 IO 线程。
+     *
+     * @param includePrerelease 是否把 beta / rc 等预发布版纳入比较。
+     *   仅在用户主动点「检查更新」时为 true；启动时的静默检查必须为 false，
+     *   保证 beta 不会主动弹给普通用户。
+     */
+    fun checkLatest(includePrerelease: Boolean = false): CheckResult {
+        if (includePrerelease) {
+            val fromList = runCatching { fetchFromList(includePrerelease = true) }.getOrNull()
+            if (fromList != null) return toResult(fromList)
         }
+        val viaApi = runCatching { fetchViaApi() }.getOrNull()
+        if (viaApi != null) return toResult(viaApi)
+
         val tag = runCatching { fetchLatestTag() }.getOrNull()
             ?: return CheckResult.Failed("无法连接更新服务")
-        val version = parseVersion(tag)?.joinToString(".") ?: return CheckResult.Failed("版本号解析失败")
+        val version = versionLabelFrom(tag)
+            ?: return CheckResult.Failed("版本号解析失败")
         val release = Release(
             versionName = version,
             tag = tag,
@@ -129,12 +158,15 @@ object RemoteUpdate {
             notes = builtInNotes(version),
             pageUrl = "https://github.com/$REPO/releases/tag/$tag",
         )
-        return if (isNewer(version, BuildConfig.VERSION_NAME)) {
+        return toResult(release)
+    }
+
+    private fun toResult(release: Release): CheckResult =
+        if (isNewer(release.versionName, BuildConfig.VERSION_NAME)) {
             CheckResult.Newer(release)
         } else {
             CheckResult.UpToDate(release)
         }
-    }
 
     private fun fetchViaApi(): Release? {
         val request = Request.Builder()
@@ -146,49 +178,109 @@ object RemoteUpdate {
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return null
             val text = response.body?.string().orEmpty()
-            val json = JSONObject(text)
-            val tag = json.optString("tag_name").ifBlank { return null }
-            val version = parseVersion(tag) ?: return null
-            val versionName = version.joinToString(".")
-            var assetName: String? = null
-            var assetSize = 0L
-            var digest: String? = null
-            val assets = json.optJSONArray("assets")
-            if (assets != null) {
-                var fallback: JSONObject? = null
-                for (i in 0 until assets.length()) {
-                    val item = assets.optJSONObject(i) ?: continue
-                    val name = item.optString("name")
-                    if (!name.endsWith(".apk", ignoreCase = true)) continue
-                    if (name.contains("universal", ignoreCase = true)) {
-                        assetName = name
-                        assetSize = item.optLong("size", 0L)
-                        digest = item.optString("digest")
-                            .takeIf { it.startsWith("sha256:") }
-                            ?.removePrefix("sha256:")
-                        break
-                    }
-                    if (fallback == null) fallback = item
-                }
-                if (assetName == null && fallback != null) {
-                    assetName = fallback.optString("name")
-                    assetSize = fallback.optLong("size", 0L)
-                    digest = fallback.optString("digest")
-                        .takeIf { it.startsWith("sha256:") }
-                        ?.removePrefix("sha256:")
-                }
-            }
-            return Release(
-                versionName = versionName,
-                tag = tag,
-                assetName = assetName,
-                assetSize = assetSize,
-                assetDigest = digest,
-                notes = builtInNotes(versionName),
-                pageUrl = "https://github.com/$REPO/releases/tag/$tag",
-            )
+            return buildRelease(JSONObject(text))
         }
     }
+
+    /**
+     * 从 `/releases` 列表里挑出版本号最高的一个。
+     *
+     * `releases/latest` 只返回最新正式版，预发布版（beta）永远查不到，
+     * 所以主动检查走这个接口。draft 一律跳过；`includePrerelease` 为 false
+     * 时跳过预发布版——这一步是「beta 不主动弹」的硬约束。
+     */
+    private fun fetchFromList(includePrerelease: Boolean): Release? {
+        val request = Request.Builder()
+            .url(API_RELEASES)
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", "HongguoWatch/${BuildConfig.VERSION_NAME}")
+            .get()
+            .build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) return null
+            return pickBestRelease(response.body?.string().orEmpty(), includePrerelease)
+        }
+    }
+
+    /**
+     * 从 `/releases` 的 JSON 数组里挑出版本号最高的一个。
+     *
+     * `includePrerelease` 为 false 时跳过预发布版——这是「beta 不主动弹」的硬约束。
+     * 抽成纯函数便于单测覆盖过滤规则。
+     */
+    internal fun pickBestRelease(listJson: String, includePrerelease: Boolean): Release? {
+        val array = runCatching { JSONArray(listJson) }.getOrNull() ?: return null
+        var best: Release? = null
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            if (item.optBoolean("draft")) continue
+            val prerelease = item.optBoolean("prerelease")
+            if (prerelease && !includePrerelease) continue
+            val release = buildRelease(item) ?: continue
+            val current = best
+            best = when {
+                current == null -> release
+                // 版本号高者优先；同版本号时正式版优先于预发布版
+                compareVersion(release.versionName, current.versionName) > 0 -> release
+                compareVersion(release.versionName, current.versionName) < 0 -> current
+                else -> if (current.prerelease && !release.prerelease) release else current
+            }
+        }
+        return best
+    }
+
+    private fun buildRelease(json: JSONObject): Release? {
+        val tag = json.optString("tag_name").ifBlank { return null }
+        val versionName = versionLabelFrom(tag) ?: return null
+        val prerelease = json.optBoolean("prerelease")
+        var assetName: String? = null
+        var assetSize = 0L
+        var digest: String? = null
+        val assets = json.optJSONArray("assets")
+        if (assets != null) {
+            var fallback: JSONObject? = null
+            for (i in 0 until assets.length()) {
+                val item = assets.optJSONObject(i) ?: continue
+                val name = item.optString("name")
+                if (!name.endsWith(".apk", ignoreCase = true)) continue
+                if (name.contains("universal", ignoreCase = true)) {
+                    assetName = name
+                    assetSize = item.optLong("size", 0L)
+                    digest = item.optString("digest")
+                        .takeIf { it.startsWith("sha256:") }
+                        ?.removePrefix("sha256:")
+                    break
+                }
+                if (fallback == null) fallback = item
+            }
+            if (assetName == null && fallback != null) {
+                assetName = fallback.optString("name")
+                assetSize = fallback.optLong("size", 0L)
+                digest = fallback.optString("digest")
+                    .takeIf { it.startsWith("sha256:") }
+                    ?.removePrefix("sha256:")
+            }
+        }
+        val notes = parseNotes(json.optString("body")).ifEmpty { builtInNotes(versionName) }
+        return Release(
+            versionName = versionName,
+            tag = tag,
+            assetName = assetName,
+            assetSize = assetSize,
+            assetDigest = digest,
+            notes = notes,
+            pageUrl = "https://github.com/$REPO/releases/tag/$tag",
+            prerelease = prerelease,
+        )
+    }
+
+    /** Release 正文常是 markdown 列表，粗抽成纯文本行，最多 8 条。 */
+    private fun parseNotes(body: String?): List<String> =
+        body.orEmpty().lineSequence()
+            .map { it.trim().removePrefix("-").removePrefix("*").removePrefix("#").trim() }
+            .filter { it.isNotEmpty() && !it.startsWith("<!--") && !it.startsWith("```") }
+            .take(8)
+            .toList()
 
     private fun fetchLatestTag(): String? {
         val noRedirect = client.newBuilder().followRedirects(false).followSslRedirects(false).build()
