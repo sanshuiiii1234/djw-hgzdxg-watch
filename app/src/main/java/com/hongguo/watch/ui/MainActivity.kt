@@ -649,12 +649,8 @@ class MainActivity : WatchDisplayActivity() {
 
     private fun showHome(forceReload: Boolean = false, fromSwipe: Boolean = false) {
         val switchingToHome = mode != Mode.HOME
+        val leavingMine = mode == Mode.MINE
         mode = Mode.HOME
-        if (switchingToHome && !fromSwipe) {
-            binding.swipeRefresh.visibility = View.VISIBLE
-            // 从「我的」或库页回到首页（往左退）：内容从左侧推回来
-            animatePageIn(binding.swipeRefresh, fromLeft = true)
-        }
         exitLibraryEditMode(reload = false)
         binding.libraryBackButton.visibility = View.GONE
         binding.librarySearchToggle.visibility = View.GONE
@@ -674,8 +670,18 @@ class MainActivity : WatchDisplayActivity() {
         lastQuery = ""
         binding.searchInput.setText("")
         applyHomeChrome()
+        // 从「我的」或库页回到首页（往左退）：列表从左侧归位；
+        // 若上层「我的」还盖着，让它淡出，两层交叉而不是硬切
+        if (switchingToHome && !fromSwipe) {
+            if (leavingMine) {
+                fadeOutOfMine(fromLeft = true)
+            } else {
+                binding.swipeRefresh.visibility = View.VISIBLE
+                animatePageIn(binding.swipeRefresh, fromLeft = true)
+            }
+        }
         highlightHomeNav()
-        binding.brandTitle.text = getString(R.string.app_name)
+        setPageTitle(getString(R.string.app_name))
         binding.emptyView.visibility = View.GONE
         adapter.showResumeHint = false
 
@@ -867,7 +873,7 @@ class MainActivity : WatchDisplayActivity() {
         beginListLoad(clearAdapter = false)
         highlightBottomTabs(mine = true)
         hideKeyboard()
-        binding.brandTitle.text = getString(R.string.tab_mine)
+        setPageTitle(getString(R.string.tab_mine))
         binding.homeNavScroll.visibility = View.GONE
         binding.searchRow.visibility = View.GONE
         binding.categoryScroll.visibility = View.GONE
@@ -880,13 +886,16 @@ class MainActivity : WatchDisplayActivity() {
         binding.libraryEditBar.visibility = View.GONE
         binding.libraryDeleteBar.visibility = View.GONE
         binding.pageSubtitle.visibility = View.GONE
-        binding.swipeRefresh.visibility = View.GONE
         binding.emptyView.visibility = View.GONE
         binding.loading.visibility = View.GONE
         binding.mineContent.visibility = View.VISIBLE
-        // 「我的」与首页平级、位于首页右侧：从首页进入时从左侧推入，
-        // 从库页退回「我的」同属"回到我的"，方向一致
-        if (switching) animatePageIn(binding.mineContent, fromLeft = false)
+        // 「我的」叠在列表页之上（FrameLayout 里后声明，z 序更高）：
+        // 进「我的」时让上层淡入、把下面的列表盖实，衔接处不再是硬切
+        if (switching) {
+            fadeIntoMine(fromLeft = false)
+        } else {
+            binding.swipeRefresh.visibility = View.GONE
+        }
         renderMineAccount(container.redfruitAccount.status.value)
         refreshMineResume()
         refreshMineUpdateCard()
@@ -1065,6 +1074,97 @@ class MainActivity : WatchDisplayActivity() {
             durationMs = 240L,
             // 旧内容刚消失，从 0 起会闪一帧黑；留一点底透明度更像交叉淡入
             startAlpha = 0.3f,
+        )
+    }
+
+    /**
+     * 顶部标题换字：先换文本再轻微上浮淡入，避免大标题"啪"一下跳成另一串字。
+     * 文本没变（同一 Tab 再点）时不动，避免反复闪。
+     */
+    private fun setPageTitle(text: CharSequence) {
+        if (binding.brandTitle.text == text) return
+        binding.brandTitle.text = text
+        WatchMotion.enter(
+            view = binding.brandTitle,
+            from = WatchMotion.Slide.UP,
+            distanceDp = 4f,
+            durationMs = 180L,
+            startAlpha = 0.25f,
+        )
+    }
+
+    /**
+     * 首页 / 库页 →「我的」：上层「我的」淡入并滑到位，下面的列表被盖实后再收起。
+     *
+     * 交叉淡化的关键是不让两层同时降透明度——那样中段会叠出一帧发黑。
+     * 这里上层 alpha 0→1，下层始终保持 1 只做视差位移，由上层"盖上"完成交接。
+     */
+    private fun fadeIntoMine(fromLeft: Boolean) {
+        val mine = binding.mineContent
+        val list = binding.swipeRefresh
+        val enterSlide = if (fromLeft) WatchMotion.Slide.RIGHT else WatchMotion.Slide.LEFT
+        if (!WatchMotion.enabled()) {
+            mine.visibility = View.VISIBLE
+            list.visibility = View.GONE
+            return
+        }
+        mine.visibility = View.VISIBLE
+        // 下层跟着同向轻移一段，制造前后层次；alpha 不动，避免双重淡出
+        WatchMotion.enter(
+            view = list,
+            from = enterSlide,
+            distanceDp = 9f,
+            durationMs = PAGE_FADE_MS,
+            startAlpha = 1f,
+        )
+        WatchMotion.enter(
+            view = mine,
+            from = enterSlide,
+            distanceDp = 20f,
+            durationMs = PAGE_FADE_MS,
+            startAlpha = 0f,
+            onEnd = {
+                // 期间用户可能又切走，只在还停在「我的」时收起列表
+                if (mode == Mode.MINE) list.visibility = View.GONE
+            },
+        )
+    }
+
+    /**
+     * 「我的」→ 首页 / 库页：上层「我的」淡出并向反方向退场，下面的列表同时归位显影。
+     *
+     * 进入方向选「我的」时要往右走，退场就向右走；返回时要往左走，退场就向左走，
+     * 与 [animatePageIn] 的位移语义保持一致，来回不会"顶牛"。
+     */
+    private fun fadeOutOfMine(fromLeft: Boolean) {
+        val mine = binding.mineContent
+        val list = binding.swipeRefresh
+        val enterSlide = if (fromLeft) WatchMotion.Slide.RIGHT else WatchMotion.Slide.LEFT
+        // Slide 表示运动方向：进场用 enterSlide，退场就是它的反向
+        val exitSlide = if (fromLeft) WatchMotion.Slide.LEFT else WatchMotion.Slide.RIGHT
+        // applyHomeChrome / showLibrary 可能已经把上层藏掉，这里恢复成"可见但即将淡出"
+        mine.visibility = View.VISIBLE
+        list.visibility = View.VISIBLE
+        if (!WatchMotion.enabled()) {
+            mine.visibility = View.GONE
+            return
+        }
+        WatchMotion.enter(
+            view = list,
+            from = enterSlide,
+            distanceDp = 16f,
+            durationMs = PAGE_FADE_MS,
+            startAlpha = 1f,
+        )
+        WatchMotion.exit(
+            view = mine,
+            to = exitSlide,
+            distanceDp = 14f,
+            durationMs = PAGE_FADE_MS,
+            onEnd = {
+                // 期间用户可能又点回「我的」，只在确实离开时才收起
+                if (mode != Mode.MINE) mine.visibility = View.GONE
+            },
         )
     }
 
@@ -1954,17 +2054,19 @@ class MainActivity : WatchDisplayActivity() {
         }
         highlightBottomTabs(library = true)
         hideKeyboard()
-        binding.mineContent.visibility = View.GONE
-        binding.swipeRefresh.visibility = View.VISIBLE
-        // 从「我的」进入库页（往右走）：内容从右侧推入；
+        // 从「我的」进入库页（往右走）：上层「我的」淡出，列表从右侧归位；
         // 已在库页时切换收藏 / 历史 / 离线：往右切从右侧进，往左切从左侧进，与左右滑动一致
         if (switching) {
-            animatePageIn(binding.swipeRefresh, fromLeft = false)
-        } else if (switchingSegment && !fromSwipe) {
-            animatePageIn(
-                binding.swipeRefresh,
-                fromLeft = segment.ordinal < previousSegment.ordinal,
-            )
+            fadeOutOfMine(fromLeft = false)
+        } else {
+            binding.mineContent.visibility = View.GONE
+            binding.swipeRefresh.visibility = View.VISIBLE
+            if (switchingSegment && !fromSwipe) {
+                animatePageIn(
+                    binding.swipeRefresh,
+                    fromLeft = segment.ordinal < previousSegment.ordinal,
+                )
+            }
         }
         binding.homeNavScroll.visibility = View.GONE
         binding.searchRow.visibility = View.GONE
@@ -1977,12 +2079,14 @@ class MainActivity : WatchDisplayActivity() {
         highlightLibrarySegment(librarySegment)
         refreshFavoritesFilterRow()
         // 短剧屋四 Tab：标题跟随分段（收藏 / 历史 / 离线缓存），不再是笼统的「库」
-        binding.brandTitle.text = getString(
-            when (librarySegment) {
-                LibrarySegmentPolicy.Segment.FAVORITES -> R.string.tab_favorites
-                LibrarySegmentPolicy.Segment.HISTORY -> R.string.tab_history
-                LibrarySegmentPolicy.Segment.OFFLINE -> R.string.offline_title
-            }
+        setPageTitle(
+            getString(
+                when (librarySegment) {
+                    LibrarySegmentPolicy.Segment.FAVORITES -> R.string.tab_favorites
+                    LibrarySegmentPolicy.Segment.HISTORY -> R.string.tab_history
+                    LibrarySegmentPolicy.Segment.OFFLINE -> R.string.offline_title
+                },
+            ),
         )
         lifecycleScope.launch {
             libraryLayoutList = container.settings.libraryLayoutListNow()
@@ -3198,6 +3302,8 @@ class MainActivity : WatchDisplayActivity() {
         private const val STATE_LIBRARY = "showLibrary"
         private const val STATE_LIBRARY_SEGMENT = "librarySegment"
         private const val STATE_SEARCH = "searchQuery"
+        /** 一级页面交叉淡化时长：和 animatePageIn 的 240ms 对齐，来回节奏一致 */
+        private const val PAGE_FADE_MS = 240L
         private const val FIRST_RUN_NOTICE_PREFS = "first_run_notice"
         private const val FIRST_RUN_NOTICE_SHOWN = "free_distribution_notice_shown"
         private const val SEARCH_CHIP_ALL = "all"

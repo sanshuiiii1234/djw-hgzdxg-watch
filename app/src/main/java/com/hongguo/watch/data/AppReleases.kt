@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.11.11-beta",
+            date = "2026-12-13",
+            headline = "页面切换改为淡出淡入",
+            notes = listOf(
+                "首页 ↔ 我的：上层淡入/淡出接管交接，下层做视差位移，中间不再硬切",
+                "「我的」↔ 收藏/历史/离线 同样改为交叉淡化，来回方向与滑动一致",
+                "顶部标题换字改为轻微上浮淡入，不再整串字突然跳变",
+                "「我的」容器补不透明底色，淡化过程从黑场过渡，不会与列表内容叠影",
+            ),
+        ),
+        AppRelease(
             versionName = "2.11.10-beta",
             date = "2026-12-13",
             headline = "全局动效 + 首页/我的切换方向对调",
