@@ -26,6 +26,19 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.12.0",
+            date = "2026-12-13",
+            headline = "正式版：新图标、全局动效、更新通道",
+            notes = listOf(
+                "图标重做：三角按外接圆重建，三个顶点到圆边等距；桌面圆/方图标不再被遮罩裁掉",
+                "「我的」页头像位收敛为 46dp 轻底圆，未登录显示透明底金三角，不再突兀",
+                "全局动效：首屏卡片逐张上浮、底栏选中胶囊弹跳、卡片与入口按压回弹",
+                "首页 ↔ 我的 平移动画方向对调，切换改为淡出到黑再淡入，修复旧页上跳",
+                "检查更新支持 beta 通道：主动检查可见预发布版，后台静默检查不打扰",
+                "检查更新改为镜像优先，国内网络不再提示「连不上更新服务」",
+            ),
+        ),
+        AppRelease(
             versionName = "2.11.13-beta",
             date = "2026-12-13",
             headline = "修复检查更新连不上服务",
