@@ -29,11 +29,22 @@ object RemoteUpdate {
     /** 静默检查间隔：一天一次。 */
     private const val CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
 
-    /** 国内直连 GitHub 常失败，按序尝试这些前缀。 */
+    /** 国内直连 GitHub 常失败，按序尝试这些前缀（用于 release 下载路径）。 */
     private val MIRRORS = listOf(
         "https://ghfast.top/",
         "https://gh-proxy.com/",
         "https://ghproxy.net/",
+    )
+
+    /**
+     * 能代理 GitHub **API**（api.github.com）的镜像。
+     *
+     * 实测：gh-proxy.com 可代理 API（含 /releases 列表与查询参数）；
+     * ghfast.top、ghproxy.net 对 api.github.com 返回 403，只支持下载路径，故不列入。
+     * 检查更新本身走 API，所以必须用这份专用列表，否则国内手表直连 api 必然超时。
+     */
+    private val API_MIRRORS = listOf(
+        "https://gh-proxy.com/",
     )
 
     val client: OkHttpClient = OkHttpClient.Builder()
@@ -131,6 +142,38 @@ object RemoteUpdate {
     }
 
     /**
+     * 检查更新时 API 候选地址：镜像优先、直连兜底。
+     * 抽成 internal 纯函数便于单测确认「镜像排在直连前面」。
+     */
+    internal fun apiCandidateUrls(url: String): List<String> =
+        buildList {
+            API_MIRRORS.forEach { add(it + url) }
+            add(url)
+        }
+
+    /**
+     * 依次尝试镜像前缀 + 直连，返回第一个 2xx 响应体；全部失败返回 null。
+     * 网络异常、超时都吞掉继续下一个候选，不影响主流程。
+     */
+    private fun fetchBody(url: String, accept: String? = null): String? {
+        for (candidate in apiCandidateUrls(url)) {
+            val request = Request.Builder()
+                .url(candidate)
+                .apply { if (accept != null) header("Accept", accept) }
+                .header("User-Agent", "HongguoWatch/${BuildConfig.VERSION_NAME}")
+                .get()
+                .build()
+            val body = runCatching {
+                client.newCall(request).execute().use { response ->
+                    if (response.isSuccessful) response.body?.string() else null
+                }
+            }.getOrNull()
+            if (body != null) return body
+        }
+        return null
+    }
+
+    /**
      * 阻塞检查，调用方放在 IO 线程。
      *
      * @param includePrerelease 是否把 beta / rc 等预发布版纳入比较。
@@ -169,17 +212,8 @@ object RemoteUpdate {
         }
 
     private fun fetchViaApi(): Release? {
-        val request = Request.Builder()
-            .url(API_LATEST)
-            .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "HongguoWatch/${BuildConfig.VERSION_NAME}")
-            .get()
-            .build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return null
-            val text = response.body?.string().orEmpty()
-            return buildRelease(JSONObject(text))
-        }
+        val text = fetchBody(API_LATEST, accept = "application/vnd.github+json") ?: return null
+        return runCatching { buildRelease(JSONObject(text)) }.getOrNull()
     }
 
     /**
@@ -190,16 +224,8 @@ object RemoteUpdate {
      * 时跳过预发布版——这一步是「beta 不主动弹」的硬约束。
      */
     private fun fetchFromList(includePrerelease: Boolean): Release? {
-        val request = Request.Builder()
-            .url(API_RELEASES)
-            .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "HongguoWatch/${BuildConfig.VERSION_NAME}")
-            .get()
-            .build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) return null
-            return pickBestRelease(response.body?.string().orEmpty(), includePrerelease)
-        }
+        val text = fetchBody(API_RELEASES, accept = "application/vnd.github+json") ?: return null
+        return pickBestRelease(text, includePrerelease)
     }
 
     /**
@@ -283,16 +309,30 @@ object RemoteUpdate {
             .toList()
 
     private fun fetchLatestTag(): String? {
+        // 镜像优先、直连兜底。镜像可能直接跟随跳转返回 200，所以两种方式都试：
+        // 不跟随跳转时读 Location 头；跟随跳转时读最终 URL。
         val noRedirect = client.newBuilder().followRedirects(false).followSslRedirects(false).build()
-        val request = Request.Builder()
-            .url(PAGE_LATEST)
-            .header("User-Agent", "HongguoWatch/${BuildConfig.VERSION_NAME}")
-            .get()
-            .build()
-        noRedirect.newCall(request).execute().use { response ->
-            val location = response.header("Location")
-            return parseTagFromLocation(location)
+        for (candidate in apiCandidateUrls(PAGE_LATEST)) {
+            val request = Request.Builder()
+                .url(candidate)
+                .header("User-Agent", "HongguoWatch/${BuildConfig.VERSION_NAME}")
+                .get()
+                .build()
+            val fromLocation = runCatching {
+                noRedirect.newCall(request).execute().use { response ->
+                    parseTagFromLocation(response.header("Location"))
+                }
+            }.getOrNull()
+            if (fromLocation != null) return fromLocation
+
+            val fromFinalUrl = runCatching {
+                client.newCall(request).execute().use { response ->
+                    parseTagFromLocation(response.request.url.toString())
+                }
+            }.getOrNull()
+            if (fromFinalUrl != null) return fromFinalUrl
         }
+        return null
     }
 
     private fun builtInNotes(version: String): List<String> =

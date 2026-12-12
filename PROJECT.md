@@ -30,6 +30,7 @@
 
 ### 2.1 在线更新系统（重点定制）
 - **检查**：设置 → 检查更新 → 解析 GitHub Releases 最新版（`data/RemoteUpdate.kt`），比当前新则提示；启动每天静默检查一次，「我的」页出现入口，不打断观看；连不上服务回退本地 APK 扫描。
+  - ⚠️ **检查请求必须镜像优先**：`api.github.com` 国内手表直连必超时（曾导致「连不上更新服务」）。`API_MIRRORS` 用 `gh-proxy.com`（实测可代理 API 与 /releases 列表）；`ghfast.top`/`ghproxy.net` 只支持下载路径、对 API 返回 403，不可用于检查。`fetchLatestTag` 的 302 兜底同样走镜像。
 - **beta 通道（2.11.5-beta 起）**：`checkLatest(includePrerelease)` 两个入口分开——用户主动「检查更新」传 `true`，拉 `/releases` 列表并纳入 `prerelease` 版本（更新页标注「测试版」+ 稳定性提示）；启动静默检查传 `false`，仍走 `releases/latest` 只认正式版。**beta 永不主动弹窗**，只在主动检查时出现。挑选逻辑抽为 `pickBestRelease(json, includePrerelease)` 纯函数，由 `app/src/test/.../RemoteUpdateTest.kt` 覆盖（draft 跳过、同版本正式版优先、静默过滤 beta）。
 - **独立更新页**：`ui/UpdateActivity.kt` + `res/layout/activity_update.xml`，检查/下载/安装全流程在页面内，继承 `WatchDisplayActivity` 复用 `PageAnim` 自绘转场。
 - **下载器**：`data/UpdateApkInstaller.kt`，镜像优先、GitHub 直连兜底；显示「线路 n/m」；进度只增不减；600ms 节流速率采样 + 轻度平滑（`formatSpeed`）；下载前校验 size + SHA-256。

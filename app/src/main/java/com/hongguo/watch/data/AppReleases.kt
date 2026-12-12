@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.11.13-beta",
+            date = "2026-12-13",
+            headline = "修复检查更新连不上服务",
+            notes = listOf(
+                "根因：检查更新只直连 api.github.com，国内手表连不通就一直提示「连不上更新服务」",
+                "检查请求改为镜像优先、直连兜底，与下载走同一套思路",
+                "镜像改用可代理 API 的线路（gh-proxy），能正常读到正式版与 beta 列表",
+                "「最新版本」查询与 302 跳转兜底也一并走镜像，不再只认直连",
+            ),
+        ),
+        AppRelease(
             versionName = "2.11.12-beta",
             date = "2026-12-13",
             headline = "修复切页时首页跳动",

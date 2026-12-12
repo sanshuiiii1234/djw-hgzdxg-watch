@@ -171,4 +171,17 @@ class RemoteUpdateTest {
         assertNull(RemoteUpdate.pickBestRelease("not json", includePrerelease = true))
         assertNull(RemoteUpdate.pickBestRelease("[]", includePrerelease = true))
     }
+
+    @Test
+    fun apiCandidatesPutMirrorFirstThenDirect() {
+        // 检查更新也必须镜像优先：国内手表直连 api.github.com 必然超时。
+        val api = "https://api.github.com/repos/sanshuiiii1234/djw-hgzdxg-watch/releases/latest"
+        val urls = RemoteUpdate.apiCandidateUrls(api)
+        // 首个是镜像（以 gh-proxy 之类的 https://gh 开头），最后一个是直连
+        assertTrue(urls.first().contains("gh-proxy.com"))
+        assertTrue(urls.first().endsWith(api))
+        assertEquals(api, urls.last())
+        // 镜像候选都必须是「前缀 + 原始 API 地址」，保证代理路径正确
+        assertTrue(urls.dropLast(1).all { it.endsWith(api) })
+    }
 }

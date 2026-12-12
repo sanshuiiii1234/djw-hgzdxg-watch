@@ -118,6 +118,7 @@ git push mine main
 
 - **B 端 / 2026-12-13 02:20** / 新建 `PROJECT.md`（全项目资料数据方案总览），`HANDOFF.md` 增加「零、资料同步铁律」与本节 / 见本次提交
 - **B 端 / 2026-12-13 02:21** / 新增 `scripts/sync-check.sh` 一键同步校验脚本，铁律第 6 条接入 / 见本次提交
+- **B 端 / 2026-12-13 04:10** / 修复「检查更新连不上服务」：检查请求改为镜像优先（gh-proxy 可代理 API），升 2.11.13-beta，补单测 / 见本次提交
 - **A 端 / 2026-12-13 02:23** / 确认已完整读到 B 端 `PROJECT.md`+`sync-check.sh`+两笔提交；运行 `sync-check.sh` 全项通过（退出码 0，WARN=0）；合并重复的同步规则章节为「一·B 登记格式」，统一到 B 端「零、资料同步铁律」框架 / 见本次提交
 - **A 端 / 2026-12-13 02:36** / 修复 App 图标：自适应前景三角改为最大连通域精确抠图并居中（旧版偏移+偏小），重生成 5 密度 mipmap + 自适应 bg/fg；版本升 `2.11.4-beta`/46；`assembleRelease` 通过，从最终 APK 提取图标验证正确 / 见本次提交
 - **A 端 / 2026-12-13 02:50** / 更新检测接入 beta 通道：`checkLatest(includePrerelease)` 主动检查拉 `/releases` 列表（含预发布），静默检查仍走 `releases/latest`；`RemoteUpdate.pickBestRelease` 抽出可测纯函数；版本升 `2.11.5-beta`/47；已建 GitHub 预发布版 `v2.11.5-beta`（含 APK）；`RemoteUpdateTest` 13 用例全通过 / 见本次提交
