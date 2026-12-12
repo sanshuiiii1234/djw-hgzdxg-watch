@@ -67,7 +67,22 @@ fi
 sec "3. 版本号一致性"
 GRADLE_VER="$(grep -E 'versionName[[:space:]]*=' app/build.gradle.kts 2>/dev/null | head -1 | sed -E 's/.*"([^"]+)".*/\1/')"
 APPREL_VER="$(grep -m1 'versionName[[:space:]]*=' app/src/main/java/com/hongguo/watch/data/AppReleases.kt 2>/dev/null | sed -E 's/.*"([^"]+)".*/\1/')"
-TAG_VER="$(curl -s --max-time 12 "https://api.github.com/repos/$REPO/releases/latest" 2>/dev/null | python3 -c "import json,sys;print(json.load(sys.stdin).get('tag_name','').lstrip('v'))" 2>/dev/null)"
+# 取「已发布版本中版本号最高的一个」，含预发布版：
+# releases/latest 只认正式版，beta 版会被漏掉，从而误报 WARN。
+TAG_VER="$(curl -s --max-time 12 "https://api.github.com/repos/$REPO/releases?per_page=30" 2>/dev/null | python3 -c "
+import json,sys,re
+d=json.load(sys.stdin)
+best=None
+for r in d:
+    if r.get('draft'): continue
+    t=(r.get('tag_name') or '').lstrip('vV')
+    m=re.match(r'(\d+(?:\.\d+)+)',t)
+    if not m: continue
+    k=[int(x) for x in m.group(1).split('.')]
+    k=k+[0]*(4-len(k)) if len(k)<4 else k[:4]
+    if best is None or k>best[0]: best=(k,t)
+print(best[1] if best else '')
+" 2>/dev/null)"
 echo "  build.gradle.kts : $GRADLE_VER"
 echo "  AppReleases.kt   : $APPREL_VER"
 echo "  远端 Release tag : ${TAG_VER:-<获取失败>}"
