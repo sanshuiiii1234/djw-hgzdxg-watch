@@ -43,15 +43,16 @@ class RemoteUpdateTest {
     }
 
     @Test
-    fun buildsDirectUrlFirstThenMirrors() {
+    fun buildsMirrorsFirstThenDirect() {
         val urls = RemoteUpdate.buildDownloadUrls(
             "v2.10.6",
             "hongguo-watch-2.10.6-universal.apk",
         )
         val direct =
             "https://github.com/sanshuiiii1234/djw-hgzdxg-watch/releases/download/v2.10.6/hongguo-watch-2.10.6-universal.apk"
-        assertEquals(direct, urls.first())
-        assertTrue(urls.size > 1)
-        assertTrue(urls.drop(1).all { it.endsWith(direct) })
+        // 国内手表直连 github.com 常卡在连接超时，镜像必须排在直连前面。
+        assertTrue(urls.first().startsWith("https://gh"))
+        assertEquals(direct, urls.last())
+        assertTrue(urls.dropLast(1).all { it.endsWith(direct) })
     }
 }

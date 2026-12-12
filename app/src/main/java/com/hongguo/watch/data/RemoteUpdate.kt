@@ -51,7 +51,7 @@ object RemoteUpdate {
         val notes: List<String>,
         val pageUrl: String,
     ) {
-        /** 直连优先，随后逐个镜像；同一下载路径加上镜像前缀。 */
+        /** 国内镜像优先，直连兜底；同一下载路径加上镜像前缀。 */
         val downloadUrls: List<String>
             get() {
                 val name = assetName ?: "hongguo-watch-$versionName-universal.apk"
@@ -95,11 +95,15 @@ object RemoteUpdate {
         return tag.ifBlank { null }
     }
 
+    /**
+     * 国内手表直连 github.com 常卡在连接超时（进度停在 0%），所以镜像优先、直连兜底。
+     * 镜像若返回短包会被大小/摘要校验挡下并自动换下一个，不会装到错包。
+     */
     fun buildDownloadUrls(tag: String, assetName: String): List<String> {
         val direct = "https://github.com/$REPO/releases/download/$tag/$assetName"
         return buildList {
-            add(direct)
             MIRRORS.forEach { add(it + direct) }
+            add(direct)
         }
     }
 

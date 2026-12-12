@@ -26,6 +26,18 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.10.8",
+            date = "2026-12-12",
+            headline = "修复更新下载卡在 0%",
+            notes = listOf(
+                "下载改为国内镜像优先、GitHub 直连兜底，手表直连超时不再让进度停在 0%",
+                "连接下载线路时显示「线路 n/m」，不再干等无反馈",
+                "进度只增不减，换线路重试时不再回跳到 0%",
+                "下载进度同时显示已下载字节数，例如 6.2 / 17.0 MB",
+            ),
+        ),
+
+        AppRelease(
             versionName = "2.10.7",
             date = "2026-12-12",
             headline = "手机与 WearOS 适配",

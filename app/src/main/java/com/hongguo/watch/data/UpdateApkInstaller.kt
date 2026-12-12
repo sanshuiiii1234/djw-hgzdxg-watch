@@ -233,6 +233,7 @@ object UpdateApkInstaller {
         expectedSize: Long = 0L,
         expectedSha256: String? = null,
         onProgress: (percent: Int) -> Unit = {},
+        onStage: (attempt: Int, total: Int) -> Unit = { _, _ -> },
     ): File {
         val target = resolveLocalFile(context, apkName, versionName)
         if (isAcceptableApk(target, expectedSize, expectedSha256)) {
@@ -248,8 +249,9 @@ object UpdateApkInstaller {
         if (candidates.isEmpty()) throw IllegalStateException("空下载地址")
 
         var lastError: Exception? = null
-        for (candidate in candidates) {
+        for ((index, candidate) in candidates.withIndex()) {
             if (cancel.get()) throw InterruptedException("cancelled")
+            onStage(index + 1, candidates.size)
             try {
                 return downloadOnce(
                     target = target,
@@ -263,7 +265,7 @@ object UpdateApkInstaller {
                 throw cancelled
             } catch (error: Exception) {
                 lastError = error
-                Log.w(TAG, "download candidate failed: ${error.message}")
+                Log.w(TAG, "download candidate ${index + 1}/${candidates.size} failed: ${error.message}")
             }
         }
         throw lastError ?: IllegalStateException("下载失败")

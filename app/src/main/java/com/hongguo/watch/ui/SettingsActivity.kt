@@ -384,8 +384,20 @@ class SettingsActivity : WatchDisplayActivity() {
             text = getString(R.string.remote_update_downloading)
             setPadding(0, pad / 2, 0, 0)
         }
+        val detail = TextView(this).apply {
+            textSize = 12f
+            setPadding(0, pad / 4, 0, 0)
+        }
         container.addView(bar)
         container.addView(label)
+        container.addView(detail)
+        // 换线路时下载器会重新报 0；进度只增不减，避免进度条往回跳让用户以为卡死。
+        var shownPercent = 0
+        fun formatMb(bytes: Long): String = if (bytes <= 0L) {
+            "0 MB"
+        } else {
+            String.format(java.util.Locale.US, "%.1f MB", bytes / (1024f * 1024f))
+        }
         val dialog = AlertDialog.Builder(this)
             .setTitle(getString(R.string.update_available_title, release.versionName))
             .setView(container)
@@ -406,14 +418,42 @@ class SettingsActivity : WatchDisplayActivity() {
                         urls = release.downloadUrls,
                         expectedSize = release.assetSize,
                         expectedSha256 = release.assetDigest,
-                        onProgress = { percent ->
+                        onStage = { attempt, total ->
                             runOnUiThread {
                                 if (!cancel.get() && dialog.isShowing) {
-                                    bar.progress = percent
+                                    label.text = getString(
+                                        R.string.remote_update_download_connecting,
+                                        attempt,
+                                        total,
+                                    )
+                                    detail.text = ""
+                                }
+                            }
+                        },
+                        onProgress = { percent ->
+                            val displayed = maxOf(percent, shownPercent)
+                            shownPercent = displayed
+                            val bytes = if (release.assetSize > 0L) {
+                                (release.assetSize * displayed / 100L)
+                            } else {
+                                0L
+                            }
+                            runOnUiThread {
+                                if (!cancel.get() && dialog.isShowing) {
+                                    bar.progress = displayed
                                     label.text = getString(
                                         R.string.remote_update_download_percent,
-                                        percent,
+                                        displayed,
                                     )
+                                    detail.text = if (bytes > 0L) {
+                                        getString(
+                                            R.string.remote_update_download_bytes,
+                                            formatMb(bytes),
+                                            formatMb(release.assetSize),
+                                        )
+                                    } else {
+                                        ""
+                                    }
                                 }
                             }
                         },
