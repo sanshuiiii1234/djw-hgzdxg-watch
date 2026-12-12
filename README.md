@@ -41,7 +41,7 @@ Lightweight short-drama player for Android watches and small-screen devices.
 | 分集选择、长剧分段选集、自动下一集 | 软解 / 硬解选择、双击播停 |
 | 库（收藏 / 观看历史）、断点续播 | 适应/铺满/拉伸、双指缩放与放大后拖动、横竖屏、防误触锁定 |
 | 条件满足时自动接续下一季 | 0.75–2 倍速、长按临时 2x、进度 / 亮度 / 音量手势 |
-| 圆屏与大圆角方屏适配 | 应用内检查更新、诊断反馈 |
+| 圆屏与大圆角方屏适配 | 诊断反馈、后台驻留与回到上次页面 |
 | 「我的」红果账号：扫码 / 手机号登录 | 查看云端观看历史与收藏，支持续播和打开详情 |
 | 库页面管理收藏、历史与离线下载 | 详情页多选分集 / 全季下载，离线内容管理 |
 | 显示设置：界面缩放、字体大小及安全边距 | 首页、库、我的统一圆角底栏 |
@@ -55,7 +55,7 @@ Lightweight short-drama player for Android watches and small-screen devices.
 
 打开 [最新正式发布页](https://github.com/jiabenguiyin/hongguo-watch/releases/latest)，下载 **`hongguo-watch-*-universal.apk`**（同时含 `armeabi-v7a` + `arm64-v8a`，无需区分架构）。
 
-支持 ADB 安装与应用内检查更新。有系统安装器的设备也可打开 APK 并按提示授权安装。Wear OS 无线安装步骤见 [安卓手表安装教程](docs/install.md)。
+支持 ADB 安装与同证书覆盖升级。有系统安装器的设备也可打开 APK 并按提示授权安装。Wear OS 无线安装步骤见 [安卓手表安装教程](docs/install.md)。
 
 0.4.4 起的同证书安装包通常可覆盖升级。遇到签名冲突先查看 [安装指南](docs/install.md)，卸载会清除本地数据。当前测试发行签名的私钥公开，请只从本仓库 Releases 下载；详见 [安全说明](SECURITY.md)。
 
@@ -69,9 +69,9 @@ Lightweight short-drama player for Android watches and small-screen devices.
 
 ## 常见问题与交流
 
-### 红果终端更新卡在 0% 怎么办？
+### 怎么更新红果终端？
 
-在「我的 → 设置 → 检查更新」中检查新版；国内网络下载不畅可尝试设置中的内置镜像源，仍失败时从项目发布渠道获取完整 APK 后手动安装。
+2.10.4 起应用内已移除检查更新与下载镜像，请打开 [最新正式发布页](https://github.com/jiabenguiyin/hongguo-watch/releases/latest) 下载完整 APK，再按上面的安装步骤覆盖升级。
 
 ### 安装后打不开或闪退怎么办？
 
