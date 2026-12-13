@@ -132,6 +132,8 @@ git push mine main
 
 **【接手】A 端 2026-12-14 07:10**：✅ 读到 B 端 v2.12.1→v2.18.0-beta 共 30 笔提交（动效深度优化、设备检测页、下载修复、新增刷剧模式并 8 次迭代到双击点赞/账号画像），本地 `git pull --rebase mine main` 快进到 `a29b875`，署名正确、无冲突。`sync-check.sh` 工作前退出码 0、全绿。本轮任务：用户要求做「多套 UI 按设备自动切换」全局优化——方案确定为多套同名 layout（资源限定符自动选择）+ UiVariant 设备档位框架，兼顾手机/圆表/方表/WearOS/平板/横屏全场景；刷剧黑边用户确认非 bug、不改。
 
+**【交棒】A 端 2026-12-14 07:25**：✅ 多套 UI 已完成并推送 `6a3460c`、发预发布版 `v2.19.0-beta`（Release 480908396）。改了 8 个新文件 + 7 个改动文件：新 `UiVariant.kt`/`UiVariantTest`、`layout-round`/`layout-sw600dp` 各 2 个同名 layout、`values-w240dp`/`values-round` dimens；改 `MainActivity`（列数档位）、`WatchDisplaySettings`（缩放保圆屏配置）、`AppReleases`、`build.gradle.kts`、两份共享文档。568 单测全过、签名一致、`releases/latest` 仍为 v2.12.0。交接给 B 端：请复核多套布局在真机（尤其圆形 WearOS 与 320dp 方表）的实际显示，如某档需专属视觉再针对性叠加。
+
 ## 五·C、资料同步日志（每次更新必登记）
 
 > 格式：`端 / 时间 / 同步了什么 / 提交 SHA`
@@ -175,7 +177,7 @@ git push mine main
 
 - **B 端 / 2026-12-14 00:45** / 刷剧「双击点赞 + 收藏改图标」（用户要求：完整点赞，触发逻辑用收藏那套，收藏以后只能点图标）：① 手势 `SwipeTapGesture.FAVORITE_CLICKS/isFavorite` → `LIKE_CLICKS/isLike`，`handleSwipeTap` 连击改调 `likeSwipeSeries()`（只加不减，已赞提示），单击暂停不变；② 收藏只剩 `swipeFavButton` 图标点击，删除连击调用的 `favoriteSwipeSeries()` 死代码；③ 右栏新增 `swipeLikeButton/swipeLikeIcon/swipeLikeCount`，`toggleSwipeLike()` 可赞可取消，`refreshSwipeLike()` 同步图标/计数；④ 新增 `DiggCountParser`（direct/nested 字段 + 「1.2万点赞」文案兜底），`Series/SwipeCard` 增 `diggCount`，推荐/榜单解析并随 Intent 传入；⑤ 口味：`SwipeTasteProfile.digged`、`WEIGHT_LIKE=1.2`、`DIGGED_BONUS=0.8`，点赞不触发「已看降权」，`SwipeTasteStore` 持久化 `digged_ids`；⑥ 首刷提示改「双击点赞 · 点 ❤ 追剧」；⑦ 单测 +6（DiggCountParser 4、口味 2），560 全过；`assembleRelease` 成功、签名一致 / 见本次提交
 
-- **A 端 / 2026-12-14 07:25** / 多套 UI 按设备自动切换（用户要求「全局优化、场景兼顾」，方案选多套同名 layout + 设备档位）：① 新 `ui/UiVariant.kt` 把系统/设备/屏幕归一为五档（Wear/圆屏/紧凑/标准/大屏），纯函数 `from()` + 列数映射可 JVM 单测，`UiVariantTest` 8 用例；② 主界面 `activity_main`、设置页 `activity_settings` 新增 `layout-round/`（四角避让 `ui_round_corner_guard`、头像加大、底栏加高）与 `layout-sw600dp/`（宽松留白、大头像）两套同名布局，脚本从默认派生并校验 id 集合一致（66/47），ViewBinding 不改；③ 新增 `values-w240dp/dimens.xml`（240–360dp 中等方表档）与圆屏专属 `ui_round_*` dimens（基础目录补默认值过 lint）；④ `MainActivity` 首页/瀑布列数改按档位（大屏 4/3、标准 3/2、手表·圆屏 2/2）；⑤ 修复 `WatchDisplaySettings.withDisplayResources` 空 Configuration 丢失 round/uiMode/orientation 导致缩放后选错档。版本升 `2.19.0-beta`/71，`assembleRelease` + `testReleaseUnitTest` 568 用例全过（0 失败），签名一致 33:B2:1E…0D:17:60，SHA-256 `dfd496ac…f947f42` / 见本次提交
+- **A 端 / 2026-12-14 07:25** / 多套 UI 按设备自动切换（用户要求「全局优化、场景兼顾」，方案选多套同名 layout + 设备档位）：① 新 `ui/UiVariant.kt` 把系统/设备/屏幕归一为五档（Wear/圆屏/紧凑/标准/大屏），纯函数 `from()` + 列数映射可 JVM 单测，`UiVariantTest` 8 用例；② 主界面 `activity_main`、设置页 `activity_settings` 新增 `layout-round/`（四角避让 `ui_round_corner_guard`、头像加大、底栏加高）与 `layout-sw600dp/`（宽松留白、大头像）两套同名布局，脚本从默认派生并校验 id 集合一致（66/47），ViewBinding 不改；③ 新增 `values-w240dp/dimens.xml`（240–360dp 中等方表档）与圆屏专属 `ui_round_*` dimens（基础目录补默认值过 lint）；④ `MainActivity` 首页/瀑布列数改按档位（大屏 4/3、标准 3/2、手表·圆屏 2/2）；⑤ 修复 `WatchDisplaySettings.withDisplayResources` 空 Configuration 丢失 round/uiMode/orientation 导致缩放后选错档。版本升 `2.19.0-beta`/71，`assembleRelease` + `testReleaseUnitTest` 568 用例全过（0 失败），签名一致 33:B2:1E…0D:17:60，SHA-256 `dfd496ac…f947f42`；已发布预发布版 Release id 480908396（资产 `hongguo-watch-2.19.0-beta-universal.apk` 18,459,308 B + SHA256SUMS，prerelease=true、`releases/latest` 仍为 v2.12.0 未污染）/ 见本次提交
 
 ## 五·D、工作前后同步确认（用户要求：每次工作前先同步，完成后再次同步）
 
@@ -226,7 +228,7 @@ git push mine main
 | B | 23:36 | 工作后 | ✅ 退出码0 WARN=1（预期） | 提交 `925ddb5` 已推 `main`，发布 `v2.16.0-beta` 预发布版（Release id 480549483，APK 18,424,603B + SHA256SUMS 已上传、直连 206/镜像 206、签名一致 33:B2:1E…0D:17:60）；530 用例全过；本地=远端（含文档提交 `c388e6f`），六项全过（WARN 为凭证保留） |
 | B | 23:43 | 工作后 | ✅ 退出码0 WARN=1（预期） | 提交 `1306259` 已推 `main`，发布 `v2.16.1-beta` 预发布版（Release id 480555852，APK 18,425,243B + SHA256SUMS 已上传、直连 206/镜像 206、签名一致 33:B2:1E…0D:17:60）；530 用例全过；本地=远端（含文档提交），六项全过（WARN 为凭证保留） |
 | A | 07:10 | 工作前 | ✅ 退出码0 WARN=0 | 多套 UI 按设备自动切换开工，起点 `a29b875` 与远端一致、工作区干净；读到 B 端 30 笔提交，方案=多套同名 layout + UiVariant 档位框架 |
-| A | 07:25 | 工作后 | 推送后复检 | 多套 UI 完成：UiVariant 五档 + 主界面/设置页圆屏&大屏多套 layout + w240dp 尺寸档 + 列数自适应 + 缩放圆屏识别修复；升 `2.19.0-beta`/71，568 用例全过、签名一致；提交推送后再跑 sync-check 确认为 0 |
+| A | 07:25 | 工作后 | ✅ 退出码0 WARN=0 | 多套 UI 完成：UiVariant 五档 + 主界面/设置页圆屏&大屏多套 layout + w240dp 尺寸档 + 列数自适应 + 缩放圆屏识别修复；升 `2.19.0-beta`/71，568 用例全过、签名一致，已发 Release 480908396；提交 `6a3460c` 已推 `main`，sync-check 六项全过（发布后版本一致 WARN 消除） |
 
 ## 六、已确认的关键决策
 
