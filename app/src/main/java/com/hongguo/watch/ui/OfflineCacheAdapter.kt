@@ -63,8 +63,12 @@ class OfflineCacheAdapter(
         val inflater = LayoutInflater.from(parent.context)
         return when (viewType) {
             TYPE_HEADER -> HeaderHolder(ItemOfflineHeaderBinding.inflate(inflater, parent, false))
-            TYPE_SERIES -> SeriesHolder(ItemOfflineCacheBinding.inflate(inflater, parent, false))
-            else -> EpisodeHolder(ItemOfflineCacheBinding.inflate(inflater, parent, false))
+            TYPE_SERIES -> SeriesHolder(
+                ItemOfflineCacheBinding.inflate(inflater, parent, false).also { it.root.attachPressFeedback() }
+            )
+            else -> EpisodeHolder(
+                ItemOfflineCacheBinding.inflate(inflater, parent, false).also { it.root.attachPressFeedback() }
+            )
         }
     }
 

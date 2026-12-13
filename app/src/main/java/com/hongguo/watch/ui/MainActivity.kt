@@ -1164,18 +1164,16 @@ class MainActivity : WatchDisplayActivity() {
             )
             return
         }
-        val n = minOf(visible, 8)
-        for (i in 0 until n) {
-            val child = list.getChildAt(i) ?: continue
-            WatchMotion.enter(
-                view = child,
-                from = WatchMotion.Slide.UP,
-                distanceDp = 9f,
-                durationMs = 230L,
-                startAlpha = 0.25f,
-                delayMs = i * 28L,
-            )
-        }
+        val children = (0 until minOf(visible, 8)).mapNotNull { list.getChildAt(it) }
+        WatchMotion.staggerEnter(
+            views = children,
+            from = WatchMotion.Slide.UP,
+            distanceDp = 9f,
+            durationMs = 230L,
+            startAlpha = 0.25f,
+            stepMs = 28L,
+            max = 8,
+        )
     }
 
     private fun highlightHomeNav() {

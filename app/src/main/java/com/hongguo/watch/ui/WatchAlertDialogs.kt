@@ -44,6 +44,13 @@ object WatchAlertDialogs {
         dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.isAllCaps = false
         ensureListContrast(dialog)
         dialog.listView?.post { ensureListContrast(dialog) }
+        // 弹窗从略小放大淡入，和页内卡片 / 面板的手感统一
+        val decor = dialog.window?.decorView
+        decor?.post {
+            if (decor != null) {
+                WatchMotion.popIn(decor, fromScale = 0.92f, durationMs = WatchMotion.sheetEnterDuration())
+            }
+        }
         return dialog
     }
 

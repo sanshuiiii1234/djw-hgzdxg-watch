@@ -371,7 +371,17 @@ class UpdateActivity : WatchDisplayActivity() {
             binding.messageState,
         )
         all.forEach { it.visibility = View.GONE }
-        views.forEach { it.visibility = View.VISIBLE }
+        views.forEach {
+            it.visibility = View.VISIBLE
+            // 状态切换（检查中 → 版本信息 → 下载 → 结果）淡入，避免硬跳
+            WatchMotion.enter(
+                view = it,
+                from = WatchMotion.Slide.UP,
+                distanceDp = 6f,
+                durationMs = 180L,
+                startAlpha = 0.35f,
+            )
+        }
     }
 
     private fun showChecking() {

@@ -163,7 +163,8 @@ object WatchMotion {
         val s0 = fromScale.coerceAtMost(1f)
         view.scaleX = s0
         view.scaleY = s0
-        start(view, durationMs, ::easeOut, { e ->
+        // 过冲曲线：弹到略大于 1 再收回，比单调收敛更有"选中"的干脆手感
+        start(view, durationMs, ::easeOutBack, { e ->
             val s = s0 + (1f - s0) * e
             view.scaleX = s
             view.scaleY = s
@@ -205,11 +206,35 @@ object WatchMotion {
             }
         }
         val s0 = view.scaleX
-        start(view, durationMs, ::easeOut, { e ->
+        // 轻微过冲：回弹越过 1 一点再落定，指感更"弹"；缩放幅度小，不会显得晃
+        start(view, durationMs, ::easeOutBack, { e ->
             val s = s0 + (1f - s0) * e
             view.scaleX = s
             view.scaleY = s
         }, end = { view.scaleX = 1f; view.scaleY = 1f })
+    }
+
+    /**
+     * 一组视图依次浮现（列表首屏 / 设置项 / 卡片网格）。
+     * 限制最多 [max] 个、间隔 [stepMs]，避免长列表下面几百项一起排帧。
+     */
+    fun staggerEnter(
+        views: List<View>,
+        from: Slide = Slide.UP,
+        distanceDp: Float = 8f,
+        durationMs: Long = 210L,
+        startAlpha: Float = 0.3f,
+        stepMs: Long = 26L,
+        max: Int = 8,
+    ) {
+        if (!enabled()) {
+            views.forEach(::settle)
+            return
+        }
+        views.take(max).forEachIndexed { i, v ->
+            enter(v, from = from, distanceDp = distanceDp,
+                durationMs = durationMs, startAlpha = startAlpha, delayMs = i * stepMs)
+        }
     }
 
     /** 立即落到"完全显示"的静止状态。 */
@@ -299,15 +324,34 @@ object WatchMotion {
     private fun easeOut(p: Float): Float = 1f - (1f - p).pow(1.8f)
 
     private fun easeIn(p: Float): Float = p * (0.35f + 0.65f * p)
+
+    /**
+     * 轻微过冲的缓出：末尾越过终态约 8% 再回落。
+     * 只用于 bump / release 这类"弹一下"的反馈，位移入场仍需单调收敛以免晃。
+     */
+    private fun easeOutBack(p: Float): Float {
+        val c1 = 1.2f
+        val c3 = c1 + 1f
+        val t = p - 1f
+        return 1f + c3 * t * t * t + c1 * t * t
+    }
 }
 
 /**
  * 给可点击卡片挂"按下微缩、松手回弹"的触感反馈。
  *
- * 返回 false 不拦截事件，原有点击 / 长按 / 滑动照常；横向或纵向拖动超过 touchSlop
- * 就当作滑动，先把缩放收回，避免列表滚动时卡片一直缩着。
+ * - 返回 false 不拦截事件，原有点击 / 长按 / 滑动照常；横向或纵向拖动超过 touchSlop
+ *   就当作滑动，先把缩放收回，避免列表滚动时卡片一直缩着。
+ * - 幂等：同一视图重复挂载只会生效一次，避免列表复用 / 多次 bind 叠加 listener。
+ * - 注意：调用方若随后再 setOnTouchListener（banner 横滑、播放器拖动），
+ *   会覆盖本反馈；这类带自定义手势的控件不要调用本方法。
+ * - 反馈只写缩放属性并返回 false，不消费事件、不改透明度，可与点击 / 长按共存。
  */
 fun View.attachPressFeedback() {
+    val tag = com.hongguo.watch.R.id.tag_press_feedback
+    if (getTag(tag) != null) return
+    setTag(tag, true)
+
     val slop = resources.displayMetrics.density * 10f
     var downX = 0f
     var downY = 0f
@@ -340,6 +384,7 @@ fun View.attachPressFeedback() {
                 }
             }
         }
+        // 反馈只做属性动画，绝不消费事件
         false
     }
 }

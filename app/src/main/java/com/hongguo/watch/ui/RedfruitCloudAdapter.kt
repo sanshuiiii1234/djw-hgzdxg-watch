@@ -28,7 +28,9 @@ internal class RedfruitCloudAdapter(
     private val onClick: (RedfruitCloudRow) -> Unit,
 ) : ListAdapter<RedfruitCloudRow, RedfruitCloudAdapter.Holder>(Diff) {
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder =
-        Holder(ItemSeriesBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+        Holder(ItemSeriesBinding.inflate(LayoutInflater.from(parent.context), parent, false).also {
+            it.root.attachPressFeedback()
+        })
 
     override fun onBindViewHolder(holder: Holder, position: Int) {
         holder.bind(getItem(position))

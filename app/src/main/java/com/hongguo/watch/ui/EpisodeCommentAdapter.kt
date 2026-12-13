@@ -131,6 +131,7 @@ class EpisodeCommentAdapter(
             parent,
             false,
         )
+        binding.root.attachPressFeedback()
         return Holder(binding)
     }
 

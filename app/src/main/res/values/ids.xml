@@ -2,4 +2,5 @@
 <resources>
     <item name="tag_cover_retry_runnable" type="id" />
     <item name="tag_motion_runner" type="id" />
+    <item name="tag_press_feedback" type="id" />
 </resources>

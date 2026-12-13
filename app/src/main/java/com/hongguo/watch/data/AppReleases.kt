@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.12.2-beta",
+            date = "2026-12-13",
+            headline = "全局动效深度优化",
+            notes = listOf(
+                "回弹与选中动画改用轻微过冲曲线，手感更弹更干脆",
+                "按压反馈扩展到选集、评论、离线缓存、云端库四类列表",
+                "弹窗统一淡入放大，更新页状态切换加入过渡",
+                "按压反馈增加幂等保护，避免列表复用时叠加",
+            ),
+        ),
+        AppRelease(
             versionName = "2.12.1-beta",
             date = "2026-12-13",
             headline = "修复划过卡片不回弹",

@@ -51,6 +51,7 @@ class EpisodeAdapter(
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder {
         val binding = ItemEpisodeBinding.inflate(LayoutInflater.from(parent.context), parent, false)
+        binding.root.attachPressFeedback()
         return Holder(binding)
     }
 
