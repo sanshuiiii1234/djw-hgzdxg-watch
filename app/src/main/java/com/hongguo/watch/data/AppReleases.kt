@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.12.3-beta",
+            date = "2026-12-13",
+            headline = "新增设备检测与设备页",
+            notes = listOf(
+                "自动检测手机 / 手表 / 其他，以及 Android / WearOS / 其他",
+                "显示与交互新增「设备」入口，进入设备页查看型号与系统信息",
+                "设备页两层胶囊默认落在检测结果上，手动切换会记住选择",
+                "展示品牌、型号、硬件、架构、屏幕、系统版本、API 等级等详情",
+            ),
+        ),
+        AppRelease(
             versionName = "2.12.2-beta",
             date = "2026-12-13",
             headline = "全局动效深度优化",

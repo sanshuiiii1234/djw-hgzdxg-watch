@@ -64,8 +64,44 @@
             android:paddingBottom="@dimen/watch_pad">
 
             <LinearLayout
+                android:id="@+id/deviceButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:background="@drawable/bg_setting_block"
+                android:focusable="true"
+                android:orientation="horizontal"
+                android:gravity="center_vertical"
+                android:minHeight="@dimen/watch_control_h"
+                android:padding="@dimen/watch_pad">
+
+                <TextView
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="@string/device_entry_title"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/watch_body" />
+
+                <TextView
+                    android:id="@+id/deviceEntryStatus"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:textColor="@color/accent"
+                    android:textSize="@dimen/watch_meta" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="4dp"
+                    android:text="@string/setting_chevron"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="@dimen/watch_body" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/watch_pad"
                 android:background="@drawable/bg_setting_block"
                 android:orientation="vertical"
                 android:padding="@dimen/watch_pad">

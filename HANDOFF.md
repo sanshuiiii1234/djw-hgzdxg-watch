@@ -141,6 +141,7 @@ git push mine main
 - **A 端 / 2026-12-13 04:40** / 发布 `2.12.0` **正式版**（versionCode 56）：内容为 2.11.4→2.11.13 全部 beta 收口（图标外接圆几何、我的页头像收敛、全局动效、首页/我的方向对调+淡出淡入+切页跳动修复、beta 通道、镜像优先检查）；`assembleRelease` + `testReleaseUnitTest` 475 用例全通过；Release id 479817424、资产 `hongguo-watch-2.12.0-universal.apk` 17.53MB；实测 `releases/latest` 已由 v2.11.3 切到 **v2.12.0**，下载直链 HTTP 200 / 18380464 字节 / 见本次提交
 - **B 端 / 2026-12-13 18:25** / 修复「手指划过卡片不回弹」：用户提供 9.7s 录屏，逐帧测得「账号与同步」「继续播放」卡片左边界内缩 11px（卡在 0.95 缩放）数秒不回弹。根因是 `WatchMotion.release()` 在 `DOWN→CANCEL` 不足一帧、press 动画尚未跑时读到 `scaleX==1f` 直接 early-return，press 随后把卡片永久停在 0.95；点击因 press 已跑完故正常。修复：release 先收尾该视图未完成动画再以终态为起点回弹；DOWN 加残留缩放归位兜底。版本升 `2.12.1-beta`/57，475 用例全通过，`assembleRelease` 成功，签名一致 / 见本次提交
 - **B 端 / 2026-12-13 18:50** / 全局动效深度优化：全盘盘点后覆盖三大盲区——① 引擎层新增 `easeOutBack` 轻微过冲曲线（bump/release 手感更弹，实测过冲仅约 8%）、`staggerEnter` 批量错落入场工具；② 按压反馈扩展到 Episode/EpisodeComment/OfflineCache/RedfruitCloud 四类列表，并加幂等 tag 防复用叠加；③ WatchAlertDialogs 弹窗统一 popIn、UpdateActivity 状态切换淡入。MainActivity 列表入场改复用 staggerEnter。版本升 `2.12.2-beta`/58，475 用例全通过，签名一致 / 见本次提交
+- **B 端 / 2026-12-13 19:10** / 新增设备检测与设备页：新 `ui/DeviceInfo.kt` 只读汇总设备/系统信息（形态走 DeviceFormDetector，系统走 `type.watch` feature + UI_MODE_TYPE_WATCH + Build.VERSION，分类纯函数可 JVM 单测）；新 `ui/DeviceActivity.kt` + `activity_device.xml` 两层胶囊（手机/手表/其他 + Android/WearOS/其他，默认落检测结果、手动切换持久化到 DeviceSelection）与设备/系统信息卡；显示与交互页（DisplaySettingsActivity）新增「设备」入口；Manifest 注册、strings 补齐。版本升 `2.12.3-beta`/59 / 见本次提交
 
 ## 五·D、工作前后同步确认（用户要求：每次工作前先同步，完成后再次同步）
 
@@ -167,6 +168,8 @@ git push mine main
 | B | 18:17 | 工作前 | ⚠️ FAIL→已处理 | 本地落后 A 端 2 提交；`pull --rebase` 同步到 `34a3fc2`（2.12.0 正式版）后复检通过 |
 | A | 04:26 | 工作前 | ✅ | 起点 `097d338`，pull 无变更 |
 | A | 04:40 | 工作后 | 见提交后记录 | 发布 v2.12.0 正式版，latest 已指向正式版 |
+| B | 19:08 | 工作前 | ✅ 退出码0 WARN=0 | 设备检测功能开工，起点 `69c30c5` 与远端一致、工作区干净 |
+| B | 19:16 | 工作后 | 待发版后确认 | 设备检测页完成，479 用例全过、签名一致；发版后补 WARN 结果 |
 
 ## 六、已确认的关键决策
 

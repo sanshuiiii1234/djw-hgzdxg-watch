@@ -565,4 +565,41 @@
     <string name="display_keep_alive_hint">退出时只回到表盘，页面和进程都留着，再点图标直接回到原处；关闭则彻底退出、释放内存</string>
     <string name="back_exit_hint">再按一次返回退出</string>
     <string name="back_to_background_hint">已退到后台，点图标接着看</string>
+
+    <!-- 设备检测页 -->
+    <string name="device_entry_title">设备</string>
+    <string name="device_title">设备</string>
+    <string name="device_auto_detected">自动检测结果</string>
+    <string name="device_summary_format">%1$s · %2$s</string>
+    <string name="device_kind_label">设备类型</string>
+    <string name="device_kind_phone">手机</string>
+    <string name="device_kind_watch">手表</string>
+    <string name="device_kind_other">其他</string>
+    <string name="device_os_label">系统</string>
+    <string name="device_os_android">Android</string>
+    <string name="device_os_wearos">WearOS</string>
+    <string name="device_os_other">其他</string>
+    <string name="device_info_heading">设备信息</string>
+    <string name="device_system_heading">系统信息</string>
+    <string name="device_hint">以上为自动识别结果，界面已按此形态适配</string>
+    <string name="device_hint_manual">已手动切换显示，选择会被记住</string>
+    <string name="device_field_brand">品牌：%1$s</string>
+    <string name="device_field_model">型号：%1$s</string>
+    <string name="device_field_device">设备名：%1$s</string>
+    <string name="device_field_product">产品：%1$s</string>
+    <string name="device_field_hardware">硬件：%1$s</string>
+    <string name="device_field_board">主板：%1$s</string>
+    <string name="device_field_abi">架构：%1$s</string>
+    <string name="device_field_screen">分辨率：%1$d × %2$d</string>
+    <string name="device_field_density">密度：%1$ddpi · 短边 %2$ddp</string>
+    <string name="device_field_round">圆屏：%1$s</string>
+    <string name="device_field_selected">当前：%1$s · %2$s</string>
+    <string name="device_field_form">形态标识：%1$s</string>
+    <string name="device_field_release">系统版本：%1$s</string>
+    <string name="device_field_codename">版本代号：%1$s</string>
+    <string name="device_field_sdk">API 等级：%1$d</string>
+    <string name="device_field_patch">安全补丁：%1$s</string>
+    <string name="device_field_buildid">构建编号：%1$s</string>
+    <string name="device_yes">是</string>
+    <string name="device_no">否</string>
 </resources>
