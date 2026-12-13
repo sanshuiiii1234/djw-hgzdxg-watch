@@ -3,9 +3,7 @@ package com.hongguo.watch.ui
 
 import android.os.Bundle
 import android.os.SystemClock
-import android.provider.Settings
 import android.util.TypedValue
-import android.view.animation.DecelerateInterpolator
 import android.widget.LinearLayout
 import androidx.core.view.doOnPreDraw
 import androidx.core.view.updateLayoutParams
@@ -38,7 +36,7 @@ class SplashActivity : WatchDisplayActivity() {
 
         binding.root.doOnPreDraw {
             val visibleMs = SplashTimingPolicy.visibleDurationMs(SystemClock.uptimeMillis() - startedAt)
-            if (!reduceMotion() && visibleMs >= SplashTimingPolicy.ENTER_MS) animateEntrance()
+            if (visibleMs >= SplashTimingPolicy.ENTER_MS) animateEntrance()
             lifecycleScope.launch {
                 delay(visibleMs)
                 lifecycle.withResumed {
@@ -49,7 +47,7 @@ class SplashActivity : WatchDisplayActivity() {
     }
 
     override fun onDestroy() {
-        if (::binding.isInitialized) binding.splashBrandGroup.animate().cancel()
+        if (::binding.isInitialized) WatchMotion.cancel(binding.splashBrandGroup)
         super.onDestroy()
     }
 
@@ -78,14 +76,14 @@ class SplashActivity : WatchDisplayActivity() {
 
     private fun animateEntrance() {
         val brand = binding.splashBrandGroup
-        brand.scaleX = SplashTimingPolicy.ENTER_SCALE_FROM
-        brand.scaleY = SplashTimingPolicy.ENTER_SCALE_FROM
-        brand.animate()
-            .scaleX(1f)
-            .scaleY(1f)
-            .setDuration(SplashTimingPolicy.ENTER_MS)
-            .setInterpolator(DecelerateInterpolator())
-            .start()
+        // 走 WatchMotion 的自驱帧动画，而不是 View.animate()：
+        // 手表 ROM 常把 animator_duration_scale 置 0，系统动画会直接跳到终态，
+        // logo 就是"啪"一下硬闪出来；这也和 App 内其它动效的策略不一致。
+        WatchMotion.bump(
+            brand,
+            fromScale = SplashTimingPolicy.ENTER_SCALE_FROM,
+            durationMs = SplashTimingPolicy.ENTER_MS,
+        )
     }
 
     private fun dismissSplash() {
@@ -93,8 +91,4 @@ class SplashActivity : WatchDisplayActivity() {
         @Suppress("DEPRECATION")
         overridePendingTransition(0, 0)
     }
-
-    private fun reduceMotion(): Boolean = runCatching {
-        Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
-    }.getOrDefault(false)
 }

@@ -59,8 +59,8 @@ git push mine main
 
 ## 三、当前状态
 
-- **最后提交**：B 端修复下载进度卡 100% 与取消失效（`22c9aa5` 已推 `main`，已发布 `v2.12.5-beta`，见五·C 日志）
-- **当前版本**：`2.12.5-beta` / versionCode 61（已发布预发布版；线上正式版仍为 v2.12.0，`releases/latest` 指向它；最新预发布为 v2.12.5-beta）
+- **最后提交**：B 端重做按压回弹手感 + 全局动效提速 + 修复 WiFi 图标（本地已构建，待推送/发布，见五·C 日志）
+- **当前版本**：`2.12.6-beta` / versionCode 62（本地已构建未发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它；最新预发布为 v2.12.5-beta）
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
   - ⚠️ 历史提交的署名仍是 `jiabenguiyin`（不改历史，避免改写已推送的提交）；从现在起新提交用新署名。
@@ -72,6 +72,7 @@ git push mine main
 
 | 版本 | 内容 |
 |---|---|
+| v2.12.6-beta | 按压回弹重做 + 全局动效提速 + WiFi 图标修复：回弹总时长 260→210ms、去尾滞；按下平滑接手不硬归位；滚动用 80ms 快速收回；转场 300/250→230/190ms；启动页改用 WatchMotion（本地已构建，待发布） |
 | v2.12.5-beta | 修复下载进度卡 100% 与取消失效：换线路时进度/速度诚实归零不再"只增不减"，取消置独立标志+断开连接让旧任务秒退，下载中最多显示 99%（已发布） |
 | v2.12.4-beta | 设备与屏幕形状合并为独立板块：显示与交互新增平级入口「设备与屏幕形状」，形状胶囊移入设备页即时保存；字体与亮度不再容纳设备与形状 |
 | v2.12.3-beta | 新增设备检测与设备页（自动识别手机/手表、Android/WearOS，两层胶囊 + 设备/系统信息） |
@@ -149,6 +150,7 @@ git push mine main
 - **B 端 / 2026-12-13 19:10** / 新增设备检测与设备页：新 `ui/DeviceInfo.kt` 只读汇总设备/系统信息（形态走 DeviceFormDetector，系统走 `type.watch` feature + UI_MODE_TYPE_WATCH + Build.VERSION，分类纯函数可 JVM 单测）；新 `ui/DeviceActivity.kt` + `activity_device.xml` 两层胶囊（手机/手表/其他 + Android/WearOS/其他，默认落检测结果、手动切换持久化到 DeviceSelection）与设备/系统信息卡；显示与交互页（DisplaySettingsActivity）新增「设备」入口；Manifest 注册、strings 补齐。版本升 `2.12.3-beta`/59 / 见本次提交
 - **B 端 / 2026-12-13 19:35** / 设备与屏幕形状合并为独立板块：设置主页「显示与交互」新增平级入口 `deviceShapeButton`（文案「设备与屏幕形状」，状态显示自动识别结论）；`activity_device.xml` 加入第三层「屏幕形状」胶囊（自动/圆形/方形），`DeviceActivity` 加载 `WatchDisplaySettings.shape`、点击即时 `save()` 生效并 tint 选中态；`activity_display_settings.xml` 移除设备入口与形状板块，`DisplaySettingsActivity` 清理 shape/setShape/设备 label，恢复默认改为 `copy(shape = current.shape)` 防覆盖；`SettingsActivity` 状态默认判断去掉 shape、新增两个 label 辅助方法。版本升 `2.12.4-beta`/60，`assembleRelease` + `testDebugUnitTest` 全过、v2 签名一致（33:B2:1E…0D:17:60），本地已构建待推送发布 / 见本次提交
 - **B 端 / 2026-12-13 20:00** / 修复下载进度卡 100% 与取消失效（用户实测反馈：进度 100% 且速度仍在变、仍显示"连接线路 3/4"；中途取消一次后仍在下）：根因两处——① `UpdateDownloadManager.onProgress` 用 `maxOf(raw, cur.percent)` 做"只增不减"，换线路时下载器回传 0 被吞掉，进度卡历史最高值；② `cancelDownload()` 先 `cancel()` 置 flag 再 `reset()` 把 flag 清回 false，旧协程停不下来、继续跑并可能被二次 `start()` 起新协程抢写同一 `.part`。修复：新增 `data/DownloadProgressRules.kt` 纯规则（换线路归零 `percentAfterStage`、未完成封顶 `displayPercent` 99%）；`UpdateDownloadManager` 改**每轮独立取消标志**（`activeCancel`）+ 自增 `runSeq` 轮次隔离，`cancel()` 置标志并 `UpdateApkInstaller.abortActiveDownload()` 断开连接、立即落 CANCELLED 终态，旧轮回调/结果凭 `isCurrentRun` 丢弃；`UpdateApkInstaller` 记录 `activeCall` 供取消时 `call.cancel()` 秒断，循环内进度封顶 99%、仅校验通过置 100；`UpdateActivity`/`SettingsActivity`/通知的进度文案改为「速度为 0（真在连接）才显示线路号，在下时显示真实字节进度」。新增 `DownloadProgressRulesTest`（7 用例，总 486）。版本升 `2.12.5-beta`/61 / 见本次提交
+- **B 端 / 2026-12-13 20:25** / 重做按压回弹手感 + 全局动效提速 + 修复 WiFi 图标（用户反馈：点击回弹卡卡的、要求检测所有动效；截图指出 WiFi 图标异常）：① 手感根因——旧组合 `70ms 缩到 0.95 + 190ms easeOutBack 回弹`，`easeOutBack` 前 40% 时间走完 96% 行程、剩 110ms 几乎不动但过冲摊到 0.5% 不可见，观感即"弹完还黏一截"；改为 `PRESS_MS=90 / PRESS_SCALE=0.96 / RELEASE_MS=120 / easeOutQuad`，总时长 260→210ms；② `press()` 去掉 ACTION_DOWN 硬归位（只在 scale 越界 `[0.9,1.05]` 兜底），连按不再"先弹回 1 再缩下去"抖一下；③ `attachPressFeedback` 区分 UP（正常回弹）与 CANCEL/超 slop MOVE（`releaseQuick` 80ms），列表滚动时卡片不再边滑边缩放；④ 转场 `PageAnim` 300/250→230/190ms、`easeOut` 改二次缓出，主页淡出 100→90、淡入 190→170，卡片入场 230/28→210/24，Tab bump 200→150；⑤ 全盘排查发现 `SplashActivity` 唯一残留 `View.animate()`，在 `animator_duration_scale=0` 的 ROM 上会硬闪，改走 `WatchMotion.bump`；⑥ `ic_settings_wifi.xml` 旧圆点 `M12,18a2,2 0,1 0,0 0.01z` 是退化弧（起终点距 0.01、半径给 2），实际画不出点、整体只剩两道疏弧，替换为三段环带 + 实心圆点（已渲染核对）。版本升 `2.12.6-beta`/62，486 用例全过、`assembleRelease` 成功、v2 签名一致（33:B2:1E…0D:17:60）/ 见本次提交
 
 ## 五·D、工作前后同步确认（用户要求：每次工作前先同步，完成后再次同步）
 

@@ -1169,9 +1169,9 @@ class MainActivity : WatchDisplayActivity() {
             views = children,
             from = WatchMotion.Slide.UP,
             distanceDp = 9f,
-            durationMs = 230L,
+            durationMs = 210L,
             startAlpha = 0.25f,
-            stepMs = 28L,
+            stepMs = 24L,
             max = 8,
         )
     }
@@ -3238,7 +3238,7 @@ class MainActivity : WatchDisplayActivity() {
                 else -> null
             }
             if (target != null && lastBottomTabIndex >= 0) {
-                WatchMotion.bump(target, fromScale = 0.9f, durationMs = 200L)
+                WatchMotion.bump(target, fromScale = 0.9f)
             }
             lastBottomTabIndex = index
         }
@@ -3284,9 +3284,9 @@ class MainActivity : WatchDisplayActivity() {
         private const val STATE_LIBRARY_SEGMENT = "librarySegment"
         private const val STATE_SEARCH = "searchQuery"
         /** 一级页面切换：旧页淡出到黑 */
-        private const val PAGE_FADE_OUT_MS = 100L
-        /** 一级页面切换：新页从黑淡入 */
-        private const val PAGE_FADE_IN_MS = 190L
+        private const val PAGE_FADE_OUT_MS = 90L
+        /** 一级页面切换：新页从黑淡入（缩短到 170ms，减少"换完还在飘"的尾巴） */
+        private const val PAGE_FADE_IN_MS = 170L
         private const val FIRST_RUN_NOTICE_PREFS = "first_run_notice"
         private const val FIRST_RUN_NOTICE_SHOWN = "free_distribution_notice_shown"
         private const val SEARCH_CHIP_ALL = "all"

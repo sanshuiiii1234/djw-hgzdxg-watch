@@ -26,6 +26,19 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.12.6-beta",
+            date = "2026-12-13",
+            headline = "按压回弹重做，全局动效提速",
+            notes = listOf(
+                "重做按压缩放手感：回弹总时长由 260ms 收到 210ms，去掉「弹完还黏一段」的尾滞",
+                "按下从当前真实尺寸平滑接手，连按不再出现先弹回原尺寸再缩下去的抖动",
+                "列表滚动接管触摸时立即短促收回，滚动中卡片不再边滑边缩放",
+                "页面转场由 300/250ms 收敛到 230/190ms，减少低帧率设备上的跳格",
+                "页面淡入、卡片入场、Tab 轻弹统一缩短，换页更利索",
+                "修复 WiFi 图标缺少底部圆点、只剩两道疏弧的问题",
+            ),
+        ),
+        AppRelease(
             versionName = "2.12.5-beta",
             date = "2026-12-13",
             headline = "修复下载进度卡 100% 与取消失效",

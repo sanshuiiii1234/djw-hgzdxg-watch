@@ -8,7 +8,6 @@ import android.view.ViewGroup
 import androidx.core.content.ContextCompat
 import com.hongguo.watch.R
 import java.lang.ref.WeakReference
-import kotlin.math.pow
 
 /**
  * 应用内自绘页面转场。
@@ -32,10 +31,17 @@ object PageAnim {
     private const val SCALE_TARGET = "com.hongguo.watch.ui.AccountSyncActivity"
     private const val DIM_TAG = "page_anim_dim"
 
-    private const val ENTER_MS = 300L
-    private const val EXIT_MS = 250L
-    private const val DIM_IN_MS = 220L
-    private const val DIM_OUT_MS = 240L
+    /**
+     * 页面转场时长。
+     *
+     * 300ms 在手表上通常是 9 帧（30fps），一整屏横向位移摊到 9 帧、每帧 40dp+，
+     * 会出现明显"跳格"；而且长时长会放大曲线尾段的迟滞。收到 230/190ms 后，
+     * 帧数更集中、位移更连贯，退出也更快让位给下层页面。
+     */
+    private const val ENTER_MS = 230L
+    private const val EXIT_MS = 190L
+    private const val DIM_IN_MS = 200L
+    private const val DIM_OUT_MS = 220L
     private const val DIM_ALPHA = 0.34f
 
     enum class Kind { SLIDE, SCALE }
@@ -240,10 +246,15 @@ object PageAnim {
     }
 
     /**
-     * 进入：起步快、收尾缓，但不要像高次幂那样"最后 100ms 几乎不动"，
-     * 否则观感是滑到位之后又顿一下。
+     * 进入：起步快、收尾均匀。
+     *
+     * 早先用 `1-(1-p)^1.8`，最后 20% 时间只挪 3% 距离，观感是"滑到位后又蹭一下"；
+     * 换成二次缓出后尾段仍然在匀速推进，落位更利索。
      */
-    private fun easeOut(p: Float): Float = 1f - (1f - p).pow(1.8f)
+    private fun easeOut(p: Float): Float {
+        val q = 1f - p
+        return 1f - q * q
+    }
 
     /**
      * 退出：起步带一点速度、后段加速离场，
