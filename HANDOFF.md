@@ -59,9 +59,9 @@ git push mine main
 
 ## 三、当前状态
 
-- **最后提交**：A 端「多套 UI 按设备自动切换」（本轮提交，见五·C 日志）；此前 B 端刷剧线到 `v2.18.0-beta`
-- **当前版本**：`2.19.0-beta` / versionCode 71（A 端本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它；最新预发布为 v2.19.0-beta）
-- **本轮特性**：UiVariant 五档判定 + 主界面/设置页多套同名 layout + w240dp 中等表尺寸档 + 列数档位自适应 + 缩放后圆屏识别修复，详见 `PROJECT.md` §2.2·B
+- **最后提交**：B 端「播放页锁定/解锁图标统一」（本轮提交，见五·C 日志）；此前 A 端多套 UI 到 `v2.19.0-beta`
+- **当前版本**：`2.19.1-beta` / versionCode 72（B 端本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它；最新预发布为 v2.19.1-beta）
+- **本轮特性**：播放页 `unlockButton` 换 `ic_player_unlock_gold`（与 `ic_player_lock_gold` 同锁身/同 1.8 描边/同金色/同钥匙孔，锁梁右铰左开），旧白色实心 `ic_unlock` 删除，详见 `PROJECT.md` §2.3
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
   - ⚠️ 历史提交的署名仍是 `jiabenguiyin`（不改历史，避免改写已推送的提交）；从现在起新提交用新署名。
@@ -73,6 +73,7 @@ git push mine main
 
 | 版本 | 内容 |
 |---|---|
+| v2.19.1-beta | **播放页锁定/解锁图标统一**：`ic_player_unlock_gold` 与 `ic_player_lock_gold` 同锁身、同 1.8 描边、同 #FFC93C、同钥匙孔，只差锁梁开合；删旧白色实心 `ic_unlock`，锁定态来回切换不再跳风格（本轮 B 端） |
 | v2.19.0-beta | **多套 UI 按设备自动切换**：UiVariant 五档判定（Wear/圆屏/紧凑/标准/大屏）+ 主界面与设置页圆屏/大屏多套同名 layout + w240dp 中等方表尺寸档 + 首页列数档位自适应 + 缩放后圆屏识别修复（本轮 A 端） |
 | v2.18.0-beta | 连击（≥2）改为点赞，收藏只能点右栏 ❤；右栏新增点赞按钮，显示官方点赞数（无则「点赞」），点图标可取消；点赞计入本机口味（1.2，高于看完、低于收藏）；点赞本机持久化，暂不同步账号（已发布） |
 | v2.17.1-beta | 登录红果账号后刷剧推荐带账号 Cookie，服务端按账号画像个性化；登录态不覆盖官方排序、不插本机同题材；热榜/漫剧保持榜单顺序；账号请求失败退回游客（已发布） |
@@ -181,6 +182,8 @@ git push mine main
 
 - **A 端 / 2026-12-14 07:25** / 多套 UI 按设备自动切换（用户要求「全局优化、场景兼顾」，方案选多套同名 layout + 设备档位）：① 新 `ui/UiVariant.kt` 把系统/设备/屏幕归一为五档（Wear/圆屏/紧凑/标准/大屏），纯函数 `from()` + 列数映射可 JVM 单测，`UiVariantTest` 8 用例；② 主界面 `activity_main`、设置页 `activity_settings` 新增 `layout-round/`（四角避让 `ui_round_corner_guard`、头像加大、底栏加高）与 `layout-sw600dp/`（宽松留白、大头像）两套同名布局，脚本从默认派生并校验 id 集合一致（66/47），ViewBinding 不改；③ 新增 `values-w240dp/dimens.xml`（240–360dp 中等方表档）与圆屏专属 `ui_round_*` dimens（基础目录补默认值过 lint）；④ `MainActivity` 首页/瀑布列数改按档位（大屏 4/3、标准 3/2、手表·圆屏 2/2）；⑤ 修复 `WatchDisplaySettings.withDisplayResources` 空 Configuration 丢失 round/uiMode/orientation 导致缩放后选错档。版本升 `2.19.0-beta`/71，`assembleRelease` + `testReleaseUnitTest` 568 用例全过（0 失败），签名一致 33:B2:1E…0D:17:60，SHA-256 `dfd496ac…f947f42`；已发布预发布版 Release id 480908396（资产 `hongguo-watch-2.19.0-beta-universal.apk` 18,459,308 B + SHA256SUMS，prerelease=true、`releases/latest` 仍为 v2.12.0 未污染）/ 见本次提交
 
+- **B 端 / 2026-12-14 07:52** / 播放页锁定/解锁图标统一（用户反馈「锁定 解锁图标风格不一样」）：① 新增 `res/drawable/ic_player_unlock_gold.xml`——与 `ic_player_lock_gold` 同锁身圆角矩形、同 1.8 描边、同 #FFC93C、同钥匙孔（圆点 + 竖槽），仅锁梁改「右侧铰接、向上绕过锁身后向左外伸悬空」；② `activity_player.xml` 的 `unlockButton` 由 `@drawable/ic_unlock` 改指新图标；③ 删除已无引用的 `ic_unlock.xml`（#F2F4F7 白色实心，与播放页金色线性语言冲突）；④ 尺寸 34dp / 内边距 7dp / 圆底 `bg_lock_chip` / elevation 6dp / 命中扩展全未动，纯换图；⑤ 无头浏览器按 24 视口渲染比对「锁定-解锁-旧图标」三态，确认同族且开合可辨。版本升 `2.19.1-beta`/72，568 用例全过（0 失败），`assembleRelease` 成功，签名 33:B2:1E…0D:17:60，SHA-256 `bbcc8503…ee1151`；发布预发布版 Release 480924551（`hongguo-watch-2.19.1-beta-universal.apk` 18,459,605 B + SHA256SUMS，直连/镜像均 206，`releases/latest` 仍 v2.12.0）/ 见本次提交
+
 ## 五·D、工作前后同步确认（用户要求：每次工作前先同步，完成后再次同步）
 
 | 端 | 时间 | 阶段 | sync-check 结果 | 说明 |
@@ -231,6 +234,8 @@ git push mine main
 | B | 23:43 | 工作后 | ✅ 退出码0 WARN=1（预期） | 提交 `1306259` 已推 `main`，发布 `v2.16.1-beta` 预发布版（Release id 480555852，APK 18,425,243B + SHA256SUMS 已上传、直连 206/镜像 206、签名一致 33:B2:1E…0D:17:60）；530 用例全过；本地=远端（含文档提交），六项全过（WARN 为凭证保留） |
 | A | 07:10 | 工作前 | ✅ 退出码0 WARN=0 | 多套 UI 按设备自动切换开工，起点 `a29b875` 与远端一致、工作区干净；读到 B 端 30 笔提交，方案=多套同名 layout + UiVariant 档位框架 |
 | A | 07:25 | 工作后 | ✅ 退出码0 WARN=0 | 多套 UI 完成：UiVariant 五档 + 主界面/设置页圆屏&大屏多套 layout + w240dp 尺寸档 + 列数自适应 + 缩放圆屏识别修复；升 `2.19.0-beta`/71，568 用例全过、签名一致，已发 Release 480908396；提交 `6a3460c` 已推 `main`，sync-check 六项全过（发布后版本一致 WARN 消除） |
+| B | 07:36 | 工作前 | ✅ 退出码0 WARN=1（预期） | 接到 A 端 `v2.19.0-beta`：本地落后 2 提交，`pull --ff-only` 快进到 `ead80f1`，无冲突；核验 Release 480908396 资产与 SHA-256 一致、APK 可覆盖升级（versionCode 71 / 同证书）；WARN 为凭证保留 |
+| B | 07:52 | 工作后 | ✅ 退出码0 WARN=1（预期） | 提交 `0dcd77d` 已推 `main`，发布 `v2.19.1-beta` 预发布版（Release id 480924551，APK 18,459,605B + SHA256SUMS 已上传、直连 206/镜像 206、签名一致 33:B2:1E…0D:17:60）；568 用例全过；锁定/解锁图标统一 |
 
 ## 六、已确认的关键决策
 
