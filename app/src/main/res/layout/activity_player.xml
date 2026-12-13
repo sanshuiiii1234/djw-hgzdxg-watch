@@ -209,6 +209,7 @@
         android:id="@+id/swipeChrome"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
+        android:elevation="3dp"
         android:visibility="gone">
 
         <LinearLayout
@@ -481,6 +482,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:background="@drawable/bg_swipe_top_scrim"
+        android:elevation="3dp"
         android:gravity="center"
         android:orientation="horizontal"
         android:paddingBottom="8dp"
@@ -577,6 +579,7 @@
         android:layout_width="34dp"
         android:layout_height="34dp"
         android:layout_gravity="top|start"
+        android:elevation="3dp"
         android:background="@drawable/bg_player_pill"
         android:contentDescription="@string/back"
         android:padding="7dp"

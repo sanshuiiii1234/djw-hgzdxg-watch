@@ -64,8 +64,12 @@ import com.hongguo.watch.data.SettingsStore
 import com.hongguo.watch.data.StreamSelection
 import com.hongguo.watch.data.SwipeCard
 import com.hongguo.watch.data.SwipeFeed
+import com.hongguo.watch.data.SwipeFeedLoader
+import com.hongguo.watch.data.SwipeFeedTab
 import com.hongguo.watch.data.SwipePager
 import com.hongguo.watch.data.SwipeQueue
+import com.hongguo.watch.data.SwipeTaste
+import com.hongguo.watch.data.SwipeTasteStore
 import com.hongguo.watch.data.cache.CacheQualityLabel
 import com.hongguo.watch.data.model.Episode
 import com.hongguo.watch.data.model.RelatedWork
@@ -212,6 +216,17 @@ class PlayerActivity : WatchDisplayActivity() {
     private var swipeCoverHideJob: Job? = null
     /** 刷剧临时改成「竖屏铺满」，退出时还原用户原来的画面比例。 */
     private var swipeSavedResizeMode: VideoResizeMode? = null
+    /** 续页游标：服务端 offset/sessionId + 是否还有下一页。 */
+    private var swipeFeedPage = 1
+    private var swipeFeedOffset = 0
+    private var swipeFeedSession = ""
+    private var swipeHasMore = false
+    private var swipeLoadingMore = false
+    private var swipeMoreJob: Job? = null
+    /** 本机的题材口味档案：越刷越准，不依赖账号。 */
+    private lateinit var swipeTaste: SwipeTasteStore
+    /** 当前这部剧进来时的时间，用来判断「看了多久就走」。 */
+    private var swipeEnteredAt = 0L
 
     private var episodeIds: List<String> = emptyList()
     private var episodeNumbers: List<Int> = emptyList()
@@ -311,9 +326,6 @@ class PlayerActivity : WatchDisplayActivity() {
 
     private enum class GestureMode { NONE, BOOST, PINCH, PAN, SEEK, BRIGHTNESS, VOLUME, SWIPE_DRAMA }
 
-    /** 刷剧顶部频道：推荐 / 热榜 / 漫剧。 */
-    private enum class SwipeFeedTab { RECOMMEND, HOT, COMIC }
-
     private var gestureMode = GestureMode.NONE
     /** 刷剧竖滑过程中累计的 dy（手指相对按下点），抬手时判定切上一部/下一部。 */
     private var swipeDramaDy = 0f
@@ -373,6 +385,7 @@ class PlayerActivity : WatchDisplayActivity() {
                 episodeCounts = intent.getIntArrayExtra(EXTRA_SWIPE_EPISODE_COUNTS),
                 collectCounts = intent.getLongArrayExtra(EXTRA_SWIPE_COLLECT_COUNTS),
                 heatTexts = intent.getStringArrayListExtra(EXTRA_SWIPE_HEATS),
+                tagsList = intent.getStringArrayListExtra(EXTRA_SWIPE_TAGS),
             )
         } else {
             emptyList()
@@ -385,12 +398,30 @@ class PlayerActivity : WatchDisplayActivity() {
         } else {
             emptyList()
         }
+        if (swipeMode) {
+            swipeTaste = SwipeTasteStore(this)
+            swipeFeedPage = intent.getIntExtra(EXTRA_SWIPE_FEED_PAGE, 1)
+            swipeFeedOffset = intent.getIntExtra(EXTRA_SWIPE_FEED_OFFSET, 0)
+            swipeFeedSession = intent.getStringExtra(EXTRA_SWIPE_FEED_SESSION).orEmpty()
+            swipeHasMore = intent.getBooleanExtra(EXTRA_SWIPE_FEED_HAS_MORE, false)
+            swipeFeedTab = runCatching {
+                SwipeFeedTab.valueOf(
+                    intent.getStringExtra(EXTRA_SWIPE_FEED_TAB) ?: SwipeFeedTab.RECOMMEND.name,
+                )
+            }.getOrDefault(SwipeFeedTab.RECOMMEND)
+        }
         // 内存不足重建时恢复刷剧进度；正常旋转走 onConfigurationChanged 不重建。
         if (swipeMode && savedInstanceState != null) {
             swipeIndex = SwipeQueue.normalize(
                 savedInstanceState.getInt(STATE_SWIPE_INDEX, 0),
                 swipeSeriesIds.size,
             ).coerceAtLeast(0)
+            // 续页游标一并恢复，重建后滑到尾部还能继续补
+            swipeFeedPage = savedInstanceState.getInt(STATE_SWIPE_PAGE, swipeFeedPage)
+            swipeFeedOffset = savedInstanceState.getInt(STATE_SWIPE_OFFSET, swipeFeedOffset)
+            swipeFeedSession = savedInstanceState.getString(STATE_SWIPE_SESSION)
+                ?: swipeFeedSession
+            swipeHasMore = savedInstanceState.getBoolean(STATE_SWIPE_HAS_MORE, swipeHasMore)
         }
         episodeIds = intent.getStringArrayListExtra(EXTRA_EPISODE_IDS)?.toList().orEmpty()
         episodeNumbers = intent.getIntegerArrayListExtra(EXTRA_EPISODE_NUMBERS)?.toList().orEmpty()
@@ -717,7 +748,13 @@ class PlayerActivity : WatchDisplayActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(STATE_LANDSCAPE, landscapePreferred)
-        if (swipeMode) outState.putInt(STATE_SWIPE_INDEX, swipeIndex)
+        if (swipeMode) {
+            outState.putInt(STATE_SWIPE_INDEX, swipeIndex)
+            outState.putInt(STATE_SWIPE_PAGE, swipeFeedPage)
+            outState.putInt(STATE_SWIPE_OFFSET, swipeFeedOffset)
+            outState.putString(STATE_SWIPE_SESSION, swipeFeedSession)
+            outState.putBoolean(STATE_SWIPE_HAS_MORE, swipeHasMore)
+        }
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -3947,6 +3984,15 @@ class PlayerActivity : WatchDisplayActivity() {
         binding.swipeTabHot.setOnClickListener { selectSwipeTab(SwipeFeedTab.HOT) }
         binding.swipeTabComic.setOnClickListener { selectSwipeTab(SwipeFeedTab.COMIC) }
 
+        // 手势层在 bindControls 里被 bringToFront 且 elevation=1dp，会盖住无层级的兄弟；
+        // 刷剧层 elevation=3dp 已高于它，这里再按「手势 → 文案 → 频道 → 返回 → 控件栏 → sheet」排一遍，
+        // 否则右栏/顶部频道/返回键都会点不动。
+        binding.swipeChrome.bringToFront()
+        binding.swipeTopTabs.bringToFront()
+        binding.swipeBack.bringToFront()
+        binding.controlsOverlay.bringToFront()
+        binding.sheetScrim.bringToFront()
+
         if (swipeSavedResizeMode == null) swipeSavedResizeMode = resizeMode
         applySwipeSafeInsets()
         updateSwipeTabUi()
@@ -4012,11 +4058,13 @@ class PlayerActivity : WatchDisplayActivity() {
                     episodeCount = detail.series.episodeCount.takeIf { it > 0 } ?: old.episodeCount,
                     collectCount = detail.series.collectCount.takeIf { it > 0 } ?: old.collectCount,
                     heatText = detail.series.heatText.ifBlank { old.heatText },
+                    tags = detail.series.tags.ifEmpty { old.tags },
                 )
             }
         }
         // 全部数据就绪后才提交索引，避免失败时标题/索引与实际播放错位
         swipeIndex = index
+        swipeEnteredAt = SystemClock.elapsedRealtime()
         return true
     }
 
@@ -4141,6 +4189,62 @@ class PlayerActivity : WatchDisplayActivity() {
         }
     }
 
+    /** 当前剧的题材标签；详情回来后已回填到卡片上。 */
+    private fun currentSwipeTags(): List<String> =
+        swipeCards.getOrNull(swipeIndex)?.tags.orEmpty()
+
+    /** 记一次口味反馈。存储异常只吞掉，不影响播放。 */
+    private fun learnSwipeTaste(
+        id: String,
+        tags: List<String>,
+        weight: Float,
+        liked: Boolean? = null,
+    ) {
+        if (!swipeMode || id.isBlank() || weight == 0f && liked == null) return
+        runCatching { swipeTaste.learn(id, tags, weight, liked) }
+    }
+
+    /** 离开当前剧：停留够久算弱正反馈，快速划走不做负反馈。 */
+    private fun recordSwipeDwell() {
+        if (!swipeMode || swipeEnteredAt <= 0L) return
+        val id = seriesId
+        if (id.isBlank()) return
+        val dwell = SystemClock.elapsedRealtime() - swipeEnteredAt
+        swipeEnteredAt = SystemClock.elapsedRealtime()
+        if (dwell < SWIPE_DWELL_MS) return
+        learnSwipeTaste(id, currentSwipeTags(), SWIPE_DWELL_WEIGHT)
+    }
+
+    /**
+     * 滑到尾部前预取下一页：服务端还有更多就往后接，失败保持现有剧单。
+     * 只追加、不重排，避免当前索引对应的剧被换掉。
+     */
+    private fun maybeLoadSwipeMore() {
+        if (!swipeMode || swipeLoadingMore || !swipeHasMore) return
+        if (swipeCards.size - swipeIndex > SWIPE_PREFETCH_REMAIN) return
+        val tab = swipeFeedTab
+        val page = swipeFeedPage
+        val offset = swipeFeedOffset
+        val session = swipeFeedSession
+        swipeLoadingMore = true
+        swipeMoreJob = lifecycleScope.launch {
+            val batch = SwipeFeedLoader.next(repo, tab, page, offset, session)
+            if (swipeMode && swipeFeedTab == tab) {
+                val merged = SwipeFeedLoader.append(swipeCards, batch.cards)
+                if (merged.size > swipeCards.size) {
+                    swipeCards = merged
+                    swipeSeriesIds = merged.map { it.id }
+                    updateNeighborCards()
+                }
+                swipeHasMore = batch.hasMore
+                swipeFeedPage = batch.page
+                swipeFeedOffset = batch.offset
+                swipeFeedSession = batch.sessionId
+            }
+            swipeLoadingMore = false
+        }
+    }
+
     private fun toggleSwipeFavorite() {
         if (!swipeMode || swipeTransitioning || seriesId.isBlank()) return
         val id = seriesId
@@ -4156,6 +4260,12 @@ class PlayerActivity : WatchDisplayActivity() {
                 )
             }.getOrNull() ?: return@launch
             swipeFavorited = added
+            learnSwipeTaste(
+                id = id,
+                tags = currentSwipeTags(),
+                weight = if (added) SwipeTaste.WEIGHT_FAVORITE else -SwipeTaste.WEIGHT_FAVORITE,
+                liked = added,
+            )
             binding.swipeFavIcon.setImageResource(
                 if (added) R.drawable.ic_swipe_star_filled else R.drawable.ic_swipe_star_outline,
             )
@@ -4192,14 +4302,9 @@ class PlayerActivity : WatchDisplayActivity() {
         swipeFeedJob = lifecycleScope.launch {
             val previous = swipeFeedTab
             updateSwipeTabUi(tab)
-            val page = runCatching {
-                when (tab) {
-                    SwipeFeedTab.RECOMMEND -> repo.recommend(page = 1)
-                    SwipeFeedTab.HOT -> repo.rank(rankKey = "hot-drama", page = 1)
-                    SwipeFeedTab.COMIC -> repo.rank(rankKey = "hot-comic-drama", page = 1)
-                }
-            }.getOrNull()
-            val cards = SwipeFeed.fromSeries(page?.items.orEmpty())
+            // 一次翻多页攒够一屏可刷的量，再按本机口味重排
+            val batch = SwipeFeedLoader.load(repo, tab, want = SwipeFeedLoader.DEFAULT_WANT)
+            val cards = SwipeTaste.rank(batch.cards, swipeTaste.profile())
             // 先确认首部真的能取到详情，失败就不动当前剧单，频道高亮也退回去
             val firstPlayable = cards.isNotEmpty() &&
                 cards.first().id.isNotBlank() &&
@@ -4219,6 +4324,10 @@ class PlayerActivity : WatchDisplayActivity() {
             swipeFeedTab = tab
             swipeCards = cards
             swipeSeriesIds = cards.map { it.id }
+            swipeFeedPage = batch.page
+            swipeFeedOffset = batch.offset
+            swipeFeedSession = batch.sessionId
+            swipeHasMore = batch.hasMore
             swipeIndex = 0
             updateSwipeTabUi(tab)
             showSwipeCover(cards.first())
@@ -4263,6 +4372,7 @@ class PlayerActivity : WatchDisplayActivity() {
         seasonGeneration++
         seasonJob?.cancel()
         seasonJob = lifecycleScope.launch {
+            recordSwipeDwell()
             // 旧剧进度必须先落盘：prepareSwipeCurrent 会把 seriesId 换成新剧
             saveProgress(force = true)
             showSwipeCover(swipeCards.getOrNull(normalized))
@@ -4297,6 +4407,7 @@ class PlayerActivity : WatchDisplayActivity() {
         refreshEpisodePicker()
         updateSwipeChrome()
         loadCurrent()
+        maybeLoadSwipeMore()
         return true
     }
 
@@ -4308,6 +4419,7 @@ class PlayerActivity : WatchDisplayActivity() {
         setSwipeOffset(
             SwipePager.dragWithEdgeResistance(dy, canNext, canPrev, SWIPE_EDGE_RESISTANCE),
         )
+        if (dy < 0f) maybeLoadSwipeMore()
     }
 
     private fun setSwipeOffset(dy: Float) {
@@ -4399,6 +4511,7 @@ class PlayerActivity : WatchDisplayActivity() {
     private fun onEpisodeCompleted() {
         saveProgress(force = true)
         if (swipeMode) {
+            learnSwipeTaste(seriesId, currentSwipeTags(), SwipeTaste.WEIGHT_FINISH)
             swipeNext()
         } else if (episodeIndex < episodeIds.lastIndex) {
             switchEpisode(episodeIndex + 1)
@@ -4413,6 +4526,7 @@ class PlayerActivity : WatchDisplayActivity() {
      */
     private fun exitSwipeToFullSeries() {
         if (!swipeMode) return
+        learnSwipeTaste(seriesId, currentSwipeTags(), SwipeTaste.WEIGHT_WATCH_FULL)
         swipeAnimator?.cancel()
         setSwipeChromeVisible(false)
         hideSwipeCover()
@@ -4639,6 +4753,7 @@ class PlayerActivity : WatchDisplayActivity() {
         hintJob?.cancel()
         seasonJob?.cancel()
         swipeFeedJob?.cancel()
+        swipeMoreJob?.cancel()
         swipeAnimator?.cancel()
         swipeAnimator = null
         loadingShowJob?.cancel()
@@ -4659,6 +4774,10 @@ class PlayerActivity : WatchDisplayActivity() {
         private const val LONG_PRESS_BOOST_SPEED = 2.0f
         private const val STATE_LANDSCAPE = "landscape_preferred"
         private const val STATE_SWIPE_INDEX = "swipe_index"
+        private const val STATE_SWIPE_PAGE = "swipe_page"
+        private const val STATE_SWIPE_OFFSET = "swipe_offset"
+        private const val STATE_SWIPE_SESSION = "swipe_session"
+        private const val STATE_SWIPE_HAS_MORE = "swipe_has_more"
         private const val SWIPE_SETTLE_MS = 240L
         /** 首/末部继续拉时的阻尼，给出"到头了"的手感。 */
         private const val SWIPE_EDGE_RESISTANCE = 0.26f
@@ -4666,6 +4785,11 @@ class PlayerActivity : WatchDisplayActivity() {
         private const val SWIPE_DESC_COLLAPSED = 42
         /** 封面兜底：9s 还没首帧就收起遮罩，让错误提示露出来。 */
         private const val SWIPE_COVER_TIMEOUT_MS = 9_000L
+        /** 剩余不到这么多部就开始补页，滑到尾部时新卡已在。 */
+        private const val SWIPE_PREFETCH_REMAIN = 4
+        /** 停留超过 20s 视作真看了，给一点弱正反馈；快速划走不扣分。 */
+        private const val SWIPE_DWELL_MS = 20_000L
+        private const val SWIPE_DWELL_WEIGHT = 0.4f
 
         const val EXTRA_SERIES_ID = "series_id"
         const val EXTRA_SERIES_TITLE = "series_title"
@@ -4688,6 +4812,14 @@ class PlayerActivity : WatchDisplayActivity() {
         const val EXTRA_SWIPE_HEATS = "swipe_heats"
         const val EXTRA_SWIPE_EPISODE_COUNTS = "swipe_episode_counts"
         const val EXTRA_SWIPE_COLLECT_COUNTS = "swipe_collect_counts"
+        /** 题材标签：每张卡的多个 tag 用 \u0001 连接，供本机口味模型使用。 */
+        const val EXTRA_SWIPE_TAGS = "swipe_tags"
+        /** 续页游标：入口已拉过多页时，把「下一站在哪」一并带进来。 */
+        const val EXTRA_SWIPE_FEED_PAGE = "swipe_feed_page"
+        const val EXTRA_SWIPE_FEED_OFFSET = "swipe_feed_offset"
+        const val EXTRA_SWIPE_FEED_SESSION = "swipe_feed_session"
+        const val EXTRA_SWIPE_FEED_HAS_MORE = "swipe_feed_has_more"
+        const val EXTRA_SWIPE_FEED_TAB = "swipe_feed_tab"
         /** DEBUG：启动后自动打开评论 sheet（仅 BuildConfig.DEBUG）。 */
         const val EXTRA_DEBUG_OPEN_COMMENTS = "debug_open_comments"
         /** DEBUG：评论加载后自动打开首张附图/贴纸全屏（仅 BuildConfig.DEBUG）。 */

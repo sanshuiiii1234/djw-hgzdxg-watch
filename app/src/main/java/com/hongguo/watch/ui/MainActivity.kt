@@ -3159,9 +3159,15 @@ class MainActivity : WatchDisplayActivity() {
                 return@launch
             }
             Toast.makeText(this@MainActivity, R.string.swipe_loading, Toast.LENGTH_SHORT).show()
-            val cards = runCatching { repo.recommend(page = 1).items }
-                .getOrDefault(emptyList())
-                .let { com.hongguo.watch.data.SwipeFeed.fromSeries(it) }
+            // 之前只拉一页（十来部），刷到头就循环；这里连翻几页攒够一屏可刷的量
+            val tab = com.hongguo.watch.data.SwipeFeedTab.RECOMMEND
+            val batch = com.hongguo.watch.data.SwipeFeedLoader.loadMixed(
+                repo = repo,
+                want = com.hongguo.watch.data.SwipeFeedLoader.DEFAULT_WANT,
+            )
+            // 按本机口味重排：收藏/看全剧/看完过的同类题材往上顶
+            val taste = com.hongguo.watch.data.SwipeTasteStore(this@MainActivity).profile()
+            val cards = com.hongguo.watch.data.SwipeTaste.rank(batch.cards, taste)
             if (cards.isEmpty()) {
                 Toast.makeText(this@MainActivity, R.string.swipe_empty, Toast.LENGTH_SHORT).show()
                 return@launch
@@ -3198,6 +3204,17 @@ class MainActivity : WatchDisplayActivity() {
                         PlayerActivity.EXTRA_SWIPE_COLLECT_COUNTS,
                         cards.map { it.collectCount }.toLongArray(),
                     )
+                    // 题材标签：口味记录要用（每张卡的 tags 用 \u0001 连接）
+                    putStringArrayListExtra(
+                        PlayerActivity.EXTRA_SWIPE_TAGS,
+                        ArrayList(cards.map { it.tags.joinToString("\u0001") }),
+                    )
+                    // 续页游标：播放器滑到尾部前能自己往后接
+                    putExtra(PlayerActivity.EXTRA_SWIPE_FEED_PAGE, batch.page)
+                    putExtra(PlayerActivity.EXTRA_SWIPE_FEED_OFFSET, batch.offset)
+                    putExtra(PlayerActivity.EXTRA_SWIPE_FEED_SESSION, batch.sessionId)
+                    putExtra(PlayerActivity.EXTRA_SWIPE_FEED_HAS_MORE, batch.hasMore)
+                    putExtra(PlayerActivity.EXTRA_SWIPE_FEED_TAB, tab.name)
                 },
             )
         }

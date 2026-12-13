@@ -55,6 +55,9 @@
   - **画面策略**：`applySwipeFillAspect` 按视频比例自动选 FILL（比屏幕更竖的短剧铺满）或 FIT（横屏素材留边），只改内存 `resizeMode`，退出刷剧还原用户原设置。
   - **播放语义**：每部只播首集（`prepareSwipeCurrent`），播完（`onEpisodeCompleted`）直接换下一部；`SwipeQueue.nextIndex` 末部循环回首部、`previousIndex` 首部停住；`swipeIndex` 存 `onSaveInstanceState`，`swipeTransitioning`/`swipeSettling` 双层防抖。
   - **看全剧**：`exitSwipeToFullSeries()` 退出刷剧、拉全部集按普通连播重开，并恢复选集轮盘与画面比例；普通播放路径（不带 `EXTRA_SWIPE_MODE`）完全不受影响。
+  - **剧库深度（2.15.0-beta）**：`data/SwipeFeedLoader` 按 offset/sessionId 连翻最多 6 页攒 30 部；推荐流不足 2/3 时自动混入热榜 + 漫剧（`loadMixed`，混流后 `hasMore=false` 防止游标串频道）；播放器剩余 ≤4 部时 `maybeLoadSwipeMore()` 增量补页，只追加不重排。游标随 Intent（`EXTRA_SWIPE_FEED_*`）与 `onSaveInstanceState` 传递，重建后可继续补。
+  - **叠层可点（2.15.0-beta）**：`gestureLayer` 是 match_parent + clickable，且 `bindControls()` 里 `bringToFront()`，elevation=1dp；刷剧的 `swipeChrome`/`swipeTopTabs`/`swipeBack` 必须 elevation=3dp 并在 `applySwipeChrome()` 里按「手势 → 文案 → 频道 → 返回 → controlsOverlay(4dp) → sheetScrim(8dp)」顺序置顶，否则所有按键都会被手势层吞掉（2.14.0-beta 回归）。`SwipeOverlayOrderTest` 读布局钉住这条关系。
+  - **本机口味（2.15.0-beta）**：`data/SwipeTaste` 纯函数 + `SwipeTasteStore`（SharedPreferences，无需账号）。信号：看全剧 +3、收藏 +2/取消 −2、看完一集 +1、停留 ≥20s +0.4；快速划走不扣分。`rank()` 按题材亲和度 + 收藏加权 + 已看降权 + 轻微热度排序，每 6 部插一个探索位；冷启动 `tagScores` 为空时原样返回服务端顺序。标签由详情 `series.tags` 回填到卡片。
   - ⚠️ 加密流（bytevc/MediaCrypto）深度绑定 `PlayerActivity` 引擎，刷剧必须复用该 Activity，不可另起轻量播放器，否则加密流播不了。
 
 ### 2.4 账号与同步（`docs/account-sync.md`）
@@ -93,7 +96,7 @@
 | 项 | 值 |
 |---|---|
 | 最新正式版 | **`v2.12.0`**「正式版：新图标、全局动效、更新通道」，发布 2026-12-13（`releases/latest` 指向它） |
-| 最新预发布 | `v2.14.0-beta`「刷剧重做：跟手翻页 + 抖音式信息层」，发布 2026-12-13（资产 `hongguo-watch-2.14.0-beta-universal.apk`，18,418,187 B；`v2.13.0-beta` 已被取代） |
+| 最新预发布 | `v2.15.0-beta`「刷剧修复：剧库翻倍 + 全部按钮可点 + 越刷越懂你」，发布 2026-12-13（资产 `hongguo-watch-2.15.0-beta-universal.apk`，18,424,303 B；`v2.14.0-beta` 已被取代） |
 | 资产 | `hongguo-watch-2.12.0-universal.apk`，17.53 MB（含 armeabi-v7a + arm64-v8a） |
 | 本地交付 APK | `/workspace/短剧屋-v2.12.0-正式版.apk`，17.53 MB |
 | SHA-256 | `314573f55ce9e99f785350a00922e8c41091e83f3982f2a4e7d2e6b52d8f9d80` |

@@ -26,6 +26,18 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.15.0-beta",
+            date = "2026-12-13",
+            headline = "刷剧修复：剧库翻倍 + 全部按钮可点 + 越刷越懂你",
+            notes = listOf(
+                "刷剧不再只有一页：连翻多页 + 推荐不够时混入热榜/漫剧，首屏 30 部起，滑到尾部还会自动补页",
+                "修复右栏、底部「看全剧/换一部」、顶部频道、返回键全部点不动的问题（刷剧层被手势层盖住）",
+                "新增本机口味模型：收藏、看全剧、看完一集、停留超过 20 秒都会给同类题材加权，冷启动保持原推荐顺序",
+                "每 6 部插一个探索位，避免越刷越窄；口味只存本机，不需要账号",
+                "收藏/取消收藏会实时纠正口味，不是只加不减",
+            ),
+        ),
+        AppRelease(
             versionName = "2.14.0-beta",
             date = "2026-12-13",
             headline = "刷剧重做：跟手翻页 + 抖音式信息层",
