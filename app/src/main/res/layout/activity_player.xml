@@ -234,6 +234,39 @@
                 android:scaleType="centerCrop" />
 
             <LinearLayout
+                android:id="@+id/swipeLikeButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_horizontal"
+                android:minHeight="42dp"
+                android:orientation="vertical"
+                android:paddingVertical="3dp">
+
+                <ImageView
+                    android:id="@+id/swipeLikeIcon"
+                    android:layout_width="23dp"
+                    android:layout_height="23dp"
+                    android:contentDescription="@string/swipe_cd_like"
+                    android:src="@drawable/ic_swipe_heart_outline" />
+
+                <TextView
+                    android:id="@+id/swipeLikeCount"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:ellipsize="end"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:shadowColor="#99000000"
+                    android:shadowRadius="3"
+                    android:text="@string/swipe_like"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="9sp" />
+            </LinearLayout>
+
+            <LinearLayout
                 android:id="@+id/swipeFavButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

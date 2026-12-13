@@ -1456,10 +1456,16 @@ class AppSourceClient(
             .takeIf { it > 0L }
             ?: collectTag?.let { ChaseUpdatePolicy.parseCollectCountLabel(it) }?.takeIf { it > 0L }
             ?: 0L
+        val diggTag = secondary.firstOrNull { it.contains("点赞") && it.length <= 16 }
+        val diggCount = DiggCountParser.parse(row)
+            .takeIf { it > 0L }
+            ?: diggTag?.let { DiggCountParser.parseLabel(it) }?.takeIf { it > 0L }
+            ?: base.diggCount
         return base.copy(
             tags = tags.ifEmpty { base.tags },
             description = base.description.ifBlank { row.str("sub_title") },
             collectCount = collectCount.takeIf { it > 0L } ?: base.collectCount,
+            diggCount = diggCount,
         )
     }
 
@@ -1510,6 +1516,7 @@ class AppSourceClient(
             episodeCount = count,
             tags = genresOf(row),
             source = SeriesSource.APP,
+            diggCount = DiggCountParser.parse(row),
         )
     }
 

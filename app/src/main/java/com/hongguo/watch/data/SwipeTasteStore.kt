@@ -24,6 +24,7 @@ class SwipeTasteStore(context: Context) {
             tagScores = readTagScores(),
             seen = readIds(KEY_SEEN),
             liked = readIds(KEY_LIKED),
+            digged = readIds(KEY_DIGGED),
         )
         cached = loaded
         return loaded
@@ -35,10 +36,11 @@ class SwipeTasteStore(context: Context) {
         tags: List<String>,
         weight: Float,
         liked: Boolean? = null,
+        digged: Boolean? = null,
     ): SwipeTasteProfile {
         // 卡片还没回填 tags 时，用之前记过的小抄兜底，别让这次反馈白丢
         val effective = tags.ifEmpty { knownTags(seriesId) }
-        val next = SwipeTaste.learned(profile(), seriesId, effective, weight, liked)
+        val next = SwipeTaste.learned(profile(), seriesId, effective, weight, liked, digged)
         cached = next
         writeTagScores(next.tagScores)
         if (effective.isNotEmpty() && seriesId.isNotBlank()) rememberTags(seriesId, effective)
@@ -46,8 +48,13 @@ class SwipeTasteStore(context: Context) {
             writeIds(KEY_SEEN, next.seen.toList().takeLast(MAX_SEEN))
         }
         writeIds(KEY_LIKED, next.liked.toList())
+        writeIds(KEY_DIGGED, next.digged.toList())
         return next
     }
+
+    /** 这部剧本机是否点过赞。 */
+    fun isDigged(seriesId: String): Boolean =
+        seriesId.isNotBlank() && seriesId in profile().digged
 
     /** 记住一部剧的题材（详情页/播放器拿到就记），供之后学习与补种用。 */
     fun rememberTags(seriesId: String, tags: List<String>) {
@@ -103,6 +110,7 @@ class SwipeTasteStore(context: Context) {
         writeTagScores(next.tagScores)
         writeIds(KEY_SEEN, next.seen.toList().takeLast(MAX_SEEN))
         writeIds(KEY_LIKED, next.liked.toList())
+        writeIds(KEY_DIGGED, next.digged.toList())
         prefs.edit().putBoolean(KEY_SEEDED, true).apply()
         return next
     }
@@ -149,6 +157,7 @@ class SwipeTasteStore(context: Context) {
         const val KEY_TAGS = "tag_scores"
         const val KEY_SEEN = "seen_ids"
         const val KEY_LIKED = "liked_ids"
+        const val KEY_DIGGED = "digged_ids"
         const val KEY_SERIES_TAGS = "series_tags"
         const val KEY_SEEDED = "seeded_v1"
         const val MAX_SEEN = 400

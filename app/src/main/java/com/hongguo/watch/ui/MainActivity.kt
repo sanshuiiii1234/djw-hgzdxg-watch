@@ -3256,6 +3256,10 @@ class MainActivity : WatchDisplayActivity() {
                     PlayerActivity.EXTRA_SWIPE_COLLECT_COUNTS,
                     cards.map { it.collectCount }.toLongArray(),
                 )
+                putExtra(
+                    PlayerActivity.EXTRA_SWIPE_DIGG_COUNTS,
+                    cards.map { it.diggCount }.toLongArray(),
+                )
                 // 题材标签：口味记录要用（每张卡的 tags 用 \u0001 连接）
                 putStringArrayListExtra(
                     PlayerActivity.EXTRA_SWIPE_TAGS,

@@ -59,8 +59,8 @@ git push mine main
 
 ## 三、当前状态
 
-- **最后提交**：B 端刷剧「账号画像推荐」（`c8f507a` 已推 `main`，已发布 `v2.17.1-beta` Release 480594190，见五·C 日志）
-- **当前版本**：`2.17.1-beta` / versionCode 69（已发布预发布版；线上正式版仍为 v2.12.0，`releases/latest` 指向它；最新预发布为 v2.17.1-beta）
+- **最后提交**：B 端刷剧「双击点赞 + 收藏收口」（见五·C 日志，`main` 已推）
+- **当前版本**：`2.18.0-beta` / versionCode 70（已发布预发布版；线上正式版仍为 v2.12.0，`releases/latest` 指向它；最新预发布为 v2.18.0-beta）
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
   - ⚠️ 历史提交的署名仍是 `jiabenguiyin`（不改历史，避免改写已推送的提交）；从现在起新提交用新署名。
@@ -72,6 +72,7 @@ git push mine main
 
 | 版本 | 内容 |
 |---|---|
+| v2.18.0-beta | 连击（≥2）改为点赞，收藏只能点右栏 ❤；右栏新增点赞按钮，显示官方点赞数（无则「点赞」），点图标可取消；点赞计入本机口味（1.2，高于看完、低于收藏）；点赞本机持久化，暂不同步账号（已发布） |
 | v2.17.1-beta | 登录红果账号后刷剧推荐带账号 Cookie，服务端按账号画像个性化；登录态不覆盖官方排序、不插本机同题材；热榜/漫剧保持榜单顺序；账号请求失败退回游客（已发布） |
 | v2.17.0-beta | 刷剧秒进（缓存直开 + 单页入场 + 起播后后台加深到 36 部）；题材标签从推荐流解析，收藏/看过的同类题材往前排；新增「按口味找同题材」频道捞新剧；老用户首次进入用本机收藏/历史补种口味；同题材最多连排 2 部（已发布） |
 | v2.16.1-beta | 刷剧右上加「更多」⋮：打开完整控件（进度/清晰度/选集/倍速/锁定），面板不自动收；面板开着时点画面只收面板不暂停；首刷提示两行 2.6s（已发布） |
@@ -168,6 +169,8 @@ git push mine main
 
 - **B 端 / 2026-12-14 00:35** / 刷剧推荐对齐官方账号画像（用户反馈：红果 App 本身就能刷剧、按喜欢推荐视频）：定位到推荐流 `fetchRecommend()` 只带设备登记身份、从不带登录 Cookie，所以无论是否登录都是游客推荐。修复：① `AppSourceClient` 把 `commentListAuthProvider` 泛化为 `accountAuthProvider`，新增 `accountCookies()` 合并设备 Cookie + 账号会话，推荐流首次尝试带账号 Cookie，全部 host 失败才退回游客；② `SwipeTaste.rank(..., trustServerOrder)` 在登录态只做题材打散（同题材≤2）不重排；③ `MainActivity` 传 `EXTRA_SWIPE_PERSONALIZED`，`PlayerActivity` 续页/切频道保持服务端顺序，登录态跳过 `SwipeInterest` 补位；④ 热榜/漫剧一律保持榜单顺序；⑤ 单测新增 2 条（保序、打散），554 用例全过；`assembleRelease` 成功，签名一致（33:B2:1E…0D:17:60）/ 见本次提交
 
+- **B 端 / 2026-12-14 00:45** / 刷剧「双击点赞 + 收藏改图标」（用户要求：完整点赞，触发逻辑用收藏那套，收藏以后只能点图标）：① 手势 `SwipeTapGesture.FAVORITE_CLICKS/isFavorite` → `LIKE_CLICKS/isLike`，`handleSwipeTap` 连击改调 `likeSwipeSeries()`（只加不减，已赞提示），单击暂停不变；② 收藏只剩 `swipeFavButton` 图标点击，删除连击调用的 `favoriteSwipeSeries()` 死代码；③ 右栏新增 `swipeLikeButton/swipeLikeIcon/swipeLikeCount`，`toggleSwipeLike()` 可赞可取消，`refreshSwipeLike()` 同步图标/计数；④ 新增 `DiggCountParser`（direct/nested 字段 + 「1.2万点赞」文案兜底），`Series/SwipeCard` 增 `diggCount`，推荐/榜单解析并随 Intent 传入；⑤ 口味：`SwipeTasteProfile.digged`、`WEIGHT_LIKE=1.2`、`DIGGED_BONUS=0.8`，点赞不触发「已看降权」，`SwipeTasteStore` 持久化 `digged_ids`；⑥ 首刷提示改「双击点赞 · 点 ❤ 追剧」；⑦ 单测 +6（DiggCountParser 4、口味 2），560 全过；`assembleRelease` 成功、签名一致 / 见本次提交
+
 ## 五·D、工作前后同步确认（用户要求：每次工作前先同步，完成后再次同步）
 
 | 端 | 时间 | 阶段 | sync-check 结果 | 说明 |
@@ -188,6 +191,8 @@ git push mine main
 | B | 00:20 | 工作后 | ✅ | 刷剧秒进 + 同题材推荐完成，已推 `main` 并发 v2.17.0-beta |
 | B | 00:25 | 工作前 | ✅ | 起点 `355158f`，工作区干净；按用户反馈核对推荐流身份 |
 | B | 00:35 | 工作后 | ✅ | 刷剧账号画像推荐完成，已推 `main` 并发 v2.17.1-beta |
+| B | 00:36 | 工作前 | ✅ | 起点 `5556c0a`，工作区干净；按用户要求做完整点赞 |
+| B | 00:45 | 工作后 | ✅ | 双击点赞 + 收藏收口完成，已推 `main` 并发 v2.18.0-beta |
 | A | 03:38 | 工作后 | ✅ | 交叉淡化完成，`2a46f31` 已推，发 v2.11.11-beta |
 | A | 03:41 | 工作前 | ✅ | 起点 `a537855`，pull 无变更 |
 | A | 03:49 | 工作后 | ✅ | 切页跳动修复，发 v2.11.12-beta |

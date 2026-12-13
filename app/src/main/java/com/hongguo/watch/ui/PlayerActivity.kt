@@ -215,6 +215,8 @@ class PlayerActivity : WatchDisplayActivity() {
     private var swipeAnimator: ValueAnimator? = null
     private var swipeSettling = false
     private var swipeFavorited = false
+    /** 当前剧是否已点赞（本机记录；收藏只由图标点，点赞可连击）。 */
+    private var swipeLiked = false
     private var swipeDescExpanded = false
     private var swipeCoverHideJob: Job? = null
     /** 刷剧临时改成「竖屏铺满」，退出时还原用户原来的画面比例。 */
@@ -400,6 +402,7 @@ class PlayerActivity : WatchDisplayActivity() {
                 collectCounts = intent.getLongArrayExtra(EXTRA_SWIPE_COLLECT_COUNTS),
                 heatTexts = intent.getStringArrayListExtra(EXTRA_SWIPE_HEATS),
                 tagsList = intent.getStringArrayListExtra(EXTRA_SWIPE_TAGS),
+                diggCounts = intent.getLongArrayExtra(EXTRA_SWIPE_DIGG_COUNTS),
             )
         } else {
             emptyList()
@@ -958,7 +961,7 @@ class PlayerActivity : WatchDisplayActivity() {
                 override fun onDown(e: MotionEvent): Boolean = true
 
                 override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                    // 刷剧走自己的点按链（单击暂停 / 连击收藏），不用 GestureDetector 那套
+                    // 刷剧走自己的点按链（单击暂停 / 连击点赞），不用 GestureDetector 那套
                     if (locked || swipeMode || gestureMode != GestureMode.NONE) return false
                     return binding.gestureLayer.performClick()
                 }
@@ -4000,6 +4003,7 @@ class PlayerActivity : WatchDisplayActivity() {
         episodeWheelScrollBridge?.setEnabled(false)
 
         binding.swipeFavButton.attachPressFeedback()
+        binding.swipeLikeButton.attachPressFeedback()
         binding.swipeCommentButton.attachPressFeedback()
         binding.swipeFullButton.attachPressFeedback()
         binding.swipeChangeButton.attachPressFeedback()
@@ -4015,6 +4019,7 @@ class PlayerActivity : WatchDisplayActivity() {
         binding.swipeFullButton.setOnClickListener { exitSwipeToFullSeries() }
         binding.swipeChangeButton.setOnClickListener { swipeNext() }
         binding.swipeFavButton.setOnClickListener { toggleSwipeFavorite() }
+        binding.swipeLikeButton.setOnClickListener { toggleSwipeLike() }
         binding.swipeCommentButton.setOnClickListener {
             if (!locked) binding.commentsButton.performClick()
         }
@@ -4153,6 +4158,7 @@ class PlayerActivity : WatchDisplayActivity() {
             binding.swipeAvatar.setImageDrawable(null)
         }
         binding.swipeFavCount.text = ChaseUpdatePolicy.formatCollectCount(card?.collectCount ?: 0L)
+        refreshSwipeLike()
         val heat = card?.heatText.orEmpty()
         binding.swipeHeatText.text = heat
         binding.swipeHeatBox.visibility = if (heat.isBlank()) View.INVISIBLE else View.VISIBLE
@@ -4256,9 +4262,10 @@ class PlayerActivity : WatchDisplayActivity() {
         tags: List<String>,
         weight: Float,
         liked: Boolean? = null,
+        digged: Boolean? = null,
     ) {
-        if (!swipeMode || id.isBlank() || weight == 0f && liked == null) return
-        runCatching { swipeTaste.learn(id, tags, weight, liked) }
+        if (!swipeMode || id.isBlank() || weight == 0f && liked == null && digged == null) return
+        runCatching { swipeTaste.learn(id, tags, weight, liked, digged) }
     }
 
     /** 离开当前剧：停留够久算弱正反馈，快速划走不做负反馈。 */
@@ -4401,11 +4408,12 @@ class PlayerActivity : WatchDisplayActivity() {
     }
 
     /**
-     * 刷剧点按：单击暂停/继续，连击（≥2）收藏。
+     * 刷剧点按：单击暂停/继续，连击（≥2）点赞。
      *
      * 两者共用同一块画面，只能靠时间窗口区分：第一次抬手先挂 [SwipeTapGesture.WINDOW_MS]，
-     * 窗口内再抬一次就升级成收藏；窗口过了才落到暂停。收藏后静默两倍窗口，
+     * 窗口内再抬一次就升级成点赞；窗口过了才落到暂停。点赞后静默两倍窗口，
      * 免得连击的余波被当成新的单击又暂停一次。
+     * 收藏不再吃手势，只能点右栏图标——避免「想点赞却追了剧」。
      */
     private fun handleSwipeTap() {
         if (!swipeMode || locked) return
@@ -4418,10 +4426,10 @@ class PlayerActivity : WatchDisplayActivity() {
         }
         swipeTapChain = SwipeTapGesture.nextChain(swipeTapAt, now, swipeTapChain)
         swipeTapAt = now
-        if (SwipeTapGesture.isFavorite(swipeTapChain)) {
+        if (SwipeTapGesture.isLike(swipeTapChain)) {
             swipeTapChain = 0
             swipeTapSuppressUntil = now + SwipeTapGesture.suppressMs()
-            favoriteSwipeSeries()
+            likeSwipeSeries()
             return
         }
         val pending = Runnable {
@@ -4445,15 +4453,59 @@ class PlayerActivity : WatchDisplayActivity() {
         if (swipeFavorited) setSwipeFavorite(false) else setSwipeFavorite(true)
     }
 
-    /** 连击收藏：只加不减；已追过的剧只给个轻反馈，避免连击误取消。 */
-    private fun favoriteSwipeSeries() {
+    /** 点图标：可赞可取消。 */
+    private fun toggleSwipeLike() {
+        if (seriesId.isBlank()) return
+        setSwipeLike(!swipeLiked)
+    }
+
+    /** 连击点赞：按抖音习惯只加不减；已赞只给轻反馈。 */
+    private fun likeSwipeSeries() {
         if (!swipeMode || seriesId.isBlank()) return
-        if (swipeFavorited) {
-            WatchMotion.bump(binding.swipeFavIcon)
-            showGestureHint(getString(R.string.swipe_fav_already))
+        if (swipeLiked) {
+            WatchMotion.bump(binding.swipeLikeIcon)
+            showGestureHint(getString(R.string.swipe_like_already))
             return
         }
-        setSwipeFavorite(true)
+        setSwipeLike(true)
+    }
+
+    /**
+     * 点赞状态只存本机：红果没有公开的「给剧集点赞」写接口，
+     * 但口味模型会把它当显式正反馈（高于看完、低于收藏）。
+     */
+    private fun setSwipeLike(add: Boolean) {
+        if (!swipeMode || seriesId.isBlank()) return
+        val id = seriesId
+        val tags = currentSwipeTags()
+        if (swipeLiked == add) {
+            WatchMotion.bump(binding.swipeLikeIcon)
+            return
+        }
+        swipeLiked = add
+        learnSwipeTaste(
+            id = id,
+            tags = tags,
+            weight = if (add) SwipeTaste.WEIGHT_LIKE else -SwipeTaste.WEIGHT_LIKE,
+            digged = add,
+        )
+        refreshSwipeLike()
+        WatchMotion.bump(binding.swipeLikeIcon)
+        if (add) showGestureHint(getString(R.string.swipe_like_added))
+    }
+
+    /** 当前剧的点赞图标 + 计数；没有官方计数时显示「点赞」两个字。 */
+    private fun refreshSwipeLike() {
+        if (!swipeMode) return
+        val id = seriesId
+        swipeLiked = id.isNotBlank() && runCatching { swipeTaste.isDigged(id) }.getOrDefault(false)
+        binding.swipeLikeIcon.setImageResource(
+            if (swipeLiked) R.drawable.ic_swipe_heart_filled else R.drawable.ic_swipe_heart_outline,
+        )
+        val base = swipeCards.getOrNull(swipeIndex)?.diggCount ?: 0L
+        val total = if (base > 0L) base + if (swipeLiked) 1L else 0L else 0L
+        binding.swipeLikeCount.text = ChaseUpdatePolicy.formatCollectCount(total)
+            .ifBlank { getString(R.string.swipe_like) }
     }
 
     /** 收藏/取消的目标态明确传入，异步回来时再校验是否还是同一部剧。 */
@@ -5048,6 +5100,7 @@ class PlayerActivity : WatchDisplayActivity() {
         const val EXTRA_SWIPE_HEATS = "swipe_heats"
         const val EXTRA_SWIPE_EPISODE_COUNTS = "swipe_episode_counts"
         const val EXTRA_SWIPE_COLLECT_COUNTS = "swipe_collect_counts"
+        const val EXTRA_SWIPE_DIGG_COUNTS = "swipe_digg_counts"
         /** 题材标签：每张卡的多个 tag 用 \u0001 连接，供本机口味模型使用。 */
         const val EXTRA_SWIPE_TAGS = "swipe_tags"
         /** 续页游标：入口已拉过多页时，把「下一站在哪」一并带进来。 */

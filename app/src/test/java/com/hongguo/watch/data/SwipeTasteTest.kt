@@ -174,4 +174,41 @@ class SwipeTasteTest {
         }
         assertEquals(9, ranked.size)
     }
+
+    @Test
+    fun `digged series gain taste without seen penalty`() {
+        val profile = SwipeTaste.learned(
+            SwipeTasteProfile(),
+            "a",
+            listOf("甜宠"),
+            SwipeTaste.WEIGHT_LIKE,
+            digged = true,
+        )
+        assertEquals(SwipeTaste.WEIGHT_LIKE, profile.tagScores["甜宠"]!!, 0.001f)
+        assertTrue("a" in profile.digged)
+        assertTrue("a" in profile.seen)
+        // 点赞过的剧不能被「已看降权」抵掉
+        val cards = listOf(card("a", listOf("甜宠")), card("b", listOf("古装")))
+        assertEquals("a", SwipeTaste.rank(cards, profile).first().id)
+    }
+
+    @Test
+    fun `undo like removes the series from digged`() {
+        val liked = SwipeTaste.learned(
+            SwipeTasteProfile(),
+            "a",
+            listOf("甜宠"),
+            SwipeTaste.WEIGHT_LIKE,
+            digged = true,
+        )
+        val undone = SwipeTaste.learned(
+            liked,
+            "a",
+            listOf("甜宠"),
+            -SwipeTaste.WEIGHT_LIKE,
+            digged = false,
+        )
+        assertTrue("a" !in undone.digged)
+        assertEquals(0f, undone.tagScores["甜宠"]!!, 0.001f)
+    }
 }

@@ -33,10 +33,10 @@ class SwipeTapGestureTest {
     }
 
     @Test
-    fun `two or more taps mean favorite`() {
-        assertFalse(SwipeTapGesture.isFavorite(1))
-        assertTrue(SwipeTapGesture.isFavorite(2))
-        assertTrue(SwipeTapGesture.isFavorite(3))
+    fun `two or more taps mean like`() {
+        assertFalse(SwipeTapGesture.isLike(1))
+        assertTrue(SwipeTapGesture.isLike(2))
+        assertTrue(SwipeTapGesture.isLike(3))
     }
 
     @Test

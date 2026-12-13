@@ -454,7 +454,7 @@
     <string name="swipe_empty">暂无可刷的短剧</string>
     <string name="swipe_loading">正在进入刷剧…</string>
     <string name="swipe_load_failed">短剧加载失败</string>
-    <string name="swipe_first_hint">上滑换剧 · 点按暂停 · 双击追剧\n右上 ⋮ 可调进度、清晰度</string>
+    <string name="swipe_first_hint">上滑换剧 · 点按暂停 · 双击点赞\n点 ❤ 追剧 · 右上 ⋮ 调进度</string>
     <string name="swipe_expand">展开 ▾</string>
     <string name="swipe_collapse">收起 ▴</string>
     <string name="swipe_change">换一部</string>
@@ -472,6 +472,11 @@
     <string name="swipe_feed_loading">正在换一批…</string>
     <string name="swipe_cd_series_cover">剧集封面</string>
     <string name="swipe_cd_fav">追剧</string>
+    <string name="swipe_like">点赞</string>
+    <string name="swipe_like_added">已点赞</string>
+    <string name="swipe_like_removed">已取消点赞</string>
+    <string name="swipe_like_already">已经点过赞了</string>
+    <string name="swipe_cd_like">点赞</string>
     <string name="swipe_cd_heat">热度</string>
     <string name="swipe_cd_comment">评论</string>
     <string name="favorite_added">已收藏</string>

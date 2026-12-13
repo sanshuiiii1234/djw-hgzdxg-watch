@@ -10,6 +10,8 @@ data class Series(
     val source: SeriesSource = SeriesSource.APP,
     /** 官方社交收藏人数（详情按钮）；0=未知。库卡进度勿用此字段。 */
     val collectCount: Long = 0L,
+    /** 官方点赞数（播放页「赞」）；0=未知。 */
+    val diggCount: Long = 0L,
     /** 评分主体（不含「分」）；空=未知，详情勿造假。 */
     val ratingText: String = "",
     /** 热度主体（不含「热度」）；空=未知。 */

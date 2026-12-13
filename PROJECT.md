@@ -57,6 +57,7 @@
   - **看全剧**：`exitSwipeToFullSeries()` 退出刷剧、拉全部集按普通连播重开，并恢复选集轮盘与画面比例；普通播放路径（不带 `EXTRA_SWIPE_MODE`）完全不受影响。
   - **剧库深度（2.15.0-beta）**：`data/SwipeFeedLoader` 按 offset/sessionId 连翻最多 6 页攒 30 部；推荐流不足 2/3 时自动混入热榜 + 漫剧（`loadMixed`，混流后 `hasMore=false` 防止游标串频道）；播放器剩余 ≤4 部时 `maybeLoadSwipeMore()` 增量补页，只追加不重排。游标随 Intent（`EXTRA_SWIPE_FEED_*`）与 `onSaveInstanceState` 传递，重建后可继续补。
   - **叠层可点（2.15.0-beta）**：`gestureLayer` 是 match_parent + clickable，且 `bindControls()` 里 `bringToFront()`，elevation=1dp；刷剧的 `swipeChrome`/`swipeTopTabs`/`swipeBack` 必须 elevation=3dp 并在 `applySwipeChrome()` 里按「手势 → 文案 → 频道 → 返回 → controlsOverlay(4dp) → sheetScrim(8dp)」顺序置顶，否则所有按键都会被手势层吞掉（2.14.0-beta 回归）。`SwipeOverlayOrderTest` 读布局钉住这条关系。
+  - **双击点赞 + 收藏收口（2.18.0-beta）**：手势语义改为「单击暂停、连击点赞」，收藏不再由连击触发，只能点右栏 ❤。`SwipeTapGesture` 的 `FAVORITE_CLICKS/isFavorite` 改为 `LIKE_CLICKS/isLike`；`PlayerActivity.likeSwipeSeries()` 连击只加不减（已赞给提示），`toggleSwipeLike()` 点图标可赞可取消。新增 `DiggCountParser` 从推荐/榜单行的 `digg_count`/`like_count` 等字段解析官方点赞数，拿不到则按钮显示「点赞」。点赞写入 `SwipeTasteProfile.digged`，`WEIGHT_LIKE=1.2`（高于看完 1、低于收藏 2），并排除「已看降权」；`SwipeTasteStore` 持久化 `digged_ids`。红果暂无公开的剧集点赞写接口，点赞只在本机生效，不同步账号。
   - **账号画像推荐（2.17.1-beta）**：推荐流不再只带设备身份。`AppSourceClient.accountCookies()` 把设备登记 Cookie 与登录会话合并，`fetchRecommend()` 首次带账号 Cookie 请求，红果服务端因此按账号的观看/收藏画像排序（与官方 App 同一套）；账号请求全失败才退回游客请求，登录态不会反而刷不出内容。登录时 `SwipeTaste.rank(trustServerOrder = true)` 只做题材打散、不覆盖官方顺序，`startSwipeFill()` 也不再插本机找的同题材；热榜/漫剧频道一律保持榜单顺序。未登录仍走本机口味兜底。
   - **秒进 + 后台加深（2.17.0-beta）**：入口不再连翻 6 页才开播放器。`startSwipeMode()` 先用 `HomeFeedCache` 里的推荐首页直接起播（0 网络），没缓存才 `SwipeFeedLoader.firstPage()` 拉一页；剩余深度由播放器 `startSwipeFill()` 在起播后后台续页到 36 部（`EXTRA_SWIPE_FEED_FROM_CACHE` 标记缓存起播，先拉一次最新首页替换）。后台补卡一律经 `SwipeFeed.insertAfter()` 插在当前部之后，当前索引不动；`maybeLoadSwipeMore()` 在加深任务运行时让路，避免抢游标。切频道同样先出一页就起播。
   - **题材标签与同题材推荐（2.17.0-beta）**：`AppSourceClient.genresOf()` 从 `sub_title_list`（data_type 3/32）解析题材，推荐/分类/榜单统一带上，刷剧卡片不再只有热度文案。`data/SwipeTags` 把「12.3万收藏」这类热度标签挡在口味模型之外；`data/SwipeInterest` 用口味最重的题材去分类落地页的题材频道捞同类型新剧（`SwipeInterestCache` 缓存 label↔selector 3 天），插到当前部之后第 4 位。`SwipeTaste.seeded()` + `SwipeTasteStore.seedFromLibrary()` 首次进入用本机收藏/历史补种口味（收藏题材 +2/部），`series_tags` 小抄让收藏时无需再拉详情。
@@ -105,10 +106,10 @@
 | 项 | 值 |
 |---|---|
 | 最新正式版 | **`v2.12.0`**「正式版：新图标、全局动效、更新通道」，发布 2026-12-13（`releases/latest` 指向它） |
-| 最新预发布 | `v2.17.1-beta`「登录后刷剧：红果按你的账号推荐，不再当游客」，发布 2026-12-14（Release 480594190，资产 `hongguo-watch-2.17.1-beta-universal.apk`，18,433,011 B；`v2.17.0-beta` 已被取代） |
+| 最新预发布 | `v2.18.0-beta`「双击点赞来了：收藏改为点 ❤，点赞会记住口味」，发布 2026-12-14（资产 `hongguo-watch-2.18.0-beta-universal.apk`，18,436,551 B；`v2.17.1-beta` 已被取代） |
 | 资产 | `hongguo-watch-2.12.0-universal.apk`，17.53 MB（含 armeabi-v7a + arm64-v8a） |
-| 本地交付 APK | `/workspace/短剧屋-v2.17.1-beta-账号推荐.apk`，18.43 MB（另有 v2.17.0、v2.12.0） |
-| SHA-256 | `213f5a101bd5c00899fa40f919df606ebc0616b27162a65ca823998019b4d66b`（2.17.1-beta 资产） |
+| 本地交付 APK | `/workspace/短剧屋-v2.18.0-beta-双击点赞.apk`，18.44 MB（另有 v2.17.x、v2.12.0） |
+| SHA-256 | `e88f1dee7f4b235ec8228bd7ae677b9389b712fd425d957dab4dfd62ba3bebaa`（2.18.0-beta 资产） |
 | 签名指纹 SHA-256 | `33:B2:1E:34:D8:19:88:2B:C0:77:D9:0F:FF:82:5D:0A:59:F7:D7:C5:C2:FE:E4:2B:0F:DB:86:65:73:0D:17:60` |
 | 签名方案 | Releases/debug/无正式钥的 release 统一用 `signing/debug.keystore`（公开，可覆盖安装）；正式钥走 `WATCH_RELEASE_*` |
 | 校验文件 | 见 Release 资产与本文 SHA-256（dist 为本地临时目录，不入库） |

@@ -14,6 +14,8 @@ data class SwipeCard(
     val description: String = "",
     val episodeCount: Int = 0,
     val collectCount: Long = 0L,
+    /** 官方点赞数；0=未知，按钮显示「点赞」而不是假数字。 */
+    val diggCount: Long = 0L,
     val heatText: String = "",
     /** 题材标签：本地口味模型按它给相似剧加权，不参与展示。 */
     val tags: List<String> = emptyList(),
@@ -36,6 +38,7 @@ object SwipeFeed {
                 description = it.description,
                 episodeCount = it.episodeCount,
                 collectCount = it.collectCount,
+                diggCount = it.diggCount,
                 heatText = it.heatText,
                 tags = it.tags,
             )
@@ -56,6 +59,7 @@ object SwipeFeed {
         collectCounts: LongArray? = null,
         heatTexts: List<String>? = null,
         tagsList: List<String>? = null,
+        diggCounts: LongArray? = null,
     ): List<SwipeCard> {
         val safeIds = ids.orEmpty()
         return safeIds.mapIndexed { index, id ->
@@ -66,6 +70,7 @@ object SwipeFeed {
                 description = descriptions?.getOrNull(index).orEmpty(),
                 episodeCount = episodeCounts?.getOrNull(index) ?: 0,
                 collectCount = collectCounts?.getOrNull(index) ?: 0L,
+                diggCount = diggCounts?.getOrNull(index) ?: 0L,
                 heatText = heatTexts?.getOrNull(index).orEmpty(),
                 // 每张卡的 tags 用 \u0001 连接后随 Intent 带过来；空串即无标签
                 tags = tagsList?.getOrNull(index)

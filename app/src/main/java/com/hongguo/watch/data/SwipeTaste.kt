@@ -11,6 +11,8 @@ data class SwipeTasteProfile(
     val tagScores: Map<String, Float> = emptyMap(),
     val seen: Set<String> = emptySet(),
     val liked: Set<String> = emptySet(),
+    /** 点过赞的剧：比收藏轻，但仍是明确的「喜欢」。 */
+    val digged: Set<String> = emptySet(),
 )
 
 /**
@@ -31,6 +33,9 @@ object SwipeTaste {
     /** 刷剧里完整看完一集。 */
     const val WEIGHT_FINISH = 1f
 
+    /** 点赞：显式喜欢，但比收藏轻一档（收藏代表「要追」，点赞只是「好看」）。 */
+    const val WEIGHT_LIKE = 1.2f
+
     /** 单次权重上限，防止连点把某一题材刷爆。 */
     private const val TAG_SCORE_CAP = 12f
 
@@ -39,6 +44,9 @@ object SwipeTaste {
 
     /** 收藏过的剧在流里优先。 */
     private const val LIKED_BONUS = 2.4f
+
+    /** 点过赞的剧轻微优先，不盖过收藏。 */
+    private const val DIGGED_BONUS = 0.8f
 
     /** 同一个主题材最多连排几部，超了就换一个题材——避免刷成「同一部剧的十种拍法」。 */
     const val MAX_SAME_GENRE_RUN = 2
@@ -63,7 +71,13 @@ object SwipeTaste {
     fun score(card: SwipeCard, profile: SwipeTasteProfile): Float {
         var score = affinity(card.tags, profile)
         if (card.id in profile.liked) score += LIKED_BONUS
-        if (card.id in profile.seen && card.id !in profile.liked) score -= SEEN_PENALTY
+        if (card.id in profile.digged) score += DIGGED_BONUS
+        if (card.id in profile.seen &&
+            card.id !in profile.liked &&
+            card.id !in profile.digged
+        ) {
+            score -= SEEN_PENALTY
+        }
         // 热度只做轻微加权，避免整个流变成榜单
         val heat = (card.collectCount / 100_000f).coerceAtMost(4f) * 0.25f
         return score + heat
@@ -85,7 +99,8 @@ object SwipeTaste {
     ): List<SwipeCard> {
         if (trustServerOrder) return diversify(cards)
         if (cards.size <= 1 ||
-            (profile.tagScores.isEmpty() && profile.liked.isEmpty() && profile.seen.isEmpty())
+            (profile.tagScores.isEmpty() && profile.liked.isEmpty() &&
+                profile.seen.isEmpty() && profile.digged.isEmpty())
         ) {
             // 冷启动：一点口味数据都没有时保留服务端顺序，不瞎排
             return cards
@@ -202,8 +217,9 @@ object SwipeTaste {
         tags: List<String>,
         weight: Float,
         liked: Boolean? = null,
+        digged: Boolean? = null,
     ): SwipeTasteProfile {
-        if (weight == 0f && liked == null && seriesId.isBlank()) return profile
+        if (weight == 0f && liked == null && digged == null && seriesId.isBlank()) return profile
         val scores = profile.tagScores.toMutableMap()
         if (weight != 0f) {
             // 热度文案不进口味模型，只学真题材
@@ -218,6 +234,16 @@ object SwipeTaste {
             false -> profile.liked - seriesId
             null -> profile.liked
         }
-        return profile.copy(tagScores = scores, seen = seen, liked = likedSet)
+        val diggedSet = when (digged) {
+            true -> if (seriesId.isBlank()) profile.digged else profile.digged + seriesId
+            false -> profile.digged - seriesId
+            null -> profile.digged
+        }
+        return profile.copy(
+            tagScores = scores,
+            seen = seen,
+            liked = likedSet,
+            digged = diggedSet,
+        )
     }
 }
