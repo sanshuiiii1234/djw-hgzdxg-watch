@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      圆屏专属新增 dimens（不覆盖 w192dp/sw360dp 的同名项，避免限定符优先级把它们盖掉）。
+      由 layout-round/ 下的圆屏布局引用：四角避让更强、卡片更圆、底栏更靠内。
+    -->
+    <!-- 圆屏内容四角避让：比默认 safe inset 更大的安全边距 -->
+    <dimen name="ui_round_corner_guard">16dp</dimen>
+    <!-- 圆屏卡片圆角与内边距：让信息块更贴合圆形可视区 -->
+    <dimen name="ui_round_card_radius">14dp</dimen>
+    <dimen name="ui_round_card_pad">10dp</dimen>
+    <!-- 圆屏底栏高度：加大触控区但内收，避免落在圆弧外 -->
+    <dimen name="ui_round_tab_h">50dp</dimen>
+</resources>

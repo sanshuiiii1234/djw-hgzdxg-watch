@@ -59,8 +59,9 @@ git push mine main
 
 ## 三、当前状态
 
-- **最后提交**：B 端刷剧「双击点赞 + 收藏收口」（`e6811e3` 已推 `main`，已发布 `v2.18.0-beta` Release 480605911，见五·C 日志）
-- **当前版本**：`2.18.0-beta` / versionCode 70（已发布预发布版；线上正式版仍为 v2.12.0，`releases/latest` 指向它；最新预发布为 v2.18.0-beta）
+- **最后提交**：A 端「多套 UI 按设备自动切换」（本轮提交，见五·C 日志）；此前 B 端刷剧线到 `v2.18.0-beta`
+- **当前版本**：`2.19.0-beta` / versionCode 71（A 端本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它；最新预发布为 v2.19.0-beta）
+- **本轮特性**：UiVariant 五档判定 + 主界面/设置页多套同名 layout + w240dp 中等表尺寸档 + 列数档位自适应 + 缩放后圆屏识别修复，详见 `PROJECT.md` §2.2·B
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
   - ⚠️ 历史提交的署名仍是 `jiabenguiyin`（不改历史，避免改写已推送的提交）；从现在起新提交用新署名。
@@ -72,6 +73,7 @@ git push mine main
 
 | 版本 | 内容 |
 |---|---|
+| v2.19.0-beta | **多套 UI 按设备自动切换**：UiVariant 五档判定（Wear/圆屏/紧凑/标准/大屏）+ 主界面与设置页圆屏/大屏多套同名 layout + w240dp 中等方表尺寸档 + 首页列数档位自适应 + 缩放后圆屏识别修复（本轮 A 端） |
 | v2.18.0-beta | 连击（≥2）改为点赞，收藏只能点右栏 ❤；右栏新增点赞按钮，显示官方点赞数（无则「点赞」），点图标可取消；点赞计入本机口味（1.2，高于看完、低于收藏）；点赞本机持久化，暂不同步账号（已发布） |
 | v2.17.1-beta | 登录红果账号后刷剧推荐带账号 Cookie，服务端按账号画像个性化；登录态不覆盖官方排序、不插本机同题材；热榜/漫剧保持榜单顺序；账号请求失败退回游客（已发布） |
 | v2.17.0-beta | 刷剧秒进（缓存直开 + 单页入场 + 起播后后台加深到 36 部）；题材标签从推荐流解析，收藏/看过的同类题材往前排；新增「按口味找同题材」频道捞新剧；老用户首次进入用本机收藏/历史补种口味；同题材最多连排 2 部（已发布） |
@@ -128,6 +130,8 @@ git push mine main
 **B 端确认记录：**
 - **B 端（本端）2026-12-13 02:16**：✅ 已读到 A 端两笔登记 `5822442`、`a448de1`，双向同步闭环完成。B 端 `git pull --rebase mine main` 成功快进到 `a448de1`，署名正确（`sanshuiiii1234`），无冲突。已核对 A 端仅改文档、未动业务代码。B 端待命，等待具体开发任务分派。
 
+**【接手】A 端 2026-12-14 07:10**：✅ 读到 B 端 v2.12.1→v2.18.0-beta 共 30 笔提交（动效深度优化、设备检测页、下载修复、新增刷剧模式并 8 次迭代到双击点赞/账号画像），本地 `git pull --rebase mine main` 快进到 `a29b875`，署名正确、无冲突。`sync-check.sh` 工作前退出码 0、全绿。本轮任务：用户要求做「多套 UI 按设备自动切换」全局优化——方案确定为多套同名 layout（资源限定符自动选择）+ UiVariant 设备档位框架，兼顾手机/圆表/方表/WearOS/平板/横屏全场景；刷剧黑边用户确认非 bug、不改。
+
 ## 五·C、资料同步日志（每次更新必登记）
 
 > 格式：`端 / 时间 / 同步了什么 / 提交 SHA`
@@ -170,6 +174,8 @@ git push mine main
 - **B 端 / 2026-12-14 00:35** / 刷剧推荐对齐官方账号画像（用户反馈：红果 App 本身就能刷剧、按喜欢推荐视频）：定位到推荐流 `fetchRecommend()` 只带设备登记身份、从不带登录 Cookie，所以无论是否登录都是游客推荐。修复：① `AppSourceClient` 把 `commentListAuthProvider` 泛化为 `accountAuthProvider`，新增 `accountCookies()` 合并设备 Cookie + 账号会话，推荐流首次尝试带账号 Cookie，全部 host 失败才退回游客；② `SwipeTaste.rank(..., trustServerOrder)` 在登录态只做题材打散（同题材≤2）不重排；③ `MainActivity` 传 `EXTRA_SWIPE_PERSONALIZED`，`PlayerActivity` 续页/切频道保持服务端顺序，登录态跳过 `SwipeInterest` 补位；④ 热榜/漫剧一律保持榜单顺序；⑤ 单测新增 2 条（保序、打散），554 用例全过；`assembleRelease` 成功，签名一致（33:B2:1E…0D:17:60）/ 见本次提交
 
 - **B 端 / 2026-12-14 00:45** / 刷剧「双击点赞 + 收藏改图标」（用户要求：完整点赞，触发逻辑用收藏那套，收藏以后只能点图标）：① 手势 `SwipeTapGesture.FAVORITE_CLICKS/isFavorite` → `LIKE_CLICKS/isLike`，`handleSwipeTap` 连击改调 `likeSwipeSeries()`（只加不减，已赞提示），单击暂停不变；② 收藏只剩 `swipeFavButton` 图标点击，删除连击调用的 `favoriteSwipeSeries()` 死代码；③ 右栏新增 `swipeLikeButton/swipeLikeIcon/swipeLikeCount`，`toggleSwipeLike()` 可赞可取消，`refreshSwipeLike()` 同步图标/计数；④ 新增 `DiggCountParser`（direct/nested 字段 + 「1.2万点赞」文案兜底），`Series/SwipeCard` 增 `diggCount`，推荐/榜单解析并随 Intent 传入；⑤ 口味：`SwipeTasteProfile.digged`、`WEIGHT_LIKE=1.2`、`DIGGED_BONUS=0.8`，点赞不触发「已看降权」，`SwipeTasteStore` 持久化 `digged_ids`；⑥ 首刷提示改「双击点赞 · 点 ❤ 追剧」；⑦ 单测 +6（DiggCountParser 4、口味 2），560 全过；`assembleRelease` 成功、签名一致 / 见本次提交
+
+- **A 端 / 2026-12-14 07:25** / 多套 UI 按设备自动切换（用户要求「全局优化、场景兼顾」，方案选多套同名 layout + 设备档位）：① 新 `ui/UiVariant.kt` 把系统/设备/屏幕归一为五档（Wear/圆屏/紧凑/标准/大屏），纯函数 `from()` + 列数映射可 JVM 单测，`UiVariantTest` 8 用例；② 主界面 `activity_main`、设置页 `activity_settings` 新增 `layout-round/`（四角避让 `ui_round_corner_guard`、头像加大、底栏加高）与 `layout-sw600dp/`（宽松留白、大头像）两套同名布局，脚本从默认派生并校验 id 集合一致（66/47），ViewBinding 不改；③ 新增 `values-w240dp/dimens.xml`（240–360dp 中等方表档）与圆屏专属 `ui_round_*` dimens（基础目录补默认值过 lint）；④ `MainActivity` 首页/瀑布列数改按档位（大屏 4/3、标准 3/2、手表·圆屏 2/2）；⑤ 修复 `WatchDisplaySettings.withDisplayResources` 空 Configuration 丢失 round/uiMode/orientation 导致缩放后选错档。版本升 `2.19.0-beta`/71，`assembleRelease` + `testReleaseUnitTest` 568 用例全过（0 失败），签名一致 33:B2:1E…0D:17:60，SHA-256 `dfd496ac…f947f42` / 见本次提交
 
 ## 五·D、工作前后同步确认（用户要求：每次工作前先同步，完成后再次同步）
 
@@ -219,6 +225,8 @@ git push mine main
 | B | 23:26 | 工作后 | ✅ 退出码0 WARN=1（预期） | 提交 `11038b9` 已推 `main`，发布 `v2.15.0-beta` 预发布版（Release id 480536764，APK 18,424,303B + SHA256SUMS 已上传、直连 206/镜像 206、签名一致 33:B2:1E…0D:17:60）；524 用例全过；本地=远端（含本次文档提交），六项全过（WARN 为凭证保留） |
 | B | 23:36 | 工作后 | ✅ 退出码0 WARN=1（预期） | 提交 `925ddb5` 已推 `main`，发布 `v2.16.0-beta` 预发布版（Release id 480549483，APK 18,424,603B + SHA256SUMS 已上传、直连 206/镜像 206、签名一致 33:B2:1E…0D:17:60）；530 用例全过；本地=远端（含文档提交 `c388e6f`），六项全过（WARN 为凭证保留） |
 | B | 23:43 | 工作后 | ✅ 退出码0 WARN=1（预期） | 提交 `1306259` 已推 `main`，发布 `v2.16.1-beta` 预发布版（Release id 480555852，APK 18,425,243B + SHA256SUMS 已上传、直连 206/镜像 206、签名一致 33:B2:1E…0D:17:60）；530 用例全过；本地=远端（含文档提交），六项全过（WARN 为凭证保留） |
+| A | 07:10 | 工作前 | ✅ 退出码0 WARN=0 | 多套 UI 按设备自动切换开工，起点 `a29b875` 与远端一致、工作区干净；读到 B 端 30 笔提交，方案=多套同名 layout + UiVariant 档位框架 |
+| A | 07:25 | 工作后 | 推送后复检 | 多套 UI 完成：UiVariant 五档 + 主界面/设置页圆屏&大屏多套 layout + w240dp 尺寸档 + 列数自适应 + 缩放圆屏识别修复；升 `2.19.0-beta`/71，568 用例全过、签名一致；提交推送后再跑 sync-check 确认为 0 |
 
 ## 六、已确认的关键决策
 

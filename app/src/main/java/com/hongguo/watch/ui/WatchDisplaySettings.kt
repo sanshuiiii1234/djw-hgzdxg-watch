@@ -29,7 +29,10 @@ internal data class WatchDisplaySettings(
     fun withDisplayResources(context: Context): Context {
         if (scalePercent == 100 && textPercent == 100) return context
         val metrics = context.resources.displayMetrics
-        val configuration = Configuration().apply {
+        // 必须从当前 configuration 派生，不能用空的 Configuration()：
+        // 否则手动缩放后 round/uiMode/orientation/smallestWidthDp 全部丢失，
+        // 圆屏识别失效、UiVariant 判定与资源限定符选择错乱（多套 UI 会选错档）。
+        val configuration = Configuration(context.resources.configuration).apply {
             if (scalePercent != 100) {
                 densityDpi = effectiveDensity(metrics.densityDpi, min(metrics.widthPixels, metrics.heightPixels))
             }

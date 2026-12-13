@@ -28,4 +28,9 @@
     <dimen name="splash_mark_max_size">160dp</dimen>
     <dimen name="splash_title_size">19sp</dimen>
     <dimen name="splash_subtitle_size">12sp</dimen>
+    <!-- 圆屏布局专属尺寸的基础声明（values-round 覆盖之）；必须有默认值，否则非圆屏配置查询会崩。 -->
+    <dimen name="ui_round_corner_guard">10dp</dimen>
+    <dimen name="ui_round_card_radius">10dp</dimen>
+    <dimen name="ui_round_card_pad">8dp</dimen>
+    <dimen name="ui_round_tab_h">44dp</dimen>
 </resources>

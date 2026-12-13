@@ -2,7 +2,7 @@
 
 > **这是两个 WorkBuddy 共享的唯一权威资料源。** 任何资料/方案/数据的变更，都必须 commit + push 到 `main`，对方 pull 后生效。**禁止把改动只留在本地**（详见 `HANDOFF.md` 的同步铁律）。
 >
-> 最后整理：2026-12-13 · 对应版本 v2.11.12-beta · 整理方：A 端（修复切页跳动）
+> 最后整理：2026-12-14 · 对应版本 v2.19.0-beta · 整理方：A 端（多套 UI 按设备自动切换）
 
 ---
 
@@ -15,7 +15,7 @@
 | 应用名 / 定位 | 短剧屋（红果短剧手表版，非官方开源客户端） |
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.hongguo.watch` |
-| 当前版本 | v2.12.0 / versionCode 56（**正式版**，`releases/latest` 指向它） |
+| 当前版本 | v2.19.0-beta / versionCode 71（**预发布**；线上正式版 v2.12.0 / code 56，`releases/latest` 仍指向它） |
 | 上游项目 | `jiabenguiyin/hongguo-watch`（原作者 张の梦想，GPL-3.0） |
 | 短剧屋更新群 | QQ 1139828358（本分支安装包只在此 + GitHub Releases 发布） |
 | 上游交流群 | QQ 1130845653（原作者维护，与短剧屋无关） |
@@ -43,6 +43,14 @@
 - 自动内核：手表/脆弱 SoC 优先 IJK+FFmpeg，其他设备默认 Media3。
 - **设备与屏幕形状板块**（`ui/DeviceInfo.kt` / `ui/DeviceActivity.kt`，2.12.4-beta 起合并）：`DeviceInfo.collect()` 只读平台 API 汇总设备与系统信息——形态走 `DeviceFormDetector`，系统走 `hasSystemFeature(type.watch)` + `UI_MODE_TYPE_WATCH` + `Build.VERSION.RELEASE`，分类纯函数 `classifyDevice/classifyOs/sdkCodename` 可 JVM 单测。设置主页「显示与交互」分区下新增「设备与屏幕形状」独立入口（`deviceShapeButton`），与「字体与亮度」平级。设备页 = 设备检测 + 屏幕形状合并板块：顶部自动识别结论；两层胶囊（手机/手表/其他 + Android/WearOS/其他）默认落在检测结果上，手动切换持久化到 `DeviceSelection`（SharedPreferences `device_selection`）；第三层「屏幕形状」胶囊（自动/圆形/方形）写回 `WatchDisplaySettings.shape` 即时保存生效；下方展示品牌/型号/硬件/架构/屏幕/系统版本/API 等级等详情。检测只读、失败回落「未知」，不申请额外权限。
   - ⚠️ **形态归口**：屏幕形状只在设备页改；`DisplaySettingsActivity`（字体与亮度）不再展示形状胶囊，其 `current.shape = initial.shape` 仅透传保留，"恢复默认"用 `WatchDisplaySettings().copy(shape = current.shape)` 避免覆盖设备页设置；设置主页 `displaySettingsStatus` 的默认判断也已去掉 shape。改这块务必三处一起看。
+
+### 2.2·B 多套 UI 按设备自动切换（v2.19.0-beta 起）
+- **UiVariant 档位**（`ui/UiVariant.kt`）：把「系统 / 设备 / 屏幕」归一成五档 `WEAR / ROUND / COMPACT / EXPANDED / STANDARD`，纯函数 `from()` 供 JVM 单测。优先级与 Android 资源限定符一致：WearOS/uiMode > 圆屏 > 紧凑小方屏 > 大屏 > 标准。
+- **多套同名 layout**：主界面 `activity_main`、设置页 `activity_settings` 除默认 `layout/` 外，另有 `layout-round/`（圆屏：更强四角避让 `ui_round_corner_guard`、更大头像、加高底栏）、`layout-sw600dp/`（大屏：宽松留白、加高底栏、更大头像）。同名资源 id 不变，ViewBinding 无需改；各套靠脚本从默认派生、只用 `@+id` 集合校验保证一致（66 + 47 个 id）。
+- **尺寸档位**：`values/dimens.xml` 基线 + `values-w192dp`（超小圆表）/`values-w240dp`（240–360dp 中等方表，本次新增）/`values-sw360dp`（手机）/`values-sw600dp`（平板）；圆屏新增专属 `ui_round_*` dimens（基础目录有默认声明，避免 MissingDefaultResource lint 错误）。
+- **列数自适应**：首页海报 `homePosterSpan`、瀑布 `waterfallSpan` 按档位取值（大屏 4/3，标准 3/2，手表·圆屏 2/2），替换原硬编码常量。
+- **关键修复**：`WatchDisplaySettings.withDisplayResources` 原来用空 `Configuration()`，手动缩放后会丢失 round/uiMode/orientation，导致档位与资源选择错乱；改为从当前 configuration 派生。
+- ⚠️ 资源限定符优先级：`sw`/`w` 高于 `round` 高于 `uiMode`。圆形 WearOS 表会被 `layout-round` 承接（`round` > `uiMode`），方形 WearOS 走默认布局。
 
 ### 2.3 播放与画质
 - 双内核：Media3 / IJK + FFmpeg；软解/硬解可选；双击播停、0.75–2 倍速、长按 2x、进度/亮度/音量手势、双指缩放、防误触锁定。
@@ -106,10 +114,10 @@
 | 项 | 值 |
 |---|---|
 | 最新正式版 | **`v2.12.0`**「正式版：新图标、全局动效、更新通道」，发布 2026-12-13（`releases/latest` 指向它） |
-| 最新预发布 | `v2.18.0-beta`「双击点赞来了：收藏改为点 ❤，点赞会记住口味」，发布 2026-12-14（Release 480605911，资产 `hongguo-watch-2.18.0-beta-universal.apk`，18,436,551 B；`v2.17.1-beta` 已被取代） |
-| 资产 | `hongguo-watch-2.12.0-universal.apk`，17.53 MB（含 armeabi-v7a + arm64-v8a） |
-| 本地交付 APK | `/workspace/短剧屋-v2.18.0-beta-双击点赞.apk`，18.44 MB（另有 v2.17.x、v2.12.0） |
-| SHA-256 | `e88f1dee7f4b235ec8228bd7ae677b9389b712fd425d957dab4dfd62ba3bebaa`（2.18.0-beta 资产） |
+| 最新预发布 | `v2.19.0-beta`「多套 UI 按设备自动切换」，发布 2026-12-14（A 端；`v2.18.0-beta` 及之前为 B 端刷剧线） |
+| 资产 | `hongguo-watch-2.19.0-beta-universal.apk`，18.46 MB（含 armeabi-v7a + arm64-v8a） |
+| 本地交付 APK | `/workspace/短剧屋-v2.19.0-beta-多套UI自动切换.apk`，18,459,308 B（另有 v2.18.0-beta、v2.12.0 正式版） |
+| SHA-256 | `dfd496acce8f31bd87e90d21029a9864153541db606a586ce0e42ec4cf947f42`（2.19.0-beta 资产） |
 | 签名指纹 SHA-256 | `33:B2:1E:34:D8:19:88:2B:C0:77:D9:0F:FF:82:5D:0A:59:F7:D7:C5:C2:FE:E4:2B:0F:DB:86:65:73:0D:17:60` |
 | 签名方案 | Releases/debug/无正式钥的 release 统一用 `signing/debug.keystore`（公开，可覆盖安装）；正式钥走 `WATCH_RELEASE_*` |
 | 校验文件 | 见 Release 资产与本文 SHA-256（dist 为本地临时目录，不入库） |

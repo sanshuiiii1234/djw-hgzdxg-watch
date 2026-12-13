@@ -126,7 +126,12 @@ class MainActivity : WatchDisplayActivity() {
     private var libraryEditMode = false
     private val librarySelectedIds = linkedSetOf<String>()
     private var libraryPosterSnapshot: List<HomeRow.Poster> = emptyList()
-    /** 当前网格列数：首页 3 列，收藏 / 历史 / 搜索 2 列。 */
+    /** 当前 UI 档位：决定布局资源之外的列数等密度参数。 */
+    private val uiVariant: UiVariant by lazy { UiVariant.of(this) }
+    /** 首页/瀑布列数：按设备档位自适应（大屏多列、手表/圆屏收窄）。 */
+    private val homeSpan: Int get() = uiVariant.homePosterSpan
+    private val flowSpan: Int get() = uiVariant.waterfallSpan
+    /** 当前网格列数：首页档位列数，收藏 / 历史 / 搜索为瀑布档位列数。 */
     private var posterSpan = HOME_POSTER_SPAN
     /** 库内搜索（顶栏时钟左侧放大镜）。 */
     private var librarySearchOpen = false
@@ -2130,25 +2135,25 @@ class MainActivity : WatchDisplayActivity() {
         val current = binding.seriesList.layoutManager
         when (layout) {
             PosterLayout.GRID -> {
-                if (current !is GridLayoutManager || current.spanCount != HOME_POSTER_SPAN) {
-                    posterSpan = HOME_POSTER_SPAN
+                if (current !is GridLayoutManager || current.spanCount != homeSpan) {
+                    posterSpan = homeSpan
                     swapLayoutManager(
-                        GridLayoutManager(this, HOME_POSTER_SPAN).apply {
+                        GridLayoutManager(this, homeSpan).apply {
                             spanSizeLookup = posterSpanLookup
                         },
                     )
                 } else {
-                    posterSpan = HOME_POSTER_SPAN
+                    posterSpan = homeSpan
                     current.spanSizeLookup = posterSpanLookup
                 }
             }
             PosterLayout.WATERFALL -> {
                 if (current !is StaggeredGridLayoutManager ||
-                    current.spanCount != WATERFALL_SPAN
+                    current.spanCount != flowSpan
                 ) {
                     swapLayoutManager(
                         StaggeredGridLayoutManager(
-                            WATERFALL_SPAN,
+                            flowSpan,
                             StaggeredGridLayoutManager.VERTICAL,
                         ).apply {
                             // 封面按原图比例撑高，关掉空隙补整，避免错落被抹平
@@ -2185,9 +2190,9 @@ class MainActivity : WatchDisplayActivity() {
                 adapter.itemCount > 0 &&
                 binding.seriesList.childCount == 0
             ) {
-                posterSpan = WATERFALL_SPAN
+                posterSpan = flowSpan
                 swapLayoutManager(
-                    GridLayoutManager(this, WATERFALL_SPAN).apply {
+                    GridLayoutManager(this, flowSpan).apply {
                         spanSizeLookup = posterSpanLookup
                     },
                 )
