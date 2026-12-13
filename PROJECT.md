@@ -60,6 +60,9 @@
   - **本机口味（2.15.0-beta）**：`data/SwipeTaste` 纯函数 + `SwipeTasteStore`（SharedPreferences，无需账号）。信号：看全剧 +3、收藏 +2/取消 −2、看完一集 +1、停留 ≥20s +0.4；快速划走不扣分。`rank()` 按题材亲和度 + 收藏加权 + 已看降权 + 轻微热度排序，每 6 部插一个探索位；冷启动 `tagScores` 为空时原样返回服务端顺序。标签由详情 `series.tags` 回填到卡片。
   - ⚠️ 加密流（bytevc/MediaCrypto）深度绑定 `PlayerActivity` 引擎，刷剧必须复用该 Activity，不可另起轻量播放器，否则加密流播不了。
 
+  - **点按手势（2.16.0-beta）**：刷剧不再走 `GestureDetector` 那套。`handleGesture` 在干净抬手时调 `handleSwipeTap()`，用 `data/SwipeTapGesture` 的 260ms 窗口区分单击与连击——第一击先挂起，窗口内再来一击即 `favoriteSwipeSeries()`（只加不减，已追过给轻提示），窗口过了才 `togglePlayPauseGesture()` 暂停/继续；收藏后静默 520ms 防连击余波又触发暂停。切剧/退出/销毁都会 `cancelSwipeTapPending()`，避免延迟的单击落到新剧上。刷剧时 `gestureLayer` 的 click 不再弹控件。普通播放器手势（单击唤控件、双击暂停）保持不变。
+  - **右栏收敛（2.16.0-beta）**：去掉分享入口（`swipeShareButton`/`shareCurrentSeries()`/`ic_swipe_share`），只留圆形封面、追剧、热度、评论；封面用 Coil `CircleCropTransformation` 裁圆，光靠 `clipToOutline` 在部分机型仍会画到描边外。
+
 ### 2.4 账号与同步（`docs/account-sync.md`）
 - 红果账号：扫码 / 手机号登录，凭据 Keystore 加密存 no-backup 目录；每账号独立 Room 库；登录后合并云端历史与收藏（按剧集去重，历史取更后集数）。
 - 自动同步默认开：前台恢复、播放进度、收藏变更触发云端读写；每次写入回读确认，失败保留可重试状态。
@@ -96,7 +99,7 @@
 | 项 | 值 |
 |---|---|
 | 最新正式版 | **`v2.12.0`**「正式版：新图标、全局动效、更新通道」，发布 2026-12-13（`releases/latest` 指向它） |
-| 最新预发布 | `v2.15.0-beta`「刷剧修复：剧库翻倍 + 全部按钮可点 + 越刷越懂你」，发布 2026-12-13（资产 `hongguo-watch-2.15.0-beta-universal.apk`，18,424,303 B；`v2.14.0-beta` 已被取代） |
+| 最新预发布 | `v2.16.0-beta`「刷剧手势改版：单击暂停、双击追剧」，发布 2026-12-13（资产 `hongguo-watch-2.16.0-beta-universal.apk`，18,424,603 B；`v2.15.0-beta` 已被取代） |
 | 资产 | `hongguo-watch-2.12.0-universal.apk`，17.53 MB（含 armeabi-v7a + arm64-v8a） |
 | 本地交付 APK | `/workspace/短剧屋-v2.12.0-正式版.apk`，17.53 MB |
 | SHA-256 | `314573f55ce9e99f785350a00922e8c41091e83f3982f2a4e7d2e6b52d8f9d80` |

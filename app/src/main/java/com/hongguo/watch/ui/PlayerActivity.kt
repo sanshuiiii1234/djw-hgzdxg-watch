@@ -54,6 +54,7 @@ import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import coil.load
+import coil.transform.CircleCropTransformation
 import com.hongguo.watch.BuildConfig
 import com.hongguo.watch.HongguoWatchApp
 import com.hongguo.watch.R
@@ -69,6 +70,7 @@ import com.hongguo.watch.data.SwipeFeedTab
 import com.hongguo.watch.data.SwipePager
 import com.hongguo.watch.data.SwipeQueue
 import com.hongguo.watch.data.SwipeTaste
+import com.hongguo.watch.data.SwipeTapGesture
 import com.hongguo.watch.data.SwipeTasteStore
 import com.hongguo.watch.data.cache.CacheQualityLabel
 import com.hongguo.watch.data.model.Episode
@@ -227,6 +229,11 @@ class PlayerActivity : WatchDisplayActivity() {
     private lateinit var swipeTaste: SwipeTasteStore
     /** 当前这部剧进来时的时间，用来判断「看了多久就走」。 */
     private var swipeEnteredAt = 0L
+    /** 点按链：第几次连击 + 上一次抬手时间 + 挂起的单击动作。 */
+    private var swipeTapChain = 0
+    private var swipeTapAt = 0L
+    private var swipeTapPending: Runnable? = null
+    private var swipeTapSuppressUntil = 0L
 
     private var episodeIds: List<String> = emptyList()
     private var episodeNumbers: List<Int> = emptyList()
@@ -932,14 +939,17 @@ class PlayerActivity : WatchDisplayActivity() {
                 override fun onDown(e: MotionEvent): Boolean = true
 
                 override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-                    if (locked || gestureMode != GestureMode.NONE) return false
+                    // 刷剧走自己的点按链（单击暂停 / 连击收藏），不用 GestureDetector 那套
+                    if (locked || swipeMode || gestureMode != GestureMode.NONE) return false
                     return binding.gestureLayer.performClick()
                 }
 
                 override fun onDoubleTap(e: MotionEvent): Boolean = true
 
                 override fun onDoubleTapEvent(e: MotionEvent): Boolean {
-                    if (e.actionMasked == MotionEvent.ACTION_UP && !locked && gestureMode == GestureMode.NONE) {
+                    if (!swipeMode && e.actionMasked == MotionEvent.ACTION_UP &&
+                        !locked && gestureMode == GestureMode.NONE
+                    ) {
                         togglePlayPauseGesture()
                     }
                     return true
@@ -951,7 +961,8 @@ class PlayerActivity : WatchDisplayActivity() {
                 if (unlockChipVisible) hideUnlockChip() else showUnlockChip(autoHide = true)
             } else if (binding.sheetScrim.visibility == View.VISIBLE) {
                 closeSheets()
-            } else {
+            } else if (!swipeMode) {
+                // 刷剧：单击只暂停，不再弹控件；点按由 handleSwipeTap 统一处理
                 toggleControls()
             }
         }
@@ -1439,7 +1450,12 @@ class PlayerActivity : WatchDisplayActivity() {
         when (action) {
             MotionEvent.ACTION_MOVE -> handleSwipe(event)
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (gestureMode == GestureMode.NONE && !tapCancelled) tapDetector.onTouchEvent(event)
+                val cleanTap = gestureMode == GestureMode.NONE && !tapCancelled
+                if (cleanTap && action == MotionEvent.ACTION_UP && swipeMode) {
+                    handleSwipeTap()
+                } else if (cleanTap) {
+                    tapDetector.onTouchEvent(event)
+                }
                 finishGesture(action == MotionEvent.ACTION_UP)
             }
         }
@@ -3966,7 +3982,6 @@ class PlayerActivity : WatchDisplayActivity() {
 
         binding.swipeFavButton.attachPressFeedback()
         binding.swipeCommentButton.attachPressFeedback()
-        binding.swipeShareButton.attachPressFeedback()
         binding.swipeFullButton.attachPressFeedback()
         binding.swipeChangeButton.attachPressFeedback()
         binding.swipeBack.attachPressFeedback()
@@ -3978,7 +3993,6 @@ class PlayerActivity : WatchDisplayActivity() {
         binding.swipeCommentButton.setOnClickListener {
             if (!locked) binding.commentsButton.performClick()
         }
-        binding.swipeShareButton.setOnClickListener { shareCurrentSeries() }
         binding.swipeExpand.setOnClickListener { toggleSwipeDescription() }
         binding.swipeTabRecommend.setOnClickListener { selectSwipeTab(SwipeFeedTab.RECOMMEND) }
         binding.swipeTabHot.setOnClickListener { selectSwipeTab(SwipeFeedTab.HOT) }
@@ -4094,7 +4108,14 @@ class PlayerActivity : WatchDisplayActivity() {
         binding.swipeExpand.text =
             getString(if (swipeDescExpanded) R.string.swipe_collapse else R.string.swipe_expand)
         val coverUrl = card?.cover.orEmpty().ifBlank { cover }
-        if (coverUrl.isNotBlank()) binding.swipeAvatar.load(CoverUrls.normalize(coverUrl))
+        if (coverUrl.isNotBlank()) {
+            // 右栏是圆形封面：必须在这里裁圆，光靠 clipToOutline 在部分机型上仍会画到描边外
+            binding.swipeAvatar.load(CoverUrls.normalize(coverUrl)) {
+                transformations(CircleCropTransformation())
+            }
+        } else {
+            binding.swipeAvatar.setImageDrawable(null)
+        }
         binding.swipeFavCount.text = ChaseUpdatePolicy.formatCollectCount(card?.collectCount ?: 0L)
         val heat = card?.heatText.orEmpty()
         binding.swipeHeatText.text = heat
@@ -4245,47 +4266,107 @@ class PlayerActivity : WatchDisplayActivity() {
         }
     }
 
+    /**
+     * 刷剧点按：单击暂停/继续，连击（≥2）收藏。
+     *
+     * 两者共用同一块画面，只能靠时间窗口区分：第一次抬手先挂 [SwipeTapGesture.WINDOW_MS]，
+     * 窗口内再抬一次就升级成收藏；窗口过了才落到暂停。收藏后静默两倍窗口，
+     * 免得连击的余波被当成新的单击又暂停一次。
+     */
+    private fun handleSwipeTap() {
+        if (!swipeMode || locked) return
+        val now = SystemClock.elapsedRealtime()
+        if (now < swipeTapSuppressUntil) return
+        // 上一击还挂着单击动作：撤掉，升级为连击
+        swipeTapPending?.let {
+            gestureHandler.removeCallbacks(it)
+            swipeTapPending = null
+        }
+        swipeTapChain = SwipeTapGesture.nextChain(swipeTapAt, now, swipeTapChain)
+        swipeTapAt = now
+        if (SwipeTapGesture.isFavorite(swipeTapChain)) {
+            swipeTapChain = 0
+            swipeTapSuppressUntil = now + SwipeTapGesture.suppressMs()
+            favoriteSwipeSeries()
+            return
+        }
+        val pending = Runnable {
+            swipeTapPending = null
+            swipeTapChain = 0
+            if (!isFinishing && !isDestroyed && swipeMode && !locked) togglePlayPauseGesture()
+        }
+        swipeTapPending = pending
+        gestureHandler.postDelayed(pending, SwipeTapGesture.WINDOW_MS)
+    }
+
+    private fun cancelSwipeTapPending() {
+        swipeTapPending?.let { gestureHandler.removeCallbacks(it) }
+        swipeTapPending = null
+        swipeTapChain = 0
+    }
+
     private fun toggleSwipeFavorite() {
+        if (swipeFavorited) setSwipeFavorite(false) else setSwipeFavorite(true)
+    }
+
+    /** 连击收藏：只加不减；已追过的剧只给个轻反馈，避免连击误取消。 */
+    private fun favoriteSwipeSeries() {
+        if (!swipeMode || seriesId.isBlank()) return
+        if (swipeFavorited) {
+            WatchMotion.bump(binding.swipeFavIcon)
+            showGestureHint(getString(R.string.swipe_fav_already))
+            return
+        }
+        setSwipeFavorite(true)
+    }
+
+    /** 收藏/取消的目标态明确传入，异步回来时再校验是否还是同一部剧。 */
+    private fun setSwipeFavorite(add: Boolean) {
         if (!swipeMode || swipeTransitioning || seriesId.isBlank()) return
         val id = seriesId
+        val title = seriesTitle
         val card = swipeCards.getOrNull(swipeIndex)
+        val tags = currentSwipeTags()
         lifecycleScope.launch {
-            val added = runCatching {
-                repo.toggleFavorite(
-                    seriesId = id,
-                    seriesTitle = seriesTitle,
-                    cover = cover,
-                    source = source,
-                    episodeCount = card?.episodeCount ?: 0,
-                )
-            }.getOrNull() ?: return@launch
+            val already = runCatching { repo.isFavorite(id) }.getOrDefault(false)
+            val added = if (already == add) {
+                already
+            } else {
+                runCatching {
+                    repo.toggleFavorite(
+                        seriesId = id,
+                        seriesTitle = title,
+                        cover = cover,
+                        source = source,
+                        episodeCount = card?.episodeCount ?: 0,
+                    )
+                }.getOrNull() ?: return@launch
+            }
+            // 期间可能已经滑到别的剧：不要再改图标和口味
+            if (!swipeMode || seriesId != id) return@launch
+            val changed = already != added
             swipeFavorited = added
-            learnSwipeTaste(
-                id = id,
-                tags = currentSwipeTags(),
-                weight = if (added) SwipeTaste.WEIGHT_FAVORITE else -SwipeTaste.WEIGHT_FAVORITE,
-                liked = added,
-            )
+            if (changed) {
+                learnSwipeTaste(
+                    id = id,
+                    tags = tags,
+                    weight = if (added) SwipeTaste.WEIGHT_FAVORITE else -SwipeTaste.WEIGHT_FAVORITE,
+                    liked = added,
+                )
+            }
             binding.swipeFavIcon.setImageResource(
                 if (added) R.drawable.ic_swipe_star_filled else R.drawable.ic_swipe_star_outline,
             )
             WatchMotion.bump(binding.swipeFavIcon)
             Toast.makeText(
                 this@PlayerActivity,
-                if (added) R.string.swipe_fav_added else R.string.swipe_fav_removed,
+                if (added) {
+                    if (changed) R.string.swipe_fav_added else R.string.swipe_fav_already
+                } else {
+                    R.string.swipe_fav_removed
+                },
                 Toast.LENGTH_SHORT,
             ).show()
-        }
-    }
-
-    private fun shareCurrentSeries() {
-        val text = getString(R.string.swipe_share_text, seriesTitle)
-        val send = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, text)
-        }
-        runCatching {
-            startActivity(Intent.createChooser(send, getString(R.string.swipe_share)))
         }
     }
 
@@ -4366,6 +4447,8 @@ class PlayerActivity : WatchDisplayActivity() {
      */
     private fun swipeTo(targetIndex: Int) {
         if (!swipeMode || swipeTransitioning || swipeCards.isEmpty()) return
+        // 挂起的单击不能落到新剧上
+        cancelSwipeTapPending()
         val normalized = SwipeQueue.normalize(targetIndex, swipeCards.size)
         if (normalized < 0 || normalized == swipeIndex) return
         swipeTransitioning = true
@@ -4526,6 +4609,7 @@ class PlayerActivity : WatchDisplayActivity() {
      */
     private fun exitSwipeToFullSeries() {
         if (!swipeMode) return
+        cancelSwipeTapPending()
         learnSwipeTaste(seriesId, currentSwipeTags(), SwipeTaste.WEIGHT_WATCH_FULL)
         swipeAnimator?.cancel()
         setSwipeChromeVisible(false)
@@ -4755,6 +4839,7 @@ class PlayerActivity : WatchDisplayActivity() {
         swipeFeedJob?.cancel()
         swipeMoreJob?.cancel()
         swipeAnimator?.cancel()
+        cancelSwipeTapPending()
         swipeAnimator = null
         loadingShowJob?.cancel()
         loadingProlongedJob?.cancel()

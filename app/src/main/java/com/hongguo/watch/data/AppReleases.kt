@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.16.0-beta",
+            date = "2026-12-13",
+            headline = "刷剧手势改版：单击暂停、双击追剧",
+            notes = listOf(
+                "单击画面暂停/继续，不再弹出控件面板",
+                "连击两下追剧（只加不减，已追过会轻提示），连击的余波不会再多触发一次暂停",
+                "右栏去掉分享，只留封面、追剧、热度、评论，小屏更好点",
+                "想调进度、清晰度或选集，点「看全剧」进普通播放；普通播放器手势不变",
+            ),
+        ),
+        AppRelease(
             versionName = "2.15.0-beta",
             date = "2026-12-13",
             headline = "刷剧修复：剧库翻倍 + 全部按钮可点 + 越刷越懂你",

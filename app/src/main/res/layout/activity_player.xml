@@ -324,35 +324,6 @@
                     android:textSize="9sp" />
             </LinearLayout>
 
-            <LinearLayout
-                android:id="@+id/swipeShareButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center_horizontal"
-                android:minHeight="42dp"
-                android:orientation="vertical"
-                android:paddingVertical="3dp">
-
-                <ImageView
-                    android:layout_width="23dp"
-                    android:layout_height="23dp"
-                    android:contentDescription="@string/swipe_cd_share"
-                    android:src="@drawable/ic_swipe_share" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
-                    android:gravity="center"
-                    android:maxLines="1"
-                    android:shadowColor="#99000000"
-                    android:shadowRadius="3"
-                    android:text="@string/swipe_share"
-                    android:textColor="#FFFFFFFF"
-                    android:textSize="9sp" />
-            </LinearLayout>
         </LinearLayout>
 
         <LinearLayout
