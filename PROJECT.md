@@ -33,8 +33,8 @@
   - ⚠️ **检查请求必须镜像优先**：`api.github.com` 国内手表直连必超时（曾导致「连不上更新服务」）。`API_MIRRORS` 用 `gh-proxy.com`（实测可代理 API 与 /releases 列表）；`ghfast.top`/`ghproxy.net` 只支持下载路径、对 API 返回 403，不可用于检查。`fetchLatestTag` 的 302 兜底同样走镜像。
 - **beta 通道（2.11.5-beta 起）**：`checkLatest(includePrerelease)` 两个入口分开——用户主动「检查更新」传 `true`，拉 `/releases` 列表并纳入 `prerelease` 版本（更新页标注「测试版」+ 稳定性提示）；启动静默检查传 `false`，仍走 `releases/latest` 只认正式版。**beta 永不主动弹窗**，只在主动检查时出现。挑选逻辑抽为 `pickBestRelease(json, includePrerelease)` 纯函数，由 `app/src/test/.../RemoteUpdateTest.kt` 覆盖（draft 跳过、同版本正式版优先、静默过滤 beta）。
 - **独立更新页**：`ui/UpdateActivity.kt` + `res/layout/activity_update.xml`，检查/下载/安装全流程在页面内，继承 `WatchDisplayActivity` 复用 `PageAnim` 自绘转场。
-- **下载器**：`data/UpdateApkInstaller.kt`，镜像优先、GitHub 直连兜底；显示「线路 n/m」；进度只增不减；600ms 节流速率采样 + 轻度平滑（`formatSpeed`）；下载前校验 size + SHA-256。
-- **后台保活**：`data/UpdateDownloadManager.kt`（应用级 StateFlow）、`data/UpdateDownloadService.kt`（前台服务 + 通知），切页/返回/锁屏不中断，重进自动恢复进度，通知栏显示百分比/速度/线路并可取消。
+- **下载器**：`data/UpdateApkInstaller.kt`，镜像优先、GitHub 直连兜底；显示「线路 n/m」；600ms 节流速率采样 + 轻度平滑（`formatSpeed`）；下载前校验 size + SHA-256；循环内进度最高 99%，校验通过才置 100。**进度语义（2.12.5-beta 修正）**：换线路时进度与速度诚实归零、重新累计，**不做"只增不减"**——旧 `maxOf` 保护会让进度卡在历史最高值，出现「100% 却仍在连接线路 3/4、速度还在变」的假象。规则抽为 `data/DownloadProgressRules.kt` 纯函数并单测覆盖。
+- **后台保活**：`data/UpdateDownloadManager.kt`（应用级 StateFlow）、`data/UpdateDownloadService.kt`（前台服务 + 通知），切页/返回/锁屏不中断，重进自动恢复进度，通知栏显示百分比/速度/线路并可取消。**取消语义（2.12.5-beta 修正）**：每轮下载持有**独立取消标志**（`activeCancel`）+ 自增 `runSeq` 轮次隔离；`cancel()` 置标志并 `UpdateApkInstaller.abortActiveDownload()` 断开底层连接，旧协程秒退、回调/结果凭 `isCurrentRun` 丢弃，杜绝"取消后旧任务续跑、再点又起第二个协程抢写 `.part`"。
 - **更新页信息**：更新内容、包大小、实时下载速度、金色对勾「已是最新」提示；进度大号高对比数字。
 
 ### 2.2 多端适配（单 APK）
@@ -78,7 +78,7 @@
 | 项 | 值 |
 |---|---|
 | 最新正式版 | **`v2.12.0`**「正式版：新图标、全局动效、更新通道」，发布 2026-12-13（`releases/latest` 指向它） |
-| 最新预发布 | `v2.12.4-beta`「设备与屏幕形状合并为独立板块」，本地已构建 2026-12-13（待推送/发布）；`v2.12.3-beta`「新增设备检测与设备页」已发布 |
+| 最新预发布 | `v2.12.5-beta`「修复下载进度卡 100% 与取消失效」，本地已构建 2026-12-13（待推送/发布）；`v2.12.4-beta`「设备与屏幕形状合并为独立板块」已发布 |
 | 资产 | `hongguo-watch-2.12.0-universal.apk`，17.53 MB（含 armeabi-v7a + arm64-v8a） |
 | 本地交付 APK | `/workspace/短剧屋-v2.12.0-正式版.apk`，17.53 MB |
 | SHA-256 | `314573f55ce9e99f785350a00922e8c41091e83f3982f2a4e7d2e6b52d8f9d80` |

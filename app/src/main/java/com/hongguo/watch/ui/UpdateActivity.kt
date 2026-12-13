@@ -20,6 +20,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.hongguo.watch.BuildConfig
 import com.hongguo.watch.R
 import com.hongguo.watch.data.AppReleases
+import com.hongguo.watch.data.DownloadProgressRules
 import com.hongguo.watch.data.LocalUpdate
 import com.hongguo.watch.data.RemoteUpdate
 import com.hongguo.watch.data.UpdateApkInstaller
@@ -240,10 +241,12 @@ class UpdateActivity : WatchDisplayActivity() {
     }
 
     private fun renderProgress(state: UpdateDownloadManager.State) {
-        val percent = state.percent.coerceIn(0, 100)
+        val completed = state.status == UpdateDownloadManager.Status.SUCCEEDED
+        val percent = DownloadProgressRules.displayPercent(state.percent, completed)
         binding.progressPercent.text = getString(R.string.update_percent_big, percent)
         binding.progressBar.progress = percent
-        binding.progressSpeed.text = if (state.speedBytesPerSec > 0L) {
+        val waiting = state.speedBytesPerSec <= 0L
+        binding.progressSpeed.text = if (!waiting) {
             getString(
                 R.string.update_download_speed,
                 UpdateApkInstaller.formatSpeed(state.speedBytesPerSec),
@@ -251,18 +254,18 @@ class UpdateActivity : WatchDisplayActivity() {
         } else {
             getString(R.string.update_download_speed_waiting)
         }
-        binding.progressDetail.text = if (
-            state.attemptTotal > 1 && state.attempt in 1..state.attemptTotal
-        ) {
-            getString(R.string.remote_update_download_connecting, state.attempt, state.attemptTotal)
-        } else if (state.totalBytes > 0L) {
-            getString(
-                R.string.remote_update_download_bytes,
-                formatMb(state.totalBytes * percent / 100L),
-                formatMb(state.totalBytes),
-            )
-        } else {
-            ""
+        // 只有「速度为 0」即真正在连接 / 刚换线路时才提示线路号；
+        // 一旦在下（速度 >0）就显示真实字节进度，避免"100% 却仍在连接线路"的自相矛盾。
+        binding.progressDetail.text = when {
+            waiting && state.attemptTotal > 1 && state.attempt in 1..state.attemptTotal ->
+                getString(R.string.remote_update_download_connecting, state.attempt, state.attemptTotal)
+            state.totalBytes > 0L ->
+                getString(
+                    R.string.remote_update_download_bytes,
+                    formatMb(state.totalBytes * percent / 100L),
+                    formatMb(state.totalBytes),
+                )
+            else -> ""
         }
     }
 

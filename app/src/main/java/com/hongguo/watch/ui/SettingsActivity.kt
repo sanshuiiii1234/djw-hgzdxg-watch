@@ -32,6 +32,7 @@ import com.hongguo.watch.R
 import com.hongguo.watch.data.AppContact
 import com.hongguo.watch.data.AppReleases
 import com.hongguo.watch.data.DiagUploader
+import com.hongguo.watch.data.DownloadProgressRules
 import com.hongguo.watch.data.LocalUpdate
 import com.hongguo.watch.data.PlaybackRoutePreference
 import com.hongguo.watch.data.RemoteUpdate
@@ -558,20 +559,32 @@ class SettingsActivity : WatchDisplayActivity() {
         val views = downloadProgressViews ?: return
         val activity = this
         if (activity.isFinishing) return
-        views.bar.progress = state.percent
-        views.label.text = if (state.attemptTotal > 1 && state.attempt in 1..state.attemptTotal) {
+        val waiting = state.speedBytesPerSec <= 0L
+        val percent = DownloadProgressRules.displayPercent(
+            state.percent,
+            state.status == UpdateDownloadManager.Status.SUCCEEDED,
+        )
+        views.bar.progress = percent
+        // 速度为 0（真正在连接 / 刚换线路）才提示线路号；在下时显示真实百分比。
+        views.label.text = if (waiting && state.attemptTotal > 1 && state.attempt in 1..state.attemptTotal) {
             getString(R.string.remote_update_download_connecting, state.attempt, state.attemptTotal)
         } else {
-            getString(R.string.remote_update_download_percent, state.percent)
+            getString(R.string.remote_update_download_percent, percent)
         }
-        views.detail.text = if (state.totalBytes > 0L) {
-            getString(
-                R.string.remote_update_download_bytes,
-                formatMb(state.totalBytes * state.percent / 100L),
-                formatMb(state.totalBytes),
-            )
-        } else {
-            ""
+        views.detail.text = buildString {
+            if (state.totalBytes > 0L) {
+                append(
+                    getString(
+                        R.string.remote_update_download_bytes,
+                        formatMb(state.totalBytes * percent / 100L),
+                        formatMb(state.totalBytes),
+                    ),
+                )
+            }
+            if (!waiting) {
+                if (isNotEmpty()) append(" · ")
+                append(UpdateApkInstaller.formatSpeed(state.speedBytesPerSec))
+            }
         }
     }
 

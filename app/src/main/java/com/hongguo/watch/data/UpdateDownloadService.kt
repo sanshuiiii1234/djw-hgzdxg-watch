@@ -110,11 +110,13 @@ class UpdateDownloadService : Service() {
 
         when (state.status) {
             UpdateDownloadManager.Status.DOWNLOADING -> {
-                val label = if (state.attemptTotal > 1 && state.attempt in 1..state.attemptTotal) {
+                val waiting = state.speedBytesPerSec <= 0L
+                val percent = DownloadProgressRules.displayPercent(state.percent, completed = false)
+                val label = if (waiting && state.attemptTotal > 1 && state.attempt in 1..state.attemptTotal) {
                     getString(R.string.remote_update_download_connecting, state.attempt, state.attemptTotal)
                 } else {
-                    val percentText = getString(R.string.remote_update_download_percent, state.percent)
-                    if (state.speedBytesPerSec > 0L) {
+                    val percentText = getString(R.string.remote_update_download_percent, percent)
+                    if (!waiting) {
                         getString(
                             R.string.remote_update_download_speed_inline,
                             percentText,
@@ -126,7 +128,7 @@ class UpdateDownloadService : Service() {
                 }
                 builder.setContentTitle(getString(R.string.remote_update_bg_title, state.versionName))
                     .setContentText(label)
-                    .setProgress(100, state.percent, false)
+                    .setProgress(100, percent, false)
                     .addAction(0, getString(R.string.remote_update_bg_cancel), cancelIntent)
             }
             UpdateDownloadManager.Status.SUCCEEDED,

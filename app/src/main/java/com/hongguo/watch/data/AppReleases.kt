@@ -26,6 +26,19 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.12.5-beta",
+            date = "2026-12-13",
+            headline = "修复下载进度卡 100% 与取消失效",
+            notes = listOf(
+                "修复换线路后进度仍停在历史最高值、显示 100% 却还在下载的问题",
+                "换线路时进度与速度诚实归零，重新累计，不再出现假 100%",
+                "修复点取消后旧下载仍在后台跑、速度还在变的问题",
+                "取消会立即断开连接，旧任务快速退出，不再重复下载",
+                "只有校验通过才算完成，下载中最多显示 99%",
+                "下载中显示真实字节进度，线路提示只在连接阶段出现",
+            ),
+        ),
+        AppRelease(
             versionName = "2.12.4-beta",
             date = "2026-12-13",
             headline = "设备与屏幕形状合并为独立板块",

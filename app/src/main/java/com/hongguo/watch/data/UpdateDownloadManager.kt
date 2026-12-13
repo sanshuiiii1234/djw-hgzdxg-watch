@@ -9,13 +9,21 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * 应用级后台下载管理器。
  *
  * 生命周期绑定 Application 进程而非某个 Activity：切页面、锁屏、按返回都不会中断下载。
  * 状态用 [StateFlow] 暴露，设置页 / 前台服务各自订阅，重新进入页面能恢复进度。
- * 换线路时下载器会回传 0%，这里保证进度只增不减，避免进度条倒跳。
+ *
+ * 状态机要点（修复历史 bug）：
+ * - **每轮下载持有独立取消标志**：旧轮不会被新一轮 `start()` 重置后又"复活"，
+ *   取消后旧协程一定退出，不会出现两个协程抢写同一个 `.part`；
+ * - **轮次隔离**：每轮分配自增 [runSeq]，旧轮的回调 / 结果一律丢弃，
+ *   不会把新一轮状态误标成失败；
+ * - **换线路诚实归零**：不再用 `maxOf` 做"只增不减"，换线路时进度与速度归零，
+ *   杜绝"进度 100% 却仍在连接线路 3/4、速度还在变"的假象。
  */
 object UpdateDownloadManager {
     enum class Status { IDLE, DOWNLOADING, SUCCEEDED, FAILED, CANCELLED, INSTALLING }
@@ -35,9 +43,15 @@ object UpdateDownloadManager {
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val cancelFlag = AtomicBoolean(false)
     private val _state = MutableStateFlow(State())
     val state: StateFlow<State> = _state.asStateFlow()
+
+    /** 轮次序号：每轮下载自增，旧轮回调凭此丢弃。 */
+    private val runSeq = AtomicLong(0)
+
+    /** 当前轮次的取消标志；旧轮持有自己的引用，不会被新一轮重置。 */
+    @Volatile
+    private var activeCancel: AtomicBoolean? = null
 
     private var eventSeq = 0L
 
@@ -50,7 +64,14 @@ object UpdateDownloadManager {
     /** 启动下载（幂等）：已在下载同一版本时直接返回。 */
     fun start(context: Context, release: RemoteUpdate.Release) {
         if (_state.value.status == Status.DOWNLOADING) return
-        cancelFlag.set(false)
+        // 终止上一轮残留协程：旧标志置位 + 关闭其连接（若仍在读）
+        activeCancel?.set(true)
+        UpdateApkInstaller.abortActiveDownload()
+
+        val myRun = runSeq.incrementAndGet()
+        val cancel = AtomicBoolean(false)
+        activeCancel = cancel
+
         emit(
             State(
                 status = Status.DOWNLOADING,
@@ -68,48 +89,73 @@ object UpdateDownloadManager {
                     url = release.downloadUrls.first(),
                     apkName = release.assetName,
                     versionName = release.versionName,
-                    cancel = cancelFlag,
+                    cancel = cancel,
                     urls = release.downloadUrls,
                     expectedSize = release.assetSize,
                     expectedSha256 = release.assetDigest,
                     onStage = { attempt, total ->
-                        val cur = _state.value
-                        if (cur.status == Status.DOWNLOADING) {
-                            emit(cur.copy(attempt = attempt, attemptTotal = total))
+                        if (isCurrentRun(myRun) && _state.value.status == Status.DOWNLOADING) {
+                            val cur = _state.value
+                            // 换线路：诚实把进度与速度归零，避免"只增不减"假 100%
+                            val reset = DownloadProgressRules.isNewLine(cur.attempt, attempt)
+                            emit(
+                                cur.copy(
+                                    attempt = attempt,
+                                    attemptTotal = total,
+                                    percent = if (reset) 0 else cur.percent,
+                                    speedBytesPerSec = if (reset) 0L else cur.speedBytesPerSec,
+                                ),
+                            )
                         }
                     },
                     onProgress = { raw ->
-                        val cur = _state.value
-                        if (cur.status == Status.DOWNLOADING) {
-                            val shown = maxOf(raw, cur.percent).coerceIn(0, 100)
+                        if (isCurrentRun(myRun) && _state.value.status == Status.DOWNLOADING) {
+                            val cur = _state.value
+                            val shown = DownloadProgressRules.clampPercent(raw)
                             if (shown != cur.percent) emit(cur.copy(percent = shown))
                         }
                     },
                     onSpeed = { bps ->
-                        val cur = _state.value
-                        if (cur.status == Status.DOWNLOADING && cur.speedBytesPerSec != bps) {
-                            emit(cur.copy(speedBytesPerSec = bps))
+                        if (isCurrentRun(myRun) && _state.value.status == Status.DOWNLOADING) {
+                            val cur = _state.value
+                            if (cur.speedBytesPerSec != bps) emit(cur.copy(speedBytesPerSec = bps))
                         }
                     },
                 )
             }
+            // 旧轮 / 已取消 / 已不是下载态：一律丢弃，避免污染新一轮
+            if (!isCurrentRun(myRun)) return@launch
             val cur = _state.value
-            if (cancelFlag.get() || cur.status != Status.DOWNLOADING) return@launch
+            if (cur.status != Status.DOWNLOADING) return@launch
             result.fold(
                 onSuccess = { file ->
-                    emit(cur.copy(status = Status.SUCCEEDED, percent = 100, apkPath = file.absolutePath))
+                    emit(
+                        cur.copy(
+                            status = Status.SUCCEEDED,
+                            percent = 100,
+                            speedBytesPerSec = 0L,
+                            apkPath = file.absolutePath,
+                        ),
+                    )
                 },
                 onFailure = { error ->
-                    emit(cur.copy(status = Status.FAILED, message = error.message))
+                    emit(cur.copy(status = Status.FAILED, speedBytesPerSec = 0L, message = error.message))
                 },
             )
         }
     }
 
-    /** 取消当前下载；download() 会在下一个读字节处中止并删除半成品。 */
+    private fun isCurrentRun(run: Long): Boolean = runSeq.get() == run
+
+    /**
+     * 取消当前下载：置取消标志 + 关闭底层连接，并立即落到 CANCELLED 终态。
+     * 旧协程凭自己的标志退出，回调/结果被 [isCurrentRun] 丢弃。
+     */
     fun cancel() {
         if (_state.value.status == Status.DOWNLOADING) {
-            cancelFlag.set(true)
+            activeCancel?.set(true)
+            UpdateApkInstaller.abortActiveDownload()
+            emit(_state.value.copy(status = Status.CANCELLED, speedBytesPerSec = 0L))
         }
     }
 
@@ -127,8 +173,15 @@ object UpdateDownloadManager {
         }
     }
 
+    /**
+     * 完全回到初始态。仅在非下载中时生效；顺手置位旧轮标志并断开连接，
+     * 确保任何残留协程快速退出，避免"取消后又续跑"。
+     */
     fun reset() {
-        cancelFlag.set(false)
+        if (_state.value.status == Status.DOWNLOADING) return
+        activeCancel?.set(true)
+        UpdateApkInstaller.abortActiveDownload()
+        activeCancel = null
         emit(State())
     }
 }

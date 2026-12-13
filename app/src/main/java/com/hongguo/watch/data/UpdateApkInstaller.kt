@@ -50,6 +50,21 @@ object UpdateApkInstaller {
         .followSslRedirects(true)
         .build()
 
+    /** 当前正在执行的更新包下载请求；取消时用来中断阻塞读，让协程快速退出。 */
+    @Volatile
+    private var activeCall: okhttp3.Call? = null
+
+    /**
+     * 中断正在进行的更新包下载（只影响更新下载，不影响播放缓存）。
+     * 关闭底层连接后 `read()` 会立即抛 IO，配合取消标志让协程秒退，
+     * 避免旧协程滞留继续写 `.part`。
+     */
+    fun abortActiveDownload() {
+        val call = activeCall
+        activeCall = null
+        runCatching { call?.cancel() }
+    }
+
     fun updatesDir(context: Context): File {
         val dir = File(context.filesDir, DIR_NAME)
         if (!dir.exists()) dir.mkdirs()
@@ -311,67 +326,74 @@ object UpdateApkInstaller {
             .build()
 
         try {
-            http.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    throw IllegalStateException("HTTP ${response.code}")
-                }
-                val body = response.body ?: throw IllegalStateException("空响应")
-                val declared = body.contentLength()
-                // 镜像若恒回短包（如 meali ~2KB），Content-Length 会先暴露，直接换源
-                if (expectedSize > 0L && declared > 0L && declared != expectedSize) {
-                    throw IllegalStateException("响应长度不匹配（$declared ≠ $expectedSize）")
-                }
-                val progressTotal = when {
-                    expectedSize > 0L -> expectedSize
-                    declared > 0L -> declared
-                    else -> -1L
-                }
-                body.byteStream().use { input ->
-                    FileOutputStream(partial).use { output ->
-                        val buf = ByteArray(16 * 1024)
-                        var complete = 0L
-                        var lastPercent = -1
-                        var lastTick = SystemClock.elapsedRealtime()
-                        var lastSampledBytes = 0L
-                        var smoothedSpeed = 0L
-                        while (true) {
-                            if (cancel.get()) {
-                                throw InterruptedException("cancelled")
-                            }
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            output.write(buf, 0, n)
-                            complete += n
-                            if (expectedSize > 0L && complete > expectedSize) {
-                                throw IllegalStateException("下载超出预期大小")
-                            }
-                            val percent = when {
-                                progressTotal > 0L ->
-                                    ((complete * 100L) / progressTotal).toInt().coerceIn(0, 100)
-                                else -> (complete / (256L * 1024L)).toInt().coerceIn(0, 99)
-                            }
-                            if (percent != lastPercent) {
-                                lastPercent = percent
-                                onProgress(percent)
-                            }
-                            // 按真实经过时间采样并轻度平滑，避免速度数字来回乱跳。
-                            val now = SystemClock.elapsedRealtime()
-                            val elapsed = now - lastTick
-                            if (elapsed >= SPEED_SAMPLE_MS) {
-                                val instant = (complete - lastSampledBytes) * 1000L / elapsed
-                                smoothedSpeed = if (smoothedSpeed <= 0L) {
-                                    instant
-                                } else {
-                                    (smoothedSpeed * 6 + instant * 4) / 10
+            val call = http.newCall(request)
+            activeCall = call
+            try {
+                call.execute().use { response ->
+                    if (!response.isSuccessful) {
+                        throw IllegalStateException("HTTP ${response.code}")
+                    }
+                    val body = response.body ?: throw IllegalStateException("空响应")
+                    val declared = body.contentLength()
+                    // 镜像若恒回短包（如 meali ~2KB），Content-Length 会先暴露，直接换源
+                    if (expectedSize > 0L && declared > 0L && declared != expectedSize) {
+                        throw IllegalStateException("响应长度不匹配（$declared ≠ $expectedSize）")
+                    }
+                    val progressTotal = when {
+                        expectedSize > 0L -> expectedSize
+                        declared > 0L -> declared
+                        else -> -1L
+                    }
+                    body.byteStream().use { input ->
+                        FileOutputStream(partial).use { output ->
+                            val buf = ByteArray(16 * 1024)
+                            var complete = 0L
+                            var lastPercent = -1
+                            var lastTick = SystemClock.elapsedRealtime()
+                            var lastSampledBytes = 0L
+                            var smoothedSpeed = 0L
+                            while (true) {
+                                if (cancel.get()) {
+                                    throw InterruptedException("cancelled")
                                 }
-                                onSpeed(smoothedSpeed)
-                                lastTick = now
-                                lastSampledBytes = complete
+                                val n = input.read(buf)
+                                if (n < 0) break
+                                output.write(buf, 0, n)
+                                complete += n
+                                if (expectedSize > 0L && complete > expectedSize) {
+                                    throw IllegalStateException("下载超出预期大小")
+                                }
+                                val percent = when {
+                                    progressTotal > 0L ->
+                                        // 循环内最高 99%：只有校验通过后才允许 100%
+                                        ((complete * 100L) / progressTotal).toInt().coerceIn(0, 99)
+                                    else -> (complete / (256L * 1024L)).toInt().coerceIn(0, 99)
+                                }
+                                if (percent != lastPercent) {
+                                    lastPercent = percent
+                                    onProgress(percent)
+                                }
+                                // 按真实经过时间采样并轻度平滑，避免速度数字来回乱跳。
+                                val now = SystemClock.elapsedRealtime()
+                                val elapsed = now - lastTick
+                                if (elapsed >= SPEED_SAMPLE_MS) {
+                                    val instant = (complete - lastSampledBytes) * 1000L / elapsed
+                                    smoothedSpeed = if (smoothedSpeed <= 0L) {
+                                        instant
+                                    } else {
+                                        (smoothedSpeed * 6 + instant * 4) / 10
+                                    }
+                                    onSpeed(smoothedSpeed)
+                                    lastTick = now
+                                    lastSampledBytes = complete
+                                }
                             }
+                            output.flush()
                         }
-                        output.flush()
                     }
                 }
+            } finally {
+                if (activeCall === call) activeCall = null
             }
         } catch (error: Exception) {
             partial.delete()
