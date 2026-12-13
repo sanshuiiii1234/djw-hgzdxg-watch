@@ -3169,11 +3169,19 @@ class MainActivity : WatchDisplayActivity() {
             // 老用户补种只做一次：以前在 App 里看过/收藏过的题材直接算口味
             runCatching { seedSwipeTasteOnce() }
             val taste = container.swipeTaste.profile()
+            // 登录红果账号时，服务端推荐流已经按账号画像个性化：别再用本机权重盖掉它
+            val personalized = container.redfruitAccount.isLoggedIn()
             val cached = withContext(Dispatchers.IO) {
                 runCatching { container.homeFeedCache.read(HomeCategory.ID_RECOMMEND) }.getOrNull()
             }
             val cachedCards = cached
-                ?.let { SwipeTaste.rank(SwipeFeed.fromSeries(it.items), taste) }
+                ?.let {
+                    SwipeTaste.rank(
+                        SwipeFeed.fromSeries(it.items),
+                        taste,
+                        trustServerOrder = personalized,
+                    )
+                }
                 .orEmpty()
             if (cachedCards.size >= SWIPE_INSTANT_MIN) {
                 launchSwipePlayer(
@@ -3183,13 +3191,14 @@ class MainActivity : WatchDisplayActivity() {
                     session = cached?.sessionId.orEmpty(),
                     hasMore = true,
                     fromCache = true,
+                    personalized = personalized,
                 )
                 return@launch
             }
             Toast.makeText(this@MainActivity, R.string.swipe_loading, Toast.LENGTH_SHORT).show()
             // 只拉第一页：10 来部够先刷起来，剩下的播放器后台续
             val batch = SwipeFeedLoader.firstPage(repo)
-            val cards = SwipeTaste.rank(batch.cards, taste)
+            val cards = SwipeTaste.rank(batch.cards, taste, trustServerOrder = personalized)
             if (cards.isEmpty()) {
                 Toast.makeText(this@MainActivity, R.string.swipe_empty, Toast.LENGTH_SHORT).show()
                 return@launch
@@ -3201,6 +3210,7 @@ class MainActivity : WatchDisplayActivity() {
                 session = batch.sessionId,
                 hasMore = batch.hasMore,
                 fromCache = false,
+                personalized = personalized,
             )
         }
     }
@@ -3213,6 +3223,7 @@ class MainActivity : WatchDisplayActivity() {
         session: String,
         hasMore: Boolean,
         fromCache: Boolean,
+        personalized: Boolean,
     ) {
         startActivity(
             Intent(this, PlayerActivity::class.java).apply {
@@ -3258,6 +3269,8 @@ class MainActivity : WatchDisplayActivity() {
                 putExtra(PlayerActivity.EXTRA_SWIPE_FEED_TAB, SwipeFeedTab.RECOMMEND.name)
                 // 缓存起播：播放器要先拉一次最新首页替换旧内容
                 putExtra(PlayerActivity.EXTRA_SWIPE_FEED_FROM_CACHE, fromCache)
+                // 账号推荐：服务端已个性化，播放器续页别再按本机口味重排
+                putExtra(PlayerActivity.EXTRA_SWIPE_PERSONALIZED, personalized)
             },
         )
     }

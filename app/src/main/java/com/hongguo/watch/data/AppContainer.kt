@@ -27,7 +27,7 @@ class AppContainer(context: Context) {
     val repository = ContentRepository(
         appSource = AppSourceClient(
             context = appContext,
-            commentListAuthProvider = {
+            accountAuthProvider = {
                 redfruitAccount.commentListAuthOrNull()?.let { it.cookieHeader to it.token }
             },
         ),

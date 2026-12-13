@@ -73,12 +73,17 @@ object SwipeTaste {
      * 按口味重排；[exploreEvery] 个位置插一张低分卡做探索，
      * 防止越刷越窄。最后再做一次题材打散，最多连排 [MAX_SAME_GENRE_RUN] 部。
      * 条数、去重都不变。
+     *
+     * [trustServerOrder] 用于已登录账号：红果服务端拿账号画像排过一次了，
+     * 本机只做题材打散，不再按本地权重覆盖官方顺序。
      */
     fun rank(
         cards: List<SwipeCard>,
         profile: SwipeTasteProfile,
         exploreEvery: Int = 6,
+        trustServerOrder: Boolean = false,
     ): List<SwipeCard> {
+        if (trustServerOrder) return diversify(cards)
         if (cards.size <= 1 ||
             (profile.tagScores.isEmpty() && profile.liked.isEmpty() && profile.seen.isEmpty())
         ) {

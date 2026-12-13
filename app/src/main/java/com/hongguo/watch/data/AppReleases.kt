@@ -26,6 +26,18 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.17.1-beta",
+            date = "2026-12-14",
+            headline = "登录后刷剧：红果按你的账号推荐，不再当游客",
+            notes = listOf(
+                "登录红果账号后，刷剧推荐流会带上你的账号身份，由红果服务端按观看/收藏画像推荐，和官方 App 同一套",
+                "已登录时不再用本机口味覆盖官方排序，只保留「同题材最多连排 2 部」的打散",
+                "未登录仍然用本机口味兜底；登录后也不会再额外插本机找的同题材，避免和官方推荐打架",
+                "热榜、漫剧频道保持榜单本身的顺序，不再被本机口味重排",
+                "账号推荐请求失败会自动退回游客推荐，不会因为登录态反而刷不出内容",
+            ),
+        ),
+        AppRelease(
             versionName = "2.17.0-beta",
             date = "2026-12-14",
             headline = "秒进刷剧 + 越刷越懂你：同题材推荐来了",

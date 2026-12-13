@@ -230,6 +230,8 @@ class PlayerActivity : WatchDisplayActivity() {
     private var swipeFillJob: Job? = null
     /** 从首页缓存起播：进播放器后先拉一次最新首页替换。 */
     private var swipeFeedFromCache = false
+    /** 剧单来自登录账号的推荐流：服务端已个性化，续页不再按本机口味重排。 */
+    private var swipePersonalized = false
     /** 本机的题材口味档案：越刷越准，不依赖账号。 */
     private lateinit var swipeTaste: SwipeTasteStore
     /** 当前这部剧进来时的时间，用来判断「看了多久就走」。 */
@@ -413,6 +415,7 @@ class PlayerActivity : WatchDisplayActivity() {
         if (swipeMode) {
             swipeTaste = appContainer.swipeTaste
             swipeFeedFromCache = intent.getBooleanExtra(EXTRA_SWIPE_FEED_FROM_CACHE, false)
+            swipePersonalized = intent.getBooleanExtra(EXTRA_SWIPE_PERSONALIZED, false)
             swipeFeedPage = intent.getIntExtra(EXTRA_SWIPE_FEED_PAGE, 1)
             swipeFeedOffset = intent.getIntExtra(EXTRA_SWIPE_FEED_OFFSET, 0)
             swipeFeedSession = intent.getStringExtra(EXTRA_SWIPE_FEED_SESSION).orEmpty()
@@ -4321,7 +4324,10 @@ class PlayerActivity : WatchDisplayActivity() {
                 val fresh = SwipeFeedLoader.firstPage(repo, tab)
                 if (!isAlive(tab)) return@launch
                 if (fresh.cards.isNotEmpty()) {
-                    mergeSwipeCards(SwipeTaste.rank(fresh.cards, taste), swipeIndex + 2)
+                    mergeSwipeCards(
+                        SwipeTaste.rank(fresh.cards, taste, trustServerOrder = keepServerOrder(tab)),
+                        swipeIndex + 2,
+                    )
                     applySwipeCursor(fresh)
                 }
             }
@@ -4342,11 +4348,16 @@ class PlayerActivity : WatchDisplayActivity() {
                     swipeHasMore = false
                     break
                 }
-                mergeSwipeCards(SwipeTaste.rank(batch.cards, taste), swipeCards.size)
+                mergeSwipeCards(
+                    SwipeTaste.rank(batch.cards, taste, trustServerOrder = keepServerOrder(tab)),
+                    swipeCards.size,
+                )
                 applySwipeCursor(batch)
                 pages++
             }
             if (!isAlive(tab)) return@launch
+            // 账号推荐已经由服务端按画像算过，不再叠一层本机同题材补位
+            if (keepServerOrder(tab)) return@launch
             // 同题材频道：口味越明确，越会多几条「像你爱看的」
             val similar = runCatching {
                 SwipeInterest.gather(
@@ -4362,6 +4373,13 @@ class PlayerActivity : WatchDisplayActivity() {
 
     private fun isAlive(tab: SwipeFeedTab): Boolean =
         !isFinishing && !isDestroyed && swipeMode && swipeFeedTab == tab
+
+    /**
+     * 是否保持服务端顺序：
+     * 登录账号的推荐流（服务端按画像个性化）、以及热榜/漫剧频道（本身有排序）。
+     */
+    private fun keepServerOrder(tab: SwipeFeedTab): Boolean =
+        tab != SwipeFeedTab.RECOMMEND || swipePersonalized
 
     /** 后台补卡：去重后插在当前部之后，当前索引不动，相邻封面立即刷新。 */
     private fun mergeSwipeCards(fresh: List<SwipeCard>, insertAfter: Int) {
@@ -4504,7 +4522,11 @@ class PlayerActivity : WatchDisplayActivity() {
             updateSwipeTabUi(tab)
             // 只拉第一页：切频道也要快，缺的量播放器后台补
             val batch = SwipeFeedLoader.firstPage(repo, tab)
-            val cards = SwipeTaste.rank(batch.cards, swipeTaste.profile())
+            val cards = SwipeTaste.rank(
+                batch.cards,
+                swipeTaste.profile(),
+                trustServerOrder = keepServerOrder(tab),
+            )
             // 先确认首部真的能取到详情，失败就不动当前剧单，频道高亮也退回去
             val firstPlayable = cards.isNotEmpty() &&
                 cards.first().id.isNotBlank() &&
@@ -5036,6 +5058,8 @@ class PlayerActivity : WatchDisplayActivity() {
         const val EXTRA_SWIPE_FEED_TAB = "swipe_feed_tab"
         /** 这次剧单来自首页缓存：进播放器后先拉一次最新首页替换。 */
         const val EXTRA_SWIPE_FEED_FROM_CACHE = "swipe_feed_from_cache"
+        /** 剧单来自登录账号的推荐流：服务端已按画像个性化。 */
+        const val EXTRA_SWIPE_PERSONALIZED = "swipe_personalized"
         /** DEBUG：启动后自动打开评论 sheet（仅 BuildConfig.DEBUG）。 */
         const val EXTRA_DEBUG_OPEN_COMMENTS = "debug_open_comments"
         /** DEBUG：评论加载后自动打开首张附图/贴纸全屏（仅 BuildConfig.DEBUG）。 */

@@ -141,4 +141,37 @@ class SwipeTasteTest {
         assertEquals("liked", ranked.first().id)
         assertEquals("seen", ranked.last().id)
     }
+
+    @Test
+    fun `account recommendation keeps the server order`() {
+        val cards = listOf(
+            card("first", listOf("古装")),
+            card("second", listOf("悬疑")),
+            card("third", listOf("甜宠")),
+        )
+        val profile = SwipeTasteProfile(
+            tagScores = mapOf("甜宠" to 9f, "悬疑" to 4f),
+            liked = setOf("third"),
+        )
+        // 本地口味会把 third 顶到最前；账号推荐必须尊重服务端顺序
+        assertEquals(
+            listOf("first", "second", "third"),
+            SwipeTaste.rank(cards, profile, trustServerOrder = true).map { it.id },
+        )
+    }
+
+    @Test
+    fun `account recommendation still breaks genre runs`() {
+        val cards = (1..6).map { card("s$it", listOf("甜宠")) } +
+            (1..3).map { card("x$it", listOf("悬疑")) }
+        val ranked = SwipeTaste.rank(cards, SwipeTasteProfile(), trustServerOrder = true)
+        var run = 0
+        var last: String? = null
+        ranked.forEach { c ->
+            val g = SwipeTags.primary(c)
+            if (g != null && g == last) run++ else { last = g; run = 1 }
+            assertTrue("同一题材连排过长：$run", run <= SwipeTaste.MAX_SAME_GENRE_RUN)
+        }
+        assertEquals(9, ranked.size)
+    }
 }

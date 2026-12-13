@@ -57,10 +57,11 @@ class AppSourceClient(
     context: Context,
     private val client: OkHttpClient = defaultClient(),
     /**
-     * 登录后把账号 Cookie/Token 并入评论列表，才能带回 `user_digged`。
+     * 登录后的账号 Cookie/Token。
+     * 评论列表用它带回 `user_digged`；推荐流用它让服务端按账号画像个性化。
      * 返回 `cookieHeader` to `token`；游客为 null。
      */
-    private val commentListAuthProvider: () -> Pair<String, String>? = { null },
+    private val accountAuthProvider: () -> Pair<String, String>? = { null },
 ) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val signer = Signer()
@@ -212,36 +213,60 @@ class AppSourceClient(
             ),
         )
         if (sessionId.isNotBlank()) values["session_id"] = sessionId
+        // 登录态先带账号 Cookie：红果服务端会按这个账号的观看/收藏画像推荐，
+        // 和官方 App 的「猜你喜欢」同一套。失败或未登录再退回游客身份。
+        val account = accountCookies()
+        val cookieAttempts = if (account != null) listOf(account, emptyMap()) else listOf(emptyMap())
         var last: Exception? = null
-        for (host in FEED_HOSTS) {
-            try {
-                val signed = signer.sign("https://$host/reading/bookapi/bookmall/tab/v1/", values)
-                val root = JSONObject(execute(signed))
-                if (root.optInt("code", -1) != 0) {
-                    throw IllegalStateException("推荐暂不可用（code=${root.optInt("code")}）")
+        for (cookies in cookieAttempts) {
+            for (host in FEED_HOSTS) {
+                try {
+                    val signed = signer.sign("https://$host/reading/bookapi/bookmall/tab/v1/", values)
+                    val root = JSONObject(execute(signed, cookies))
+                    if (root.optInt("code", -1) != 0) {
+                        throw IllegalStateException("推荐暂不可用（code=${root.optInt("code")}）")
+                    }
+                    val tab = root.optJSONObject("data")?.optJSONArray("tab_item")?.objects()
+                        ?.firstOrNull { it.str("tab_type") == "16" || it.optInt("tab_type") == 16 }
+                        ?: throw IllegalStateException("推荐数据格式已变化")
+                    val items = parseBookmallTab(root)
+                    if (items.isEmpty()) throw IllegalStateException("推荐未返回可播放剧集")
+                    val rawCount = rawBookmallVideoCount(root).coerceAtLeast(items.size)
+                    val nextOffset = offset + maxOf(1, rawCount)
+                    val nextSession = tab.str("session_id").ifBlank { sessionId }
+                    // 官方 feed 的 has_more 常为 false 仍有新片；有内容且未触顶就允许续页
+                    val hasMore = page < 50 && items.isNotEmpty()
+                    return CatalogPage(
+                        items = items,
+                        page = page,
+                        hasMore = hasMore,
+                        nextOffset = nextOffset,
+                        sessionId = nextSession,
+                    )
+                } catch (e: Exception) {
+                    last = e
                 }
-                val tab = root.optJSONObject("data")?.optJSONArray("tab_item")?.objects()
-                    ?.firstOrNull { it.str("tab_type") == "16" || it.optInt("tab_type") == 16 }
-                    ?: throw IllegalStateException("推荐数据格式已变化")
-                val items = parseBookmallTab(root)
-                if (items.isEmpty()) throw IllegalStateException("推荐未返回可播放剧集")
-                val rawCount = rawBookmallVideoCount(root).coerceAtLeast(items.size)
-                val nextOffset = offset + maxOf(1, rawCount)
-                val nextSession = tab.str("session_id").ifBlank { sessionId }
-                // 官方 feed 的 has_more 常为 false 仍有新片；有内容且未触顶就允许续页
-                val hasMore = page < 50 && items.isNotEmpty()
-                return CatalogPage(
-                    items = items,
-                    page = page,
-                    hasMore = hasMore,
-                    nextOffset = nextOffset,
-                    sessionId = nextSession,
-                )
-            } catch (e: Exception) {
-                last = e
             }
         }
         throw IllegalStateException(last?.message ?: "推荐暂时无法加载", last)
+    }
+
+    /**
+     * 账号态 Cookie：设备登记 + 登录会话。
+     * 推荐流带上它，服务端才能按账号画像个性化；游客返回 null。
+     */
+    private fun accountCookies(): Map<String, String>? {
+        val auth = accountAuthProvider() ?: return null
+        val cookies = registerCookies().toMutableMap()
+        for (part in auth.first.split(';')) {
+            val piece = part.trim()
+            val eq = piece.indexOf('=')
+            if (eq <= 0) continue
+            val name = piece.substring(0, eq).trim()
+            val value = piece.substring(eq + 1).trim()
+            if (name.isNotEmpty() && value.isNotEmpty()) cookies[name] = value
+        }
+        return cookies.ifEmpty { null }
     }
 
     /**
@@ -1227,7 +1252,7 @@ class AppSourceClient(
             throw DanmakuIdentityException("设备未登记，无法读取弹幕")
         }
         val cookies = registerCookies().toMutableMap()
-        val accountAuth = commentListAuthProvider()
+        val accountAuth = accountAuthProvider()
         if (accountAuth != null) {
             // 账号 sessionid=… 等；覆盖同名设备 cookie，保证列表带回 user_digged。
             for (part in accountAuth.first.split(';')) {
@@ -1285,7 +1310,7 @@ class AppSourceClient(
                 identity.cookies.entries.joinToString("; ") { "${it.key}=${it.value}" },
             )
         }
-        val accountToken = commentListAuthProvider()?.second.orEmpty()
+        val accountToken = accountAuthProvider()?.second.orEmpty()
         if (accountToken.isNotBlank()) {
             builder.header("X-Tt-Token", accountToken)
         }
