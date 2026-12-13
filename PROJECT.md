@@ -48,12 +48,13 @@
 - 双内核：Media3 / IJK + FFmpeg；软解/硬解可选；双击播停、0.75–2 倍速、长按 2x、进度/亮度/音量手势、双指缩放、防误触锁定。
 - 画质五档 360/480/540/720/1080；脆弱 SoC 且内存 ≤192MB 时有效上限锁 480p。
 - **bytevc2（H.266）实验开关**：默认关闭，仅本机注册对应解码器时生效、强制最高 720p；**红魔 11 Pro+ 无系统 VVC/bytevc2 MediaCodec，字节私有 so 第三方不可调，故该机无法开启**；无解码器时回落 720p HEVC/AVC，不黑屏。
-- **刷剧模式（沉浸式短剧流，2.13.0-beta 新增）**：底栏第 2 个 Tab「刷剧」→ `MainActivity.startSwipeMode()` 拉推荐流 `repo.recommend()`，经 `data/SwipeQueue.kt` 纯函数 `sanitize` 生成 seriesId 剧单（过滤空/去重/上限 30），以 `PlayerActivity` + `EXTRA_SWIPE_MODE`/`EXTRA_SWIPE_SERIES_IDS` 启动。
-  - **每部只播首集**：`prepareSwipeCurrent()` 拉当前部 detail 取首集，`episodeIds` 只留 1 条；播完（`onEpisodeCompleted()`）不是连播下一集，而是 `swipeNext()` 换下一部。
-  - **手势**：`classifyGesture` 在 `swipeMode` 下把竖向为主的滑动判为 `GestureMode.SWIPE_DRAMA`，抬手按阈值（`touchSlop×4`）上下滑切剧；横向滑动仍走原亮度/音量/进度。`swipeTo()` 复用跨季切换的整段重置（`releasePlayer`+`resetPlaybackRecoveryState` 等），带 `swipeTransitioning` 防抖。
-  - **循环语义**：`SwipeQueue.nextIndex` 末部循环回首部（抖音式无限刷），`previousIndex` 首部停住（下滑不跳末部）。
-  - **看全剧**：`watchFullButton` → `exitSwipeToFullSeries()` 退出刷剧、拉全部集按普通连播重开，并恢复选集轮盘。
-  - **隔离性**：刷剧 UI 收掉选集/评论/缓存控件、禁用选集轮盘；普通播放路径（不带 `EXTRA_SWIPE_MODE`）完全不受影响。`swipeIndex` 存入 `onSaveInstanceState` 供进程重建恢复。
+- **刷剧模式（沉浸式短剧流；2.13 新增，2.14.0-beta 重做为抖音式跟手翻页）**：底栏第 2 个 Tab「刷剧」→ `MainActivity.startSwipeMode()` 拉推荐流，`data/SwipeFeed.fromSeries` 把剧名/封面/简介/集数/收藏数/热度随 Intent 同序带入（`EXTRA_SWIPE_TITLES` 等数组），滑动时下一部封面立刻能画，不必等接口。
+  - **跟手翻页**：`applySwipeDrag` 把 `playerView`/`ijkTexture`/`danmakuOverlay`/`swipeChrome`/`swipeCoverLayer` 整页 `translationY=dy`，下一部/上一部封面页（`swipeNextCard`/`swipePrevCard`）按同一位移公式从上下补位；`data/SwipePager.decide` 纯函数判定翻页（过 16% 屏高，或 320ms 内且超 3×slop 的轻扫），`animateSwipeOffset` 240ms `DecelerateInterpolator(1.6f)` 落位，首/末部用 `dragWithEdgeResistance(0.26)` 阻尼。
+  - **落位不闪黑**：动画到位先 `showSwipeCover(目标封面)` 盖住整屏，再 `setSwipeOffset(0)` 归零，随后 `swipeTo()` 拉详情换源；首帧回调或 9s 超时 `hideSwipeCover()` 淡出，切剧失败会还原文案层，避免标题与画面错位。
+  - **信息层**：右侧封面/追剧（`repo.toggleFavorite` 落本地库）/热度/评论（复用播放器评论面板）/分享（系统 chooser）；底部剧名 + 集数 chip + 两行简介（超 42 字给「展开」）+「看全剧 / 换一部」；顶部频道「推荐 / 热榜 / 漫剧」分别走 `repo.recommend`、`repo.rank("hot-drama")`、`repo.rank("hot-comic-drama")`，切换前先验证首部详情，失败保留当前剧单并还原高亮。
+  - **画面策略**：`applySwipeFillAspect` 按视频比例自动选 FILL（比屏幕更竖的短剧铺满）或 FIT（横屏素材留边），只改内存 `resizeMode`，退出刷剧还原用户原设置。
+  - **播放语义**：每部只播首集（`prepareSwipeCurrent`），播完（`onEpisodeCompleted`）直接换下一部；`SwipeQueue.nextIndex` 末部循环回首部、`previousIndex` 首部停住；`swipeIndex` 存 `onSaveInstanceState`，`swipeTransitioning`/`swipeSettling` 双层防抖。
+  - **看全剧**：`exitSwipeToFullSeries()` 退出刷剧、拉全部集按普通连播重开，并恢复选集轮盘与画面比例；普通播放路径（不带 `EXTRA_SWIPE_MODE`）完全不受影响。
   - ⚠️ 加密流（bytevc/MediaCrypto）深度绑定 `PlayerActivity` 引擎，刷剧必须复用该 Activity，不可另起轻量播放器，否则加密流播不了。
 
 ### 2.4 账号与同步（`docs/account-sync.md`）
@@ -92,7 +93,7 @@
 | 项 | 值 |
 |---|---|
 | 最新正式版 | **`v2.12.0`**「正式版：新图标、全局动效、更新通道」，发布 2026-12-13（`releases/latest` 指向它） |
-| 最新预发布 | `v2.13.0-beta`「新增刷剧：像刷短视频一样刷短剧」，发布 2026-12-13（`v2.12.6-beta`「按压回弹重做，全局动效提速」已被取代） |
+| 最新预发布 | `v2.14.0-beta`「刷剧重做：跟手翻页 + 抖音式信息层」，发布 2026-12-13（资产 `hongguo-watch-2.14.0-beta-universal.apk`，18,418,187 B；`v2.13.0-beta` 已被取代） |
 | 资产 | `hongguo-watch-2.12.0-universal.apk`，17.53 MB（含 armeabi-v7a + arm64-v8a） |
 | 本地交付 APK | `/workspace/短剧屋-v2.12.0-正式版.apk`，17.53 MB |
 | SHA-256 | `314573f55ce9e99f785350a00922e8c41091e83f3982f2a4e7d2e6b52d8f9d80` |

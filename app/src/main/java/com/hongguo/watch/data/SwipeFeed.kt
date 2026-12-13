@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.hongguo.watch.data
+
+import com.hongguo.watch.data.model.Series
+
+/**
+ * 刷剧流里的一张卡：只够画出「下一部」封面页的剧名/封面/简介，
+ * 真正起播仍由详情接口补齐，避免滑到一半才开始请求封面。
+ */
+data class SwipeCard(
+    val id: String,
+    val title: String = "",
+    val cover: String = "",
+    val description: String = "",
+    val episodeCount: Int = 0,
+    val collectCount: Long = 0L,
+    val heatText: String = "",
+)
+
+/**
+ * 刷剧卡片的纯数据转换：入口页把推荐/榜单结果一次带进播放器，
+ * 播放器不再为「下一张卡长什么样」多发一轮请求。
+ */
+object SwipeFeed {
+
+    fun fromSeries(items: List<Series>): List<SwipeCard> = items
+        .asSequence()
+        .filter { it.id.isNotBlank() }
+        .map {
+            SwipeCard(
+                id = it.id,
+                title = it.title,
+                cover = it.cover,
+                description = it.description,
+                episodeCount = it.episodeCount,
+                collectCount = it.collectCount,
+                heatText = it.heatText,
+            )
+        }
+        .distinctBy { it.id }
+        .toList()
+
+    /**
+     * 由 Intent 里的并行数组还原卡片。以 ids 为准，任何可选数组缺失或长度不足
+     * 都只让对应字段留空，不抛异常、不丢剧。
+     */
+    fun merge(
+        ids: List<String>?,
+        titles: List<String>? = null,
+        covers: List<String>? = null,
+        descriptions: List<String>? = null,
+        episodeCounts: IntArray? = null,
+        collectCounts: LongArray? = null,
+        heatTexts: List<String>? = null,
+    ): List<SwipeCard> {
+        val safeIds = ids.orEmpty()
+        return safeIds.mapIndexed { index, id ->
+            SwipeCard(
+                id = id,
+                title = titles?.getOrNull(index).orEmpty(),
+                cover = covers?.getOrNull(index).orEmpty(),
+                description = descriptions?.getOrNull(index).orEmpty(),
+                episodeCount = episodeCounts?.getOrNull(index) ?: 0,
+                collectCount = collectCounts?.getOrNull(index) ?: 0L,
+                heatText = heatTexts?.getOrNull(index).orEmpty(),
+            )
+        }
+    }
+}

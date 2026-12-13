@@ -26,6 +26,116 @@
             android:importantForAccessibility="no" />
     </androidx.core.widget.NestedScrollView>
 
+    <!--
+      刷剧卡片页：位于视频层之下，随手指从上下露出。
+      上滑时下一部在下方就位；下滑时上一部在上方就位。
+    -->
+    <FrameLayout
+        android:id="@+id/swipePrevCard"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/swipePrevCover"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:importantForAccessibility="no"
+            android:scaleType="centerCrop" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/bg_swipe_card_scrim" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|start"
+            android:orientation="vertical"
+            android:paddingStart="12dp"
+            android:paddingEnd="60dp"
+            android:paddingBottom="44dp">
+
+            <TextView
+                android:id="@+id/swipePrevTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:shadowColor="#99000000"
+                android:shadowDy="1"
+                android:shadowRadius="3"
+                android:textColor="@color/text_primary"
+                android:textSize="@dimen/watch_title"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/swipePrevMeta"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="#B3FFFFFF"
+                android:textSize="9sp" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <FrameLayout
+        android:id="@+id/swipeNextCard"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/swipeNextCover"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:importantForAccessibility="no"
+            android:scaleType="centerCrop" />
+
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="@drawable/bg_swipe_card_scrim" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|start"
+            android:orientation="vertical"
+            android:paddingStart="12dp"
+            android:paddingEnd="60dp"
+            android:paddingBottom="44dp">
+
+            <TextView
+                android:id="@+id/swipeNextTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:shadowColor="#99000000"
+                android:shadowDy="1"
+                android:shadowRadius="3"
+                android:textColor="@color/text_primary"
+                android:textSize="@dimen/watch_title"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/swipeNextMeta"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="#B3FFFFFF"
+                android:textSize="9sp" />
+        </LinearLayout>
+    </FrameLayout>
+
     <!-- Media3 默认路径（TextureView） -->
     <androidx.media3.ui.PlayerView
         android:id="@+id/playerView"
@@ -57,6 +167,30 @@
         android:focusable="false"
         android:importantForAccessibility="no" />
 
+    <!-- 刷剧切剧遮罩：动画落位到新一部时先盖封面，首帧出来再淡出，避免黑屏闪 -->
+    <FrameLayout
+        android:id="@+id/swipeCoverLayer"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@android:color/black"
+        android:visibility="gone">
+
+        <ImageView
+            android:id="@+id/swipeCoverImage"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="@null"
+            android:importantForAccessibility="no"
+            android:scaleType="centerCrop" />
+
+        <ProgressBar
+            android:id="@+id/swipeCoverSpinner"
+            android:layout_width="26dp"
+            android:layout_height="26dp"
+            android:layout_gravity="center"
+            android:indeterminateTint="@color/accent" />
+    </FrameLayout>
+
     <View
         android:id="@+id/gestureLayer"
         android:layout_width="match_parent"
@@ -66,6 +200,389 @@
         android:contentDescription="@string/cd_player_controls"
         android:elevation="1dp"
         android:focusable="true" />
+
+    <!--
+      刷剧信息层（随页滑动）：底左文案 + 底右竖排操作。
+      容器不吃触摸，只有子按钮可点。
+    -->
+    <FrameLayout
+        android:id="@+id/swipeChrome"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/swipeRail"
+            android:layout_width="58dp"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|end"
+            android:layout_marginEnd="2dp"
+            android:layout_marginBottom="26dp"
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
+
+            <ImageView
+                android:id="@+id/swipeAvatar"
+                android:layout_width="32dp"
+                android:layout_height="32dp"
+                android:layout_marginBottom="5dp"
+                android:background="@drawable/bg_swipe_avatar"
+                android:clipToOutline="true"
+                android:contentDescription="@string/swipe_cd_series_cover"
+                android:padding="1.5dp"
+                android:scaleType="centerCrop" />
+
+            <LinearLayout
+                android:id="@+id/swipeFavButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_horizontal"
+                android:minHeight="42dp"
+                android:orientation="vertical"
+                android:paddingVertical="3dp">
+
+                <ImageView
+                    android:id="@+id/swipeFavIcon"
+                    android:layout_width="23dp"
+                    android:layout_height="23dp"
+                    android:contentDescription="@string/swipe_cd_fav"
+                    android:src="@drawable/ic_swipe_star_outline" />
+
+                <TextView
+                    android:id="@+id/swipeFavCount"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:ellipsize="end"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:shadowColor="#99000000"
+                    android:shadowRadius="3"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="9sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/swipeHeatBox"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_horizontal"
+                android:minHeight="42dp"
+                android:orientation="vertical"
+                android:paddingVertical="3dp">
+
+                <ImageView
+                    android:layout_width="23dp"
+                    android:layout_height="23dp"
+                    android:contentDescription="@string/swipe_cd_heat"
+                    android:src="@drawable/ic_swipe_heat" />
+
+                <TextView
+                    android:id="@+id/swipeHeatText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:ellipsize="end"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:shadowColor="#99000000"
+                    android:shadowRadius="3"
+                    android:textColor="#E6FFFFFF"
+                    android:textSize="9sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/swipeCommentButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_horizontal"
+                android:minHeight="42dp"
+                android:orientation="vertical"
+                android:paddingVertical="3dp">
+
+                <ImageView
+                    android:layout_width="23dp"
+                    android:layout_height="23dp"
+                    android:contentDescription="@string/swipe_cd_comment"
+                    android:src="@drawable/ic_comment" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:shadowColor="#99000000"
+                    android:shadowRadius="3"
+                    android:text="@string/swipe_comment"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="9sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/swipeShareButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_horizontal"
+                android:minHeight="42dp"
+                android:orientation="vertical"
+                android:paddingVertical="3dp">
+
+                <ImageView
+                    android:layout_width="23dp"
+                    android:layout_height="23dp"
+                    android:contentDescription="@string/swipe_cd_share"
+                    android:src="@drawable/ic_swipe_share" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:shadowColor="#99000000"
+                    android:shadowRadius="3"
+                    android:text="@string/swipe_share"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="9sp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/swipeCaption"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom|start"
+            android:orientation="vertical"
+            android:paddingStart="12dp"
+            android:paddingTop="4dp"
+            android:paddingEnd="62dp"
+            android:paddingBottom="26dp">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/swipeTitle"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:maxWidth="118dp"
+                    android:shadowColor="#99000000"
+                    android:shadowDy="1"
+                    android:shadowRadius="4"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/watch_title"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/swipeChip"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="5dp"
+                    android:background="@drawable/bg_swipe_chip"
+                    android:maxLines="1"
+                    android:paddingHorizontal="4dp"
+                    android:paddingVertical="1dp"
+                    android:textColor="@color/accent"
+                    android:textSize="8sp"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/swipeDesc"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:ellipsize="end"
+                android:lineSpacingExtra="2dp"
+                android:maxLines="2"
+                android:shadowColor="#99000000"
+                android:shadowRadius="3"
+                android:textColor="#D9FFFFFF"
+                android:textSize="10sp" />
+
+            <TextView
+                android:id="@+id/swipeExpand"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:paddingVertical="2dp"
+                android:text="@string/swipe_expand"
+                android:textColor="#A6FFFFFF"
+                android:textSize="9sp"
+                android:visibility="gone" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="7dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <LinearLayout
+                    android:id="@+id/swipeFullButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:background="@drawable/bg_swipe_cta"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="12dp">
+
+                    <ImageView
+                        android:layout_width="12dp"
+                        android:layout_height="12dp"
+                        android:contentDescription="@null"
+                        android:importantForAccessibility="no"
+                        android:src="@drawable/ic_swipe_play" />
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="3dp"
+                        android:text="@string/swipe_watch_full"
+                        android:textColor="#1A1200"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/swipeChangeButton"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:layout_marginStart="7dp"
+                    android:background="@drawable/bg_swipe_ghost"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:paddingHorizontal="12dp"
+                    android:text="@string/swipe_change"
+                    android:textColor="@color/text_primary"
+                    android:textSize="12sp" />
+            </LinearLayout>
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- 刷剧顶部：分类频道（推荐/热榜/漫剧），切换即换一条流 -->
+    <LinearLayout
+        android:id="@+id/swipeTopTabs"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_swipe_top_scrim"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:paddingBottom="8dp"
+        android:paddingTop="4dp"
+        android:visibility="gone">
+
+        <LinearLayout
+            android:id="@+id/swipeTabRecommend"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingHorizontal="9dp"
+            android:paddingTop="6dp">
+
+            <TextView
+                android:id="@+id/swipeTabRecommendText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/swipe_tab_recommend"
+                android:textColor="@color/text_primary"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <View
+                android:id="@+id/swipeTabRecommendLine"
+                android:layout_width="14dp"
+                android:layout_height="2dp"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_swipe_tab_underline" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/swipeTabHot"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingHorizontal="9dp"
+            android:paddingTop="6dp">
+
+            <TextView
+                android:id="@+id/swipeTabHotText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/swipe_tab_hot"
+                android:textColor="#A6FFFFFF"
+                android:textSize="13sp" />
+
+            <View
+                android:id="@+id/swipeTabHotLine"
+                android:layout_width="14dp"
+                android:layout_height="2dp"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_swipe_tab_underline"
+                android:visibility="invisible" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:id="@+id/swipeTabComic"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingHorizontal="9dp"
+            android:paddingTop="6dp">
+
+            <TextView
+                android:id="@+id/swipeTabComicText"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/swipe_tab_comic"
+                android:textColor="#A6FFFFFF"
+                android:textSize="13sp" />
+
+            <View
+                android:id="@+id/swipeTabComicLine"
+                android:layout_width="14dp"
+                android:layout_height="2dp"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_swipe_tab_underline"
+                android:visibility="invisible" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <ImageView
+        android:id="@+id/swipeBack"
+        android:layout_width="34dp"
+        android:layout_height="34dp"
+        android:layout_gravity="top|start"
+        android:background="@drawable/bg_player_pill"
+        android:contentDescription="@string/back"
+        android:padding="7dp"
+        android:scaleType="centerInside"
+        android:src="@drawable/ic_swipe_back"
+        android:visibility="gone" />
 
     <!-- 控件隐藏时贴物理底边；勿加 bottomMargin 圆角上浮（0.4.31 回归） -->
     <ProgressBar

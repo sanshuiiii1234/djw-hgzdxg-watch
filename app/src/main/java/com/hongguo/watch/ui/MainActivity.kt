@@ -3159,10 +3159,10 @@ class MainActivity : WatchDisplayActivity() {
                 return@launch
             }
             Toast.makeText(this@MainActivity, R.string.swipe_loading, Toast.LENGTH_SHORT).show()
-            val ids = runCatching { repo.recommend(page = 1).items.map { it.id } }
+            val cards = runCatching { repo.recommend(page = 1).items }
                 .getOrDefault(emptyList())
-                .let { com.hongguo.watch.data.SwipeQueue.sanitize(it) }
-            if (ids.isEmpty()) {
+                .let { com.hongguo.watch.data.SwipeFeed.fromSeries(it) }
+            if (cards.isEmpty()) {
                 Toast.makeText(this@MainActivity, R.string.swipe_empty, Toast.LENGTH_SHORT).show()
                 return@launch
             }
@@ -3171,7 +3171,32 @@ class MainActivity : WatchDisplayActivity() {
                     putExtra(PlayerActivity.EXTRA_SWIPE_MODE, true)
                     putStringArrayListExtra(
                         PlayerActivity.EXTRA_SWIPE_SERIES_IDS,
-                        ArrayList(ids),
+                        ArrayList(cards.map { it.id }),
+                    )
+                    // 卡片元数据一并带入：滑动时「下一部」的封面/剧名立刻可见
+                    putStringArrayListExtra(
+                        PlayerActivity.EXTRA_SWIPE_TITLES,
+                        ArrayList(cards.map { it.title }),
+                    )
+                    putStringArrayListExtra(
+                        PlayerActivity.EXTRA_SWIPE_COVERS,
+                        ArrayList(cards.map { it.cover }),
+                    )
+                    putStringArrayListExtra(
+                        PlayerActivity.EXTRA_SWIPE_DESCRIPTIONS,
+                        ArrayList(cards.map { it.description }),
+                    )
+                    putStringArrayListExtra(
+                        PlayerActivity.EXTRA_SWIPE_HEATS,
+                        ArrayList(cards.map { it.heatText }),
+                    )
+                    putExtra(
+                        PlayerActivity.EXTRA_SWIPE_EPISODE_COUNTS,
+                        cards.map { it.episodeCount }.toIntArray(),
+                    )
+                    putExtra(
+                        PlayerActivity.EXTRA_SWIPE_COLLECT_COUNTS,
+                        cards.map { it.collectCount }.toLongArray(),
                     )
                 },
             )

@@ -1,7 +1,11 @@
 package com.hongguo.watch.ui
 
+import android.animation.Animator
+import android.animation.AnimatorListenerAdapter
+import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
 import android.media.AudioManager
@@ -14,14 +18,18 @@ import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
 import android.graphics.Rect
+import android.graphics.Typeface
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.TouchDelegate
 import android.view.View
 import android.view.ViewConfiguration
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
+import android.widget.TextView
 import android.widget.Toast
 import androidx.annotation.OptIn
 import androidx.lifecycle.Lifecycle
@@ -49,10 +57,14 @@ import coil.load
 import com.hongguo.watch.BuildConfig
 import com.hongguo.watch.HongguoWatchApp
 import com.hongguo.watch.R
+import com.hongguo.watch.data.ChaseUpdatePolicy
 import com.hongguo.watch.data.CoverUrls
 import com.hongguo.watch.data.NoPlayableRenditionException
 import com.hongguo.watch.data.SettingsStore
 import com.hongguo.watch.data.StreamSelection
+import com.hongguo.watch.data.SwipeCard
+import com.hongguo.watch.data.SwipeFeed
+import com.hongguo.watch.data.SwipePager
 import com.hongguo.watch.data.SwipeQueue
 import com.hongguo.watch.data.cache.CacheQualityLabel
 import com.hongguo.watch.data.model.Episode
@@ -183,10 +195,23 @@ class PlayerActivity : WatchDisplayActivity() {
     private var swipeMode = false
     /** 刷剧剧单（seriesId 列表）；普通模式为空。 */
     private var swipeSeriesIds: List<String> = emptyList()
+    /** 剧单卡片：带剧名/封面/简介/收藏数，够画「下一部」封面页。 */
+    private var swipeCards: List<SwipeCard> = emptyList()
     /** 当前在剧单中的位置。 */
     private var swipeIndex = 0
     /** 切剧防抖：一次上/下滑只切一部，避免惯性连切。 */
     private var swipeTransitioning = false
+    /** 当前频道：推荐 / 热榜 / 漫剧。 */
+    private var swipeFeedTab = SwipeFeedTab.RECOMMEND
+    private var swipeFeedJob: Job? = null
+    /** 跟手位移/回弹动画；落位动画期间不再接收新手势。 */
+    private var swipeAnimator: ValueAnimator? = null
+    private var swipeSettling = false
+    private var swipeFavorited = false
+    private var swipeDescExpanded = false
+    private var swipeCoverHideJob: Job? = null
+    /** 刷剧临时改成「竖屏铺满」，退出时还原用户原来的画面比例。 */
+    private var swipeSavedResizeMode: VideoResizeMode? = null
 
     private var episodeIds: List<String> = emptyList()
     private var episodeNumbers: List<Int> = emptyList()
@@ -286,6 +311,9 @@ class PlayerActivity : WatchDisplayActivity() {
 
     private enum class GestureMode { NONE, BOOST, PINCH, PAN, SEEK, BRIGHTNESS, VOLUME, SWIPE_DRAMA }
 
+    /** 刷剧顶部频道：推荐 / 热榜 / 漫剧。 */
+    private enum class SwipeFeedTab { RECOMMEND, HOT, COMIC }
+
     private var gestureMode = GestureMode.NONE
     /** 刷剧竖滑过程中累计的 dy（手指相对按下点），抬手时判定切上一部/下一部。 */
     private var swipeDramaDy = 0f
@@ -336,9 +364,27 @@ class PlayerActivity : WatchDisplayActivity() {
         }.getOrDefault(SeriesSource.APP)
         offlineOnly = intent.getBooleanExtra(EXTRA_OFFLINE_ONLY, false)
         swipeMode = intent.getBooleanExtra(EXTRA_SWIPE_MODE, false) && !offlineOnly
+        swipeCards = if (swipeMode) {
+            SwipeFeed.merge(
+                ids = intent.getStringArrayListExtra(EXTRA_SWIPE_SERIES_IDS),
+                titles = intent.getStringArrayListExtra(EXTRA_SWIPE_TITLES),
+                covers = intent.getStringArrayListExtra(EXTRA_SWIPE_COVERS),
+                descriptions = intent.getStringArrayListExtra(EXTRA_SWIPE_DESCRIPTIONS),
+                episodeCounts = intent.getIntArrayExtra(EXTRA_SWIPE_EPISODE_COUNTS),
+                collectCounts = intent.getLongArrayExtra(EXTRA_SWIPE_COLLECT_COUNTS),
+                heatTexts = intent.getStringArrayListExtra(EXTRA_SWIPE_HEATS),
+            )
+        } else {
+            emptyList()
+        }
         swipeSeriesIds = if (swipeMode) {
-            SwipeQueue.sanitize(intent.getStringArrayListExtra(EXTRA_SWIPE_SERIES_IDS).orEmpty())
-        } else emptyList()
+            // 以去重后的 id 顺序为准，卡片跟着同一顺序裁一遍，避免错位
+            val ids = SwipeQueue.sanitize(swipeCards.map { it.id })
+            swipeCards = ids.mapNotNull { id -> swipeCards.firstOrNull { it.id == id } }
+            ids
+        } else {
+            emptyList()
+        }
         // 内存不足重建时恢复刷剧进度；正常旋转走 onConfigurationChanged 不重建。
         if (swipeMode && savedInstanceState != null) {
             swipeIndex = SwipeQueue.normalize(
@@ -425,6 +471,7 @@ class PlayerActivity : WatchDisplayActivity() {
                     finish()
                     return@launch
                 }
+                updateSwipeChrome()
             } else if (offlineOnly) {
                 binding.commentsButton.visibility = View.GONE
                 val cachedEpisodes = offlineCacheEpisodes(videoCache.listReady(), seriesId)
@@ -696,6 +743,7 @@ class PlayerActivity : WatchDisplayActivity() {
             onApplied = { pad ->
                 chromeSafePad = pad
                 applyRoundPlayerChrome()
+                if (swipeMode) applySwipeSafeInsets()
                 if (::binding.isInitialized) {
                     updateDanmakuRegion()
                     rebuildDanmakuSchedule(danmakuSession?.currentItems().orEmpty())
@@ -1366,6 +1414,8 @@ class PlayerActivity : WatchDisplayActivity() {
         val dy = event.y - downY
         val slop = touchSlop.toFloat()
         if (gestureMode == GestureMode.NONE) {
+            // 翻页动画/拉数据期间不接新手势，避免连滑两页
+            if (swipeMode && (swipeSettling || swipeTransitioning)) return
             if (PlayerGestureArbiter.shouldCancelLongPress(dx, dy, slop)) {
                 cancelLongPressArm()
                 cancelTap()
@@ -1425,12 +1475,9 @@ class PlayerActivity : WatchDisplayActivity() {
                 binding.volumeMeter.visibility = View.VISIBLE
             }
             GestureMode.SWIPE_DRAMA -> {
-                // 只跟踪位移给一个方向提示，抬手时由 finishGesture 判定切剧
+                // 整页跟手：视频、文案、右栏一起上下走，下一部封面从底部补位
                 swipeDramaDy = dy
-                showGestureHint(
-                    getString(if (dy < 0) R.string.swipe_hint_up else R.string.swipe_hint_down),
-                    autoHide = false,
-                )
+                applySwipeDrag(dy)
             }
             else -> Unit
         }
@@ -1471,6 +1518,7 @@ class PlayerActivity : WatchDisplayActivity() {
         val target = scrubTarget
         val wasDrama = gestureMode == GestureMode.SWIPE_DRAMA
         val dramaDy = swipeDramaDy
+        val gestureMs = touchDownTime?.let { SystemClock.uptimeMillis() - it } ?: 0L
         endSpeedBoost()
         gestureMode = GestureMode.NONE
         touchDownTime = null
@@ -1480,11 +1528,9 @@ class PlayerActivity : WatchDisplayActivity() {
             seekActive(target)
             saveProgress(force = true)
         }
-        // 刷剧竖滑抬手：滑过阈值才切剧，避免轻碰误触；取消事件(commitSeek=false)不切。
-        if (commitSeek && wasDrama && swipeMode) {
-            val threshold = (touchSlop * 4).coerceAtLeast(24)
-            if (dramaDy <= -threshold) swipeNext()
-            else if (dramaDy >= threshold) swipePrevious()
+        // 刷剧竖滑抬手：过阈值或快速轻扫才翻页；取消事件(commitSeek=false)只回弹不切
+        if (wasDrama && swipeMode) {
+            if (commitSeek) settleSwipe(dramaDy, gestureMs) else animateSwipeOffset(dramaDy, 0f) {}
         }
         swipeDramaDy = 0f
         if (controlsVisible) scheduleHideControls()
@@ -1618,6 +1664,8 @@ class PlayerActivity : WatchDisplayActivity() {
     private fun showControls(autoHide: Boolean) {
         if (locked) return
         controlsVisible = true
+        // 刷剧叠层让位：控件栏与右栏/文案不同时出现，避免小屏打架
+        setSwipeChromeVisible(false)
         val overlay = binding.controlsOverlay
         val wasVisible = overlay.visibility == View.VISIBLE
         overlay.visibility = View.VISIBLE
@@ -1640,6 +1688,7 @@ class PlayerActivity : WatchDisplayActivity() {
         ensureSheetScrimConsistent()
         if (binding.sheetScrim.visibility == View.VISIBLE) return
         controlsVisible = false
+        if (swipeMode) setSwipeChromeVisible(!locked)
         val overlay = binding.controlsOverlay
         if (overlay.visibility == View.VISIBLE && WatchMotion.enabled()) {
             // 控制栏淡出后再收起，点屏幕唤出时不会"啪"地闪一下
@@ -2096,6 +2145,22 @@ class PlayerActivity : WatchDisplayActivity() {
     }
 
     @OptIn(UnstableApi::class)
+    /**
+     * 刷剧形态的画面策略：竖屏短剧铺满（裁掉少量上下），横屏素材仍留黑边完整显示。
+     * 只改内存里的 resizeMode，退出刷剧时还原用户设置，不污染偏好。
+     */
+    private fun applySwipeFillAspect(videoWidth: Int, videoHeight: Int) {
+        if (!swipeMode || videoWidth <= 0 || videoHeight <= 0) return
+        val viewWidth = binding.playerView.width
+        val viewHeight = binding.playerView.height
+        if (viewWidth <= 0 || viewHeight <= 0) return
+        val videoAspect = videoWidth.toFloat() / videoHeight
+        val viewAspect = viewWidth.toFloat() / viewHeight
+        // 比屏幕更"竖"的视频铺满；比屏幕更"横"的留边，避免把横屏素材裁成一条
+        val target = if (videoAspect < viewAspect) VideoResizeMode.FILL else VideoResizeMode.FIT
+        if (resizeMode != target) resizeMode = target
+    }
+
     private fun applyVideoTransform() {
         val mode = media3ResizeMode(resizeMode)
         if (binding.playerView.resizeMode != mode) binding.playerView.resizeMode = mode
@@ -2598,15 +2663,15 @@ class PlayerActivity : WatchDisplayActivity() {
         val episodeNumber = episodeNumbers.getOrNull(episodeIndex) ?: (episodeIndex + 1)
         val requestedSeriesId = seriesId
         val requestedIndex = episodeIndex
-        if (swipeMode) {
-            updateSwipeTitle()
-        } else {
+        // 刷剧模式的标题在底部文案里，顶栏不参与；普通模式仍显示「正在播放」
+        if (!swipeMode) {
             binding.playerTitle.text = getString(R.string.playing_now, seriesTitle, episodeNumber)
             binding.playerTitle.isSelected = true
         }
         binding.retryButton.visibility = View.GONE
         setLoadingIndicator(visible = true, immediate = true)
-        if (!locked) showControls(autoHide = false)
+        // 刷剧起播不弹控件栏：否则会盖住底部文案与右栏
+        if (!locked && !swipeMode) showControls(autoHide = false)
 
         // 取消上一次取流，避免快速切集时旧结果覆盖当前集
         playJob?.cancel()
@@ -2969,6 +3034,7 @@ class PlayerActivity : WatchDisplayActivity() {
                 override fun onFirstFrame() {
                     if (token != playGeneration) return
                     videoFrameRendered = true
+                    hideSwipeCover()
                     firstFrameWatchJob?.cancel()
                     PlayerDiagLog.markFirstFrame()
                     if (softDecodePreferred && softPlayStartedAtElapsedMs <= 0L) {
@@ -3015,6 +3081,7 @@ class PlayerActivity : WatchDisplayActivity() {
 
                 override fun onVideoSize(width: Int, height: Int, sarNum: Int, sarDen: Int) {
                     updateDecodedVideoQuality(width, height, token)
+                    applySwipeFillAspect(width, height)
                     PlayerDiagLog.i(
                         "video size ${width}x$height sar=$sarNum:$sarDen mode=$resizeMode zoom=${videoTransform.zoom}",
                     )
@@ -3154,6 +3221,7 @@ class PlayerActivity : WatchDisplayActivity() {
 
             override fun onRenderedFirstFrame() {
                 videoFrameRendered = true
+                hideSwipeCover()
                 applyVideoTransform()
                 firstFrameWatchJob?.cancel()
                 PlayerDiagLog.markFirstFrame()
@@ -3169,6 +3237,7 @@ class PlayerActivity : WatchDisplayActivity() {
             override fun onVideoSizeChanged(videoSize: VideoSize) {
                 if (player === exo && videoSize.width > 0 && videoSize.height > 0) {
                     updateDecodedVideoQuality(videoSize.width, videoSize.height, token)
+                    applySwipeFillAspect(videoSize.width, videoSize.height)
                     applyVideoTransform()
                     PlayerDiagLog.i(
                         "video size ${videoSize.width}x${videoSize.height} " +
@@ -3844,19 +3913,46 @@ class PlayerActivity : WatchDisplayActivity() {
     // ==================== 刷剧模式（沉浸式短剧流）====================
 
     /**
-     * 刷剧模式下调整控件：隐藏选集轮盘/评论/跨季横幅，显示「看全剧」与首刷提示。
-     * 目标是把界面收敛成「只有一部剧在播 + 上下滑换剧」的沉浸形态。
+     * 进入刷剧形态：收起播放器控件，露出分类频道、右侧操作栏与底部文案。
+     * 视频 + 文案 + 右栏作为一页随手指整体上下滑动，顶部频道与返回固定。
      */
     private fun applySwipeChrome() {
-        binding.watchFullButton.visibility = View.VISIBLE
+        binding.watchFullButton.visibility = View.GONE
         binding.episodesButton.visibility = View.GONE
         binding.commentsButton.visibility = View.GONE
         binding.cacheButton.visibility = View.GONE
         binding.seasonBanner.visibility = View.GONE
         // 刷剧每部只播首集，选集轮盘无意义，禁用避免与竖滑切剧手势冲突
+        episodeWheelEnabled = false
+        episodeWheelRef?.setEnabled(false)
         episodeWheelScrollBridge?.setEnabled(false)
-        binding.watchFullButton.attachPressFeedback()
-        binding.watchFullButton.setOnClickListener { exitSwipeToFullSeries() }
+
+        binding.swipeFavButton.attachPressFeedback()
+        binding.swipeCommentButton.attachPressFeedback()
+        binding.swipeShareButton.attachPressFeedback()
+        binding.swipeFullButton.attachPressFeedback()
+        binding.swipeChangeButton.attachPressFeedback()
+        binding.swipeBack.attachPressFeedback()
+
+        binding.swipeBack.setOnClickListener { finish() }
+        binding.swipeFullButton.setOnClickListener { exitSwipeToFullSeries() }
+        binding.swipeChangeButton.setOnClickListener { swipeNext() }
+        binding.swipeFavButton.setOnClickListener { toggleSwipeFavorite() }
+        binding.swipeCommentButton.setOnClickListener {
+            if (!locked) binding.commentsButton.performClick()
+        }
+        binding.swipeShareButton.setOnClickListener { shareCurrentSeries() }
+        binding.swipeExpand.setOnClickListener { toggleSwipeDescription() }
+        binding.swipeTabRecommend.setOnClickListener { selectSwipeTab(SwipeFeedTab.RECOMMEND) }
+        binding.swipeTabHot.setOnClickListener { selectSwipeTab(SwipeFeedTab.HOT) }
+        binding.swipeTabComic.setOnClickListener { selectSwipeTab(SwipeFeedTab.COMIC) }
+
+        if (swipeSavedResizeMode == null) swipeSavedResizeMode = resizeMode
+        applySwipeSafeInsets()
+        updateSwipeTabUi()
+        hideControls()
+        setSwipeChromeVisible(true)
+        updateSwipeChrome()
         // 首刷提示短暂出现后自动消失
         binding.root.postDelayed({
             if (!isFinishing && !isDestroyed && swipeMode && !controlsVisible) {
@@ -3865,78 +3961,426 @@ class PlayerActivity : WatchDisplayActivity() {
         }, 900L)
     }
 
+    /** 刷剧叠层显隐：播放器控件出现时让位，控件收起后再回来。 */
+    private fun setSwipeChromeVisible(visible: Boolean) {
+        if (!swipeMode || !::binding.isInitialized) return
+        val v = if (visible) View.VISIBLE else View.GONE
+        binding.swipeChrome.visibility = v
+        binding.swipeTopTabs.visibility = v
+        binding.swipeBack.visibility = v
+    }
+
+    /** 圆屏/系统栏安全边：只给可点区域垫边，渐变背景仍贴物理边。 */
+    private fun applySwipeSafeInsets() {
+        val pad = chromeSafePad ?: return
+        val topGap = WatchUi.dp(this, 2f)
+        binding.swipeTopTabs.setPadding(0, pad.top + topGap, 0, WatchUi.dp(this, 8f))
+        binding.swipeChrome.setPadding(0, 0, 0, pad.bottom)
+        (binding.swipeBack.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            lp.leftMargin = pad.left + WatchUi.dp(this, 4f)
+            lp.topMargin = pad.top + WatchUi.dp(this, 8f)
+            binding.swipeBack.layoutParams = lp
+        }
+    }
+
     /**
      * 拉取剧单当前部的详情，把播放器切到它的首集（刷剧每部只看一集）。
      * 在 lifecycleScope 的 suspend 上下文中调用；返回是否成功准备。
      */
     private suspend fun prepareSwipeCurrent(index: Int = swipeIndex): Boolean {
         val id = SwipeQueue.at(swipeSeriesIds, index) ?: return false
+        val cached = swipeCards.getOrNull(index)
         val detail = runCatching { repo.detail(id) }.getOrNull() ?: return false
         val first = detail.episodes.firstOrNull { it.id.isNotBlank() }
             ?: detail.episodes.firstOrNull()
             ?: return false
         seriesId = detail.series.id.ifBlank { id }
-        seriesTitle = detail.series.title
-        cover = detail.series.cover
+        seriesTitle = detail.series.title.ifBlank { cached?.title.orEmpty() }
+        cover = detail.series.cover.ifBlank { cached?.cover.orEmpty() }
         source = detail.series.source
         // 刷剧只保留当前部首集：播完即切下一部，而非在本部连播
         episodeIds = listOf(first.id)
         episodeNumbers = listOf(first.number)
+        // 详情里的收藏/热度/简介回填卡片，下一次滑动时信息已是准的
+        swipeCards = swipeCards.toMutableList().also { list ->
+            if (index in list.indices) {
+                val old = list[index]
+                list[index] = old.copy(
+                    title = seriesTitle.ifBlank { old.title },
+                    cover = cover.ifBlank { old.cover },
+                    description = detail.series.description.ifBlank { old.description },
+                    episodeCount = detail.series.episodeCount.takeIf { it > 0 } ?: old.episodeCount,
+                    collectCount = detail.series.collectCount.takeIf { it > 0 } ?: old.collectCount,
+                    heatText = detail.series.heatText.ifBlank { old.heatText },
+                )
+            }
+        }
         // 全部数据就绪后才提交索引，避免失败时标题/索引与实际播放错位
         swipeIndex = index
-        updateSwipeTitle()
         return true
     }
 
-    private fun updateSwipeTitle() {
+    /** 按当前索引刷新整层文案/右栏/相邻卡片。 */
+    private fun updateSwipeChrome() {
+        if (!swipeMode || swipeCards.isEmpty()) return
+        renderSwipeChrome(swipeCards.getOrNull(swipeIndex), seriesTitle)
+        refreshSwipeFavorite()
+        updateNeighborCards()
+    }
+
+    private fun renderSwipeChrome(card: SwipeCard?, titleOverride: String = "") {
+        val title = titleOverride.ifBlank { card?.title.orEmpty() }
+        binding.swipeTitle.text = title
+        val episodes = card?.episodeCount ?: 0
+        if (episodes > 0) {
+            binding.swipeChip.text = getString(R.string.swipe_chip_episodes, episodes)
+            binding.swipeChip.visibility = View.VISIBLE
+        } else {
+            binding.swipeChip.visibility = View.GONE
+        }
+        val desc = card?.description.orEmpty()
+        binding.swipeDesc.text = desc
+        binding.swipeDesc.maxLines = if (swipeDescExpanded) 8 else 2
+        binding.swipeExpand.visibility =
+            if (desc.length > SWIPE_DESC_COLLAPSED) View.VISIBLE else View.GONE
+        binding.swipeExpand.text =
+            getString(if (swipeDescExpanded) R.string.swipe_collapse else R.string.swipe_expand)
+        val coverUrl = card?.cover.orEmpty().ifBlank { cover }
+        if (coverUrl.isNotBlank()) binding.swipeAvatar.load(CoverUrls.normalize(coverUrl))
+        binding.swipeFavCount.text = ChaseUpdatePolicy.formatCollectCount(card?.collectCount ?: 0L)
+        val heat = card?.heatText.orEmpty()
+        binding.swipeHeatText.text = heat
+        binding.swipeHeatBox.visibility = if (heat.isBlank()) View.INVISIBLE else View.VISIBLE
+    }
+
+    /** 追剧状态：本地库查询，异步回来时确认还是同一部，避免连滑后串台。 */
+    private fun refreshSwipeFavorite() {
         if (!swipeMode) return
-        binding.playerTitle.text = getString(
-            R.string.swipe_mode_title,
-            swipeIndex + 1,
-            swipeSeriesIds.size,
+        val id = seriesId
+        if (id.isBlank()) return
+        lifecycleScope.launch {
+            val fav = runCatching { repo.isFavorite(id) }.getOrDefault(false)
+            if (!swipeMode || seriesId != id) return@launch
+            swipeFavorited = fav
+            binding.swipeFavIcon.setImageResource(
+                if (fav) R.drawable.ic_swipe_star_filled else R.drawable.ic_swipe_star_outline,
+            )
+        }
+    }
+
+    /** 相邻两部封面页：下一部在下方、上一部在上方就位。 */
+    private fun updateNeighborCards() {
+        if (!swipeMode) return
+        if (binding.playerRoot.height <= 0) {
+            binding.playerRoot.post { if (swipeMode) updateNeighborCards() }
+            return
+        }
+        val prev = swipeCards.getOrNull(swipeIndex - 1)
+        val next = if (swipeCards.size > 1) swipeCards.getOrNull(swipeIndex + 1) else null
+        bindNeighborCard(
+            prev, binding.swipePrevCard, binding.swipePrevCover,
+            binding.swipePrevTitle, binding.swipePrevMeta, above = true,
         )
-        binding.playerTitle.isSelected = false
+        bindNeighborCard(
+            next, binding.swipeNextCard, binding.swipeNextCover,
+            binding.swipeNextTitle, binding.swipeNextMeta, above = false,
+        )
+    }
+
+    private fun bindNeighborCard(
+        card: SwipeCard?,
+        page: View,
+        coverView: ImageView,
+        titleView: TextView,
+        metaView: TextView,
+        above: Boolean,
+    ) {
+        if (card == null) {
+            page.visibility = View.GONE
+            return
+        }
+        page.visibility = View.VISIBLE
+        titleView.text = card.title
+        metaView.text = buildList {
+            if (card.episodeCount > 0) add(getString(R.string.swipe_chip_episodes, card.episodeCount))
+            if (card.heatText.isNotBlank()) add(card.heatText)
+        }.joinToString(" · ")
+        if (card.cover.isNotBlank()) coverView.load(CoverUrls.normalize(card.cover))
+        val h = binding.playerRoot.height.toFloat().coerceAtLeast(1f)
+        page.translationY = if (above) -h else h
+    }
+
+    /** 切剧瞬间用封面顶住整屏，等首帧出来再淡出，避免黑屏/旧画面闪回。 */
+    private fun showSwipeCover(card: SwipeCard?) {
+        if (!swipeMode) return
+        swipeCoverHideJob?.cancel()
+        binding.swipeCoverLayer.visibility = View.VISIBLE
+        binding.swipeCoverLayer.alpha = 1f
+        binding.swipeCoverLayer.translationY = 0f
+        binding.swipeCoverSpinner.visibility = View.VISIBLE
+        val url = card?.cover.orEmpty().let { if (it.isBlank()) "" else CoverUrls.normalize(it) }
+        if (url.isBlank()) {
+            binding.swipeCoverImage.setImageDrawable(null)
+        } else {
+            binding.swipeCoverImage.load(url) { crossfade(false) }
+        }
+        swipeCoverHideJob = lifecycleScope.launch {
+            delay(SWIPE_COVER_TIMEOUT_MS)
+            hideSwipeCover()
+        }
+    }
+
+    private fun hideSwipeCover() {
+        if (!::binding.isInitialized) return
+        if (binding.swipeCoverLayer.visibility != View.VISIBLE) return
+        swipeCoverHideJob?.cancel()
+        binding.swipeCoverSpinner.visibility = View.GONE
+        WatchMotion.fadeOut(binding.swipeCoverLayer, durationMs = 180L) {
+            binding.swipeCoverLayer.visibility = View.GONE
+            binding.swipeCoverLayer.alpha = 1f
+        }
+    }
+
+    private fun toggleSwipeFavorite() {
+        if (!swipeMode || swipeTransitioning || seriesId.isBlank()) return
+        val id = seriesId
+        val card = swipeCards.getOrNull(swipeIndex)
+        lifecycleScope.launch {
+            val added = runCatching {
+                repo.toggleFavorite(
+                    seriesId = id,
+                    seriesTitle = seriesTitle,
+                    cover = cover,
+                    source = source,
+                    episodeCount = card?.episodeCount ?: 0,
+                )
+            }.getOrNull() ?: return@launch
+            swipeFavorited = added
+            binding.swipeFavIcon.setImageResource(
+                if (added) R.drawable.ic_swipe_star_filled else R.drawable.ic_swipe_star_outline,
+            )
+            WatchMotion.bump(binding.swipeFavIcon)
+            Toast.makeText(
+                this@PlayerActivity,
+                if (added) R.string.swipe_fav_added else R.string.swipe_fav_removed,
+                Toast.LENGTH_SHORT,
+            ).show()
+        }
+    }
+
+    private fun shareCurrentSeries() {
+        val text = getString(R.string.swipe_share_text, seriesTitle)
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        runCatching {
+            startActivity(Intent.createChooser(send, getString(R.string.swipe_share)))
+        }
+    }
+
+    private fun toggleSwipeDescription() {
+        swipeDescExpanded = !swipeDescExpanded
+        renderSwipeChrome(swipeCards.getOrNull(swipeIndex), seriesTitle)
+    }
+
+    /** 顶部频道切换：重新拉一条流，从第一部重新起播。 */
+    private fun selectSwipeTab(tab: SwipeFeedTab) {
+        if (!swipeMode || tab == swipeFeedTab || swipeTransitioning || swipeSettling) return
+        if (swipeFeedJob?.isActive == true) return
+        swipeTransitioning = true
+        swipeFeedJob = lifecycleScope.launch {
+            val previous = swipeFeedTab
+            updateSwipeTabUi(tab)
+            val page = runCatching {
+                when (tab) {
+                    SwipeFeedTab.RECOMMEND -> repo.recommend(page = 1)
+                    SwipeFeedTab.HOT -> repo.rank(rankKey = "hot-drama", page = 1)
+                    SwipeFeedTab.COMIC -> repo.rank(rankKey = "hot-comic-drama", page = 1)
+                }
+            }.getOrNull()
+            val cards = SwipeFeed.fromSeries(page?.items.orEmpty())
+            // 先确认首部真的能取到详情，失败就不动当前剧单，频道高亮也退回去
+            val firstPlayable = cards.isNotEmpty() &&
+                cards.first().id.isNotBlank() &&
+                runCatching { repo.detail(cards.first().id) }.getOrNull()
+                    ?.episodes?.isNotEmpty() == true
+            if (!firstPlayable) {
+                updateSwipeTabUi(previous)
+                swipeTransitioning = false
+                Toast.makeText(
+                    this@PlayerActivity,
+                    if (cards.isEmpty()) R.string.swipe_feed_empty else R.string.swipe_load_failed,
+                    Toast.LENGTH_SHORT,
+                ).show()
+                return@launch
+            }
+            saveProgress(force = true)
+            swipeFeedTab = tab
+            swipeCards = cards
+            swipeSeriesIds = cards.map { it.id }
+            swipeIndex = 0
+            updateSwipeTabUi(tab)
+            showSwipeCover(cards.first())
+            seasonGeneration++
+            seasonJob?.cancel()
+            val ok = switchSwipeTo(0)
+            swipeTransitioning = false
+            if (!ok) {
+                hideSwipeCover()
+                Toast.makeText(
+                    this@PlayerActivity, R.string.swipe_load_failed, Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
+    }
+
+    private fun updateSwipeTabUi(selected: SwipeFeedTab = swipeFeedTab) {
+        if (!::binding.isInitialized) return
+        val inactive = 0xA6FFFFFF.toInt()
+        val rows = listOf(
+            Triple(binding.swipeTabRecommend, binding.swipeTabRecommendText, binding.swipeTabRecommendLine),
+            Triple(binding.swipeTabHot, binding.swipeTabHotText, binding.swipeTabHotLine),
+            Triple(binding.swipeTabComic, binding.swipeTabComicText, binding.swipeTabComicLine),
+        )
+        rows.forEachIndexed { index, (_, text, line) ->
+            val active = index == selected.ordinal
+            text.setTextColor(if (active) getColor(R.color.text_primary) else inactive)
+            text.setTypeface(null, if (active) Typeface.BOLD else Typeface.NORMAL)
+            line.visibility = if (active) View.VISIBLE else View.INVISIBLE
+        }
     }
 
     /**
-     * 切到剧单的另一部剧（上/下滑）。复用跨季切换的整段重置逻辑，
-     * 但目标是剧单相邻剧、且只取首集；带防抖，动画进行中忽略后续手势。
+     * 切到剧单的另一部剧（落位后调用）。先落盘旧剧进度，再换 seriesId，
+     * 避免把旧剧的播放位置写到新剧上；失败时旧剧继续播，只收起封面层。
      */
     private fun swipeTo(targetIndex: Int) {
-        if (!swipeMode || swipeTransitioning || swipeSeriesIds.isEmpty()) return
-        val normalized = SwipeQueue.normalize(targetIndex, swipeSeriesIds.size)
+        if (!swipeMode || swipeTransitioning || swipeCards.isEmpty()) return
+        val normalized = SwipeQueue.normalize(targetIndex, swipeCards.size)
         if (normalized < 0 || normalized == swipeIndex) return
-        val goingNext = normalized > swipeIndex
         swipeTransitioning = true
         seasonGeneration++
         seasonJob?.cancel()
         seasonJob = lifecycleScope.launch {
-            // 先拉新剧数据（旧剧仍在播），成功后才释放旧播放器切剧；
-            // 失败则旧剧不受影响，仅解除防抖。
-            val ok = prepareSwipeCurrent(normalized)
+            // 旧剧进度必须先落盘：prepareSwipeCurrent 会把 seriesId 换成新剧
+            saveProgress(force = true)
+            showSwipeCover(swipeCards.getOrNull(normalized))
+            val ok = switchSwipeTo(normalized)
             if (!ok) {
                 swipeTransitioning = false
+                hideSwipeCover()
+                // 索引没提交，把文案/右栏拉回仍在播的旧剧，别让标题和画面错位
+                updateSwipeChrome()
                 Toast.makeText(
                     this@PlayerActivity, R.string.swipe_load_failed, Toast.LENGTH_SHORT,
                 ).show()
                 return@launch
             }
-            saveProgress(force = true)
-            releasePlayer(save = false)
-            syncPlaybackPower()
-            episodeIndex = 0
-            startPositionMs = 0L
-            seasonPrepared = false
-            nextSeasonWork = null
-            binding.seasonBanner.visibility = View.GONE
-            resetPlaybackRecoveryState()
-            resetDanmakuForEpisode()
-            resetCommentsState(episodeIds.firstOrNull().orEmpty())
-            refreshEpisodePicker()
-            showGestureHint(getString(if (goingNext) R.string.swipe_hint_up else R.string.swipe_hint_down))
-            loadCurrent()
             swipeTransitioning = false
         }
+    }
+
+    /** 把当前剧换成剧单第 [index] 部的首集并起播（数据已就绪，直接重置播放器）。 */
+    private suspend fun switchSwipeTo(index: Int): Boolean {
+        if (!prepareSwipeCurrent(index)) return false
+        releasePlayer(save = false)
+        syncPlaybackPower()
+        episodeIndex = 0
+        startPositionMs = 0L
+        seasonPrepared = false
+        nextSeasonWork = null
+        binding.seasonBanner.visibility = View.GONE
+        resetPlaybackRecoveryState()
+        resetDanmakuForEpisode()
+        resetCommentsState(episodeIds.firstOrNull().orEmpty())
+        refreshEpisodePicker()
+        updateSwipeChrome()
+        loadCurrent()
+        return true
+    }
+
+    /** 手指拖动：视频页、文案、右栏作为一页整体跟手，下一/上一部封面从上下补位。 */
+    private fun applySwipeDrag(dy: Float) {
+        if (!swipeMode || swipeSettling || swipeTransitioning) return
+        val canNext = swipeCards.size > 1
+        val canPrev = swipeIndex > 0
+        setSwipeOffset(
+            SwipePager.dragWithEdgeResistance(dy, canNext, canPrev, SWIPE_EDGE_RESISTANCE),
+        )
+    }
+
+    private fun setSwipeOffset(dy: Float) {
+        val h = binding.playerRoot.height.toFloat().coerceAtLeast(1f)
+        binding.playerView.translationY = dy
+        binding.ijkTexture.translationY = dy
+        binding.danmakuOverlay.translationY = dy
+        binding.swipeChrome.translationY = dy
+        // 封面顶屏时也跟手：视频没起播前拖的是一张封面，不该定住不动
+        binding.swipeCoverLayer.translationY = dy
+        // 两张封面页常在屏幕外就位，按同一位移公式跟着走，落位时不会跳
+        binding.swipeNextCard.translationY = h + dy
+        binding.swipePrevCard.translationY = -h + dy
+    }
+
+    /**
+     * 抬手判定：过 16% 屏高或快速轻扫即翻页，否则回弹到当前页。
+     * 到位后先用目标封面盖住整屏，再归零位移并切剧，观感上是「下一页已经在那儿」。
+     */
+    private fun settleSwipe(dy: Float, gestureMs: Long) {
+        if (!swipeMode || swipeSettling) return
+        val h = binding.playerRoot.height.toFloat().coerceAtLeast(1f)
+        val direction = SwipePager.decide(
+            dy = dy,
+            heightPx = binding.playerRoot.height,
+            gestureMs = gestureMs,
+            touchSlop = touchSlop,
+            canNext = swipeCards.size > 1,
+            canPrev = swipeIndex > 0,
+        )
+        if (direction == SwipePager.Direction.NONE) {
+            animateSwipeOffset(dy, 0f) {}
+            return
+        }
+        val commitNext = direction == SwipePager.Direction.NEXT
+        val dir = if (commitNext) -1f else 1f
+        animateSwipeOffset(dy, dir * h) {
+            val target = if (commitNext) {
+                SwipeQueue.nextIndex(swipeIndex, swipeCards.size)
+            } else {
+                SwipeQueue.previousIndex(swipeIndex, swipeCards.size)
+            }
+            val card = swipeCards.getOrNull(target)
+            showSwipeCover(card)
+            renderSwipeChrome(card, card?.title.orEmpty())
+            setSwipeOffset(0f)
+            updateNeighborCards()
+            swipeTo(target)
+        }
+    }
+
+    private fun animateSwipeOffset(from: Float, to: Float, onEnd: () -> Unit) {
+        swipeAnimator?.cancel()
+        // 动画期间锁住新手势：否则回弹到一半再拖会从错位的位移继续算
+        swipeSettling = true
+        val animator = ValueAnimator.ofFloat(from, to)
+        animator.duration = SWIPE_SETTLE_MS
+        animator.interpolator = DecelerateInterpolator(1.6f)
+        animator.addUpdateListener { setSwipeOffset(it.animatedValue as Float) }
+        animator.addListener(object : AnimatorListenerAdapter() {
+            private var cancelled = false
+            override fun onAnimationCancel(animation: Animator) {
+                cancelled = true
+            }
+
+            override fun onAnimationEnd(animation: Animator) {
+                if (swipeAnimator === animation) swipeAnimator = null
+                swipeSettling = false
+                if (!cancelled) onEnd()
+            }
+        })
+        swipeAnimator = animator
+        animator.start()
     }
 
     /** 上滑：下一部（末部循环回首部）。 */
@@ -3969,8 +4413,19 @@ class PlayerActivity : WatchDisplayActivity() {
      */
     private fun exitSwipeToFullSeries() {
         if (!swipeMode) return
+        swipeAnimator?.cancel()
+        setSwipeChromeVisible(false)
+        hideSwipeCover()
+        binding.swipeNextCard.visibility = View.GONE
+        binding.swipePrevCard.visibility = View.GONE
+        setSwipeOffset(0f)
         swipeMode = false
         swipeSeriesIds = emptyList()
+        // 还原用户原画面比例，并把画面从铺满裁切切回去
+        swipeSavedResizeMode?.let { resizeMode = it }
+        swipeSavedResizeMode = null
+        applyVideoTransform()
+        swipeCards = emptyList()
         binding.watchFullButton.visibility = View.GONE
         binding.episodesButton.visibility = View.VISIBLE
         binding.commentsButton.visibility = View.VISIBLE
@@ -4183,6 +4638,9 @@ class PlayerActivity : WatchDisplayActivity() {
         hideUnlockJob?.cancel()
         hintJob?.cancel()
         seasonJob?.cancel()
+        swipeFeedJob?.cancel()
+        swipeAnimator?.cancel()
+        swipeAnimator = null
         loadingShowJob?.cancel()
         loadingProlongedJob?.cancel()
         if (::powerController.isInitialized) powerController.release()
@@ -4201,6 +4659,13 @@ class PlayerActivity : WatchDisplayActivity() {
         private const val LONG_PRESS_BOOST_SPEED = 2.0f
         private const val STATE_LANDSCAPE = "landscape_preferred"
         private const val STATE_SWIPE_INDEX = "swipe_index"
+        private const val SWIPE_SETTLE_MS = 240L
+        /** 首/末部继续拉时的阻尼，给出"到头了"的手感。 */
+        private const val SWIPE_EDGE_RESISTANCE = 0.26f
+        /** 简介超过这个长度才给「展开」。 */
+        private const val SWIPE_DESC_COLLAPSED = 42
+        /** 封面兜底：9s 还没首帧就收起遮罩，让错误提示露出来。 */
+        private const val SWIPE_COVER_TIMEOUT_MS = 9_000L
 
         const val EXTRA_SERIES_ID = "series_id"
         const val EXTRA_SERIES_TITLE = "series_title"
@@ -4216,6 +4681,13 @@ class PlayerActivity : WatchDisplayActivity() {
         const val EXTRA_SWIPE_MODE = "swipe_mode"
         /** 刷剧剧单：seriesId 列表（配合 EXTRA_SWIPE_MODE）。 */
         const val EXTRA_SWIPE_SERIES_IDS = "swipe_series_ids"
+        /** 刷剧卡片元数据：与 ids 同序，滑动时下一部封面/标题直接可画。 */
+        const val EXTRA_SWIPE_TITLES = "swipe_titles"
+        const val EXTRA_SWIPE_COVERS = "swipe_covers"
+        const val EXTRA_SWIPE_DESCRIPTIONS = "swipe_descriptions"
+        const val EXTRA_SWIPE_HEATS = "swipe_heats"
+        const val EXTRA_SWIPE_EPISODE_COUNTS = "swipe_episode_counts"
+        const val EXTRA_SWIPE_COLLECT_COUNTS = "swipe_collect_counts"
         /** DEBUG：启动后自动打开评论 sheet（仅 BuildConfig.DEBUG）。 */
         const val EXTRA_DEBUG_OPEN_COMMENTS = "debug_open_comments"
         /** DEBUG：评论加载后自动打开首张附图/贴纸全屏（仅 BuildConfig.DEBUG）。 */
