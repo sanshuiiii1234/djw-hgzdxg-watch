@@ -139,6 +139,7 @@ git push mine main
 - **B 端 / 2026-12-13 04:20** / 发布 `v2.11.13-beta` 预发布版（Release id 479802106，资产 `hongguo-watch-2.11.13-beta-universal.apk` 17.53MB）。实测验证：镜像可代理 `/releases?per_page=5` 列表并读到 2.11.13-beta、`releases/latest` 仍指向 v2.11.3（正式通道未污染）、镜像分片下载 HTTP 206 可用；同步更新 `dist/SHA256SUMS.txt` 与 `PROJECT.md` §3 / 见本次提交
 
 - **A 端 / 2026-12-13 04:40** / 发布 `2.12.0` **正式版**（versionCode 56）：内容为 2.11.4→2.11.13 全部 beta 收口（图标外接圆几何、我的页头像收敛、全局动效、首页/我的方向对调+淡出淡入+切页跳动修复、beta 通道、镜像优先检查）；`assembleRelease` + `testReleaseUnitTest` 475 用例全通过；Release id 479817424、资产 `hongguo-watch-2.12.0-universal.apk` 17.53MB；实测 `releases/latest` 已由 v2.11.3 切到 **v2.12.0**，下载直链 HTTP 200 / 18380464 字节 / 见本次提交
+- **B 端 / 2026-12-13 18:25** / 修复「手指划过卡片不回弹」：用户提供 9.7s 录屏，逐帧测得「账号与同步」「继续播放」卡片左边界内缩 11px（卡在 0.95 缩放）数秒不回弹。根因是 `WatchMotion.release()` 在 `DOWN→CANCEL` 不足一帧、press 动画尚未跑时读到 `scaleX==1f` 直接 early-return，press 随后把卡片永久停在 0.95；点击因 press 已跑完故正常。修复：release 先收尾该视图未完成动画再以终态为起点回弹；DOWN 加残留缩放归位兜底。版本升 `2.12.1-beta`/57，475 用例全通过，`assembleRelease` 成功，签名一致 / 见本次提交
 
 ## 五·D、工作前后同步确认（用户要求：每次工作前先同步，完成后再次同步）
 
@@ -162,6 +163,7 @@ git push mine main
 | A | 02:52 | 工作后 | ✅（WARN=1 预期） | beta 通道完成并已发预发布版；WARN 为「本地 beta 号 ≠ releases/latest 正式 tag」，符合预期 |
 | B | 04:14 | 工作前 | ✅ 退出码0 WARN=1 | 起点 `cca83d6` 与远端一致；WARN 同上（本地 2.11.13-beta 未发 Release） |
 | B | 04:21 | 工作后 | ✅ 退出码0 WARN=0 | 已发 `v2.11.13-beta` 预发布版并上传资产；WARN 消除 |
+| B | 18:17 | 工作前 | ⚠️ FAIL→已处理 | 本地落后 A 端 2 提交；`pull --rebase` 同步到 `34a3fc2`（2.12.0 正式版）后复检通过 |
 | A | 04:26 | 工作前 | ✅ | 起点 `097d338`，pull 无变更 |
 | A | 04:40 | 工作后 | 见提交后记录 | 发布 v2.12.0 正式版，latest 已指向正式版 |
 

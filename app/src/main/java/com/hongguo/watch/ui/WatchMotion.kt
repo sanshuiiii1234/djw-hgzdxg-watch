@@ -181,15 +181,30 @@ object WatchMotion {
         }, end = {})
     }
 
-    /** 松开 / 取消：弹回原尺寸。 */
+    /**
+     * 松开 / 取消：弹回原尺寸。
+     *
+     * 注意：手指快速划过时，DOWN 与 CANCEL/UP 可能间隔不到一帧，
+     * 此时 [press] 的 70ms 缩放动画还没跑第一帧，scaleX 仍是 1f。
+     * 若直接读 scaleX 并 early-return，press 会在随后把 view 停在 0.95 且再无人回弹
+     * ——这就是「手指划过卡片后一直缩着不回弹」的根因。
+     * 因此必须先接手并收尾该视图上未完成的动画，让 scale 落到 press 的终态，
+     * 再从真实终态启动回弹。
+     */
     fun release(view: View, durationMs: Long = 190L) {
         if (!enabled()) {
             view.scaleX = 1f
             view.scaleY = 1f
             return
         }
+        // 先收尾 press（或其他）尚未跑完的动画：finish() 会把属性推到该动画终态。
+        runners.remove(view)?.let { old ->
+            if (!old.finished) {
+                old.finished = true
+                old.finish()
+            }
+        }
         val s0 = view.scaleX
-        if (s0 == 1f) return
         start(view, durationMs, ::easeOut, { e ->
             val s = s0 + (1f - s0) * e
             view.scaleX = s
@@ -302,6 +317,12 @@ fun View.attachPressFeedback() {
             android.view.MotionEvent.ACTION_DOWN -> {
                 downX = e.rawX; downY = e.rawY
                 pressed = true
+                // 兜底：列表复用或上一次异常中断可能留下缩放，先归位再按下
+                if (v.scaleX != 1f || v.scaleY != 1f) {
+                    WatchMotion.cancel(v)
+                    v.scaleX = 1f
+                    v.scaleY = 1f
+                }
                 WatchMotion.press(v)
             }
             android.view.MotionEvent.ACTION_MOVE -> {

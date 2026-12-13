@@ -26,6 +26,15 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.12.1-beta",
+            date = "2026-12-13",
+            headline = "修复划过卡片不回弹",
+            notes = listOf(
+                "修复手指快速划过卡片后按键卡在缩小状态不回弹：松手时先收尾按下动画再回弹",
+                "按下前增加残留缩放归位保护，避免列表复用时带入旧状态",
+            ),
+        ),
+        AppRelease(
             versionName = "2.12.0",
             date = "2026-12-13",
             headline = "正式版：新图标、全局动效、更新通道",
