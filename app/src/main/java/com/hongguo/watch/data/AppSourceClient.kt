@@ -1406,11 +1406,7 @@ class AppSourceClient(
     /** 榜单行：题材标签 + 热度文案（收藏/点赞）进 tags，供列表 meta。 */
     private fun seriesFromRankRow(row: JSONObject): Series? {
         val base = seriesFromFeedRow(row) ?: return null
-        val genres = row.optJSONArray("sub_title_list")?.objects().orEmpty().mapNotNull { item ->
-            val type = item.optInt("data_type", -1)
-            if (type != 3 && type != 32) return@mapNotNull null
-            item.str("content").takeIf { it.isNotBlank() && it.length <= 12 }
-        }.distinct().take(2)
+        val genres = genresOf(row)
         val secondary = row.optJSONArray("secondary_info_list")?.objects().orEmpty()
             .map { it.str("content") }
             .filter { it.isNotBlank() }
@@ -1456,6 +1452,18 @@ class AppSourceClient(
         return rows.mapNotNull { row -> seriesFromFeedRow(row) }.distinctBy { it.id }
     }
 
+    /**
+     * 题材标签：`sub_title_list` 里 data_type 3/32 才是题材。
+     * 推荐流以前不解析，导致刷剧卡片没有题材、个性化只能瞎排；
+     * 现在推荐/分类/榜单统一从这里取。
+     */
+    private fun genresOf(row: JSONObject): List<String> =
+        row.optJSONArray("sub_title_list")?.objects().orEmpty().mapNotNull { item ->
+            val type = item.optInt("data_type", -1)
+            if (type != 3 && type != 32) return@mapNotNull null
+            item.str("content").trim().takeIf { it.isNotBlank() && it.length <= 12 }
+        }.distinct().take(2)
+
     private fun seriesFromFeedRow(row: JSONObject): Series? {
         val id = row.str("series_id").ifBlank { row.str("book_id") }
         if (!SERIES_ID.matches(id)) return null
@@ -1475,6 +1483,7 @@ class AppSourceClient(
             ),
             description = row.str("series_intro").ifBlank { row.str("video_desc") },
             episodeCount = count,
+            tags = genresOf(row),
             source = SeriesSource.APP,
         )
     }

@@ -18,6 +18,12 @@ object SwipeFeedLoader {
     /** 首屏目标条数：够刷一阵，又不至于一次请求太多页。 */
     const val DEFAULT_WANT = 30
 
+    /** 秒进时第一页要多少条：一页通常 10–20 部，够先看起来了。 */
+    const val FIRST_WANT = 15
+
+    /** 第一页少于这个数才补热榜兜底。 */
+    const val FIRST_MIN = 4
+
     /** 单次装载最多翻几页：服务端异常时也要有上限，避免无限请求。 */
     const val MAX_PAGES = 6
 
@@ -39,6 +45,46 @@ object SwipeFeedLoader {
         want: Int = DEFAULT_WANT,
     ): Batch = load(want = want) { page, offset, session ->
         fetchPage(repo, tab, page, offset, session)
+    }
+
+    /**
+     * 秒进用：只请求第一页就返回，绝不为「攒够 30 部」在入口干等好几轮。
+     * 剩下的深度交给播放器在后台续页（[next]）。
+     *
+     * 推荐第一页太少（服务端偶尔只给几条）时，补一页热榜兜底，
+     * 保证点进刷剧立刻有得刷，而不是空白。
+     */
+    suspend fun firstPage(
+        repo: ContentRepository,
+        tab: SwipeFeedTab = SwipeFeedTab.RECOMMEND,
+        want: Int = FIRST_WANT,
+        min: Int = FIRST_MIN,
+    ): Batch = firstPage(tab = tab, want = want, min = min) { t, page, offset, session ->
+        fetchPage(repo, t, page, offset, session)
+    }
+
+    suspend fun firstPage(
+        want: Int = FIRST_WANT,
+        min: Int = FIRST_MIN,
+        fetch: suspend (SwipeFeedTab, Int, Int, String) -> CatalogPage,
+    ): Batch = firstPage(tab = SwipeFeedTab.RECOMMEND, want = want, min = min, fetch = fetch)
+
+    suspend fun firstPage(
+        tab: SwipeFeedTab,
+        want: Int = FIRST_WANT,
+        min: Int = FIRST_MIN,
+        fetch: suspend (SwipeFeedTab, Int, Int, String) -> CatalogPage,
+    ): Batch {
+        val primary = load(want = want, maxPages = 1) { page, offset, session ->
+            fetch(tab, page, offset, session)
+        }
+        // 只有推荐流才拿热榜兜底；切到热榜/漫剧频道时不能串内容
+        if (tab != SwipeFeedTab.RECOMMEND || primary.cards.size >= min) return primary
+        val hot = runCatching {
+            fetch(SwipeFeedTab.HOT, 1, 0, "")
+        }.getOrNull()?.let { SwipeFeed.fromSeries(it.items) }.orEmpty()
+        if (hot.isEmpty()) return primary
+        return primary.copy(cards = append(primary.cards, hot))
     }
 
     /**

@@ -59,8 +59,8 @@ git push mine main
 
 ## 三、当前状态
 
-- **最后提交**：B 端刷剧加「更多」入口（`1306259` 已推 `main`，已发布 `v2.16.1-beta` Release 480555852，见五·C 日志）
-- **当前版本**：`2.16.1-beta` / versionCode 67（已发布预发布版；线上正式版仍为 v2.12.0，`releases/latest` 指向它；最新预发布为 v2.16.1-beta）
+- **最后提交**：B 端刷剧「秒进 + 同题材推荐」（见五·C 日志，`main` 已推）
+- **当前版本**：`2.17.0-beta` / versionCode 68（已发布预发布版；线上正式版仍为 v2.12.0，`releases/latest` 指向它；最新预发布为 v2.17.0-beta）
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
   - ⚠️ 历史提交的署名仍是 `jiabenguiyin`（不改历史，避免改写已推送的提交）；从现在起新提交用新署名。
@@ -72,6 +72,7 @@ git push mine main
 
 | 版本 | 内容 |
 |---|---|
+| v2.17.0-beta | 刷剧秒进（缓存直开 + 单页入场 + 起播后后台加深到 36 部）；题材标签从推荐流解析，收藏/看过的同类题材往前排；新增「按口味找同题材」频道捞新剧；老用户首次进入用本机收藏/历史补种口味；同题材最多连排 2 部（已发布） |
 | v2.16.1-beta | 刷剧右上加「更多」⋮：打开完整控件（进度/清晰度/选集/倍速/锁定），面板不自动收；面板开着时点画面只收面板不暂停；首刷提示两行 2.6s（已发布） |
 | v2.16.0-beta | 刷剧手势改版：单击暂停/继续、连击≥2 追剧（只加不减，260ms 窗口 + 收藏后 520ms 静默）；右栏去掉分享；圆形封面改用 Coil CircleCrop 裁圆（已发布） |
 | v2.15.0-beta | 刷剧修三问题：多页+混流把剧库拉到 30 部起、滑到尾部自动补页；刷剧层 elevation 3dp + 按序置顶修「所有按钮点不动」；新增本机口味模型（看全剧/收藏/看完/停留加权 + 探索位）（已发布） |
@@ -162,6 +163,8 @@ git push mine main
 - **B 端 / 2026-12-13 23:36** / 刷剧手势改版（用户要求「去掉分享；连击≥2 收藏、单击暂停，不再单击唤出控件；封面超出圆圈」）：① 新增 `data/SwipeTapGesture`（260ms 窗口 `nextChain`/`isFavorite(≥2)`/`suppressMs=520`）与 6 条单测；② `handleGesture` 干净抬手在刷剧时走 `handleSwipeTap()`，第一击挂 `gestureHandler` 260ms，期内再来一击 → `favoriteSwipeSeries()`（只加不减，已追过只 bump+轻提示），超时 → `togglePlayPauseGesture()`；收藏后静默 520ms 防余波再暂停；③ 单击不再 `performClick()` 弹控件（`onSingleTapConfirmed`/`onDoubleTapEvent` 加 `!swipeMode`，`gestureLayer` click 加 `!swipeMode` 分支）；④ 切剧/退出/销毁 `cancelSwipeTapPending()`；⑤ 收藏拆 `setSwipeFavorite(add)` + `toggleSwipeFavorite()` + `favoriteSwipeSeries()`，异步回来校验 `seriesId` 防串台；⑥ 去掉 `swipeShareButton`（布局/绑定/`shareCurrentSeries`/`ic_swipe_share`/3 条文案）；⑦ 圆形封面改 `binding.swipeAvatar.load(...) { transformations(CircleCropTransformation()) }`，空封面清 drawable，修「封面溢出圆圈」。版本升 `2.16.0-beta`/66，530 用例全过、`assembleRelease` 成功、签名一致（33:B2:1E…0D:17:60）/ 见本次提交
 - **B 端 / 2026-12-13 23:43** / 刷剧加「更多」（用户「增加更多」，接上版单击不弹控件的空档）：① 布局在 `swipeBack` 对称位加 `swipeMore`（34dp、`bg_player_pill`、`ic_more_vert`、top|end、elevation 3dp）；② `applySwipeChrome` 绑定 → `showControls(autoHide=false)`，面板不自动收；③ `setSwipeChromeVisible` 纳入 `swipeMore`，置顶序列与 `applySwipeSafeInsets`（`rightMargin = pad.right + 4dp`、`topMargin = pad.top + 8dp`）与返回键完全对称；④ `handleSwipeTap` 的延迟动作改为 `if (controlsVisible) hideControls() else togglePlayPauseGesture()`，面板开着时点画面只收面板；⑤ `showGestureHint` 新增 `durationMs`，首刷提示改两行（单击暂停/双击追剧/右上更多）并延长到 2.6s；⑥ 新增 `swipe_cd_more` 无障碍文案。版本升 `2.16.1-beta`/67，530 用例全过、`assembleRelease` 成功、签名一致（33:B2:1E…0D:17:60）/ 见本次提交
 
+- **B 端 / 2026-12-14 00:20** / 刷剧「进入慢 + 个性化不足」修复（用户反馈：① 进入刷剧很慢 ② 能不能像抖音一样推荐喜欢的相似题材）：① 秒进——`startSwipeMode()` 改为读 `HomeFeedCache` 的推荐首页直接起播（0 网络），没缓存才 `SwipeFeedLoader.firstPage()` 拉一页；新增 `EXTRA_SWIPE_FEED_FROM_CACHE`，播放器 `startSwipeFill()` 起播后先拉最新首页替换、再顺游标续页到 `SWIPE_TARGET_DEPTH=36`，最后按口味捞同题材；补卡统一走 `SwipeFeed.insertAfter()`（只插当前部之后，索引不漂），`maybeLoadSwipeMore()` 在加深任务运行时让路；切频道也从「连翻多页」改成「一页起播 + 后台补」；首部详情失败自动往后试 3 部，缓存过期不空转；② 个性化——`AppSourceClient.genresOf()` 从 `sub_title_list`(3/32) 解析题材，推荐/分类/榜单统一带上；新增 `data/SwipeTags` 把「12.3万收藏」这类热度标签挡在口味外；`SwipeTaste.diversify()` 同题材最多连排 2 部；`SwipeTaste.topTags()` + 新增 `data/SwipeInterest`/`SwipeInterestCache`（label↔selector 缓存 3 天）用最重题材去分类频道捞同类型，插到当前部后第 4 位；`SwipeTaste.seeded()` + `SwipeTasteStore.seedFromLibrary()` 首次进入用本机收藏/历史补种；新增 `series_tags` 小抄（详情/播放器拿到 tags 就记），收藏时不必再拉详情；③ 单测——新增 SwipeTags/SwipeInterest（含 codec）与 Loader/Taste/Feed 用例共 22 条，552 用例全过；`assembleRelease` 成功、签名一致（33:B2:1E…0D:17:60）/ 见本次提交
+
 ## 五·D、工作前后同步确认（用户要求：每次工作前先同步，完成后再次同步）
 
 | 端 | 时间 | 阶段 | sync-check 结果 | 说明 |
@@ -178,6 +181,8 @@ git push mine main
 | A | 03:23 | 工作前 | ✅ | 起点 `262c496`，pull 无变更 |
 | A | 03:34 | 工作后 | ✅ | 全局动效与方向对调完成，`5b26a2b` 已推，发 v2.11.10-beta |
 | A | 03:35 | 工作前 | ✅ | 起点 `6ac9058`，pull 无变更 |
+| B | 23:55 | 工作前 | ✅ | 起点 `f11c0bd` 与远端一致、工作区干净 |
+| B | 00:20 | 工作后 | ✅ | 刷剧秒进 + 同题材推荐完成，已推 `main` 并发 v2.17.0-beta |
 | A | 03:38 | 工作后 | ✅ | 交叉淡化完成，`2a46f31` 已推，发 v2.11.11-beta |
 | A | 03:41 | 工作前 | ✅ | 起点 `a537855`，pull 无变更 |
 | A | 03:49 | 工作后 | ✅ | 切页跳动修复，发 v2.11.12-beta |

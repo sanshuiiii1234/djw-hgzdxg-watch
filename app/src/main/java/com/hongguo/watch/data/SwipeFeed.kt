@@ -75,4 +75,26 @@ object SwipeFeed {
             )
         }
     }
+
+    /**
+     * 把一批新卡插进现有剧单：按 id 去重，插在 [insertAfter] 之后，
+     * 但绝不插到当前正在看的 [currentIndex] 前面——否则索引和画面会错位。
+     */
+    fun insertAfter(
+        existing: List<SwipeCard>,
+        fresh: List<SwipeCard>,
+        insertAfter: Int,
+        currentIndex: Int,
+    ): List<SwipeCard> {
+        val usable = fresh.filter { it.id.isNotBlank() }.distinctBy { it.id }
+        if (usable.isEmpty()) return existing
+        if (existing.isEmpty()) return usable
+        val seen = existing.mapTo(HashSet(existing.size)) { it.id }
+        val add = usable.filter { seen.add(it.id) }
+        if (add.isEmpty()) return existing
+        // 下界也要夹住：索引可能因为恢复/补页暂时越界，宁可追加到尾部
+        val lower = (currentIndex + 1).coerceIn(0, existing.size)
+        val at = insertAfter.coerceIn(lower, existing.size)
+        return existing.toMutableList().apply { addAll(at, add) }
+    }
 }

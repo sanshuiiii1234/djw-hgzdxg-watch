@@ -77,4 +77,68 @@ class SwipeTasteTest {
         val profile = SwipeTasteProfile(tagScores = mapOf("甜宠" to 3f))
         assertTrue(SwipeTaste.score(single, profile) >= SwipeTaste.score(many, profile) - 0.001f)
     }
+
+    @Test
+    fun `heat tags never enter the taste model`() {
+        val profile = SwipeTaste.learned(
+            SwipeTasteProfile(),
+            "a",
+            listOf("12.3万收藏", "1.2亿播放", "甜宠"),
+            SwipeTaste.WEIGHT_FAVORITE,
+        )
+        assertEquals(setOf("甜宠"), profile.tagScores.keys)
+        // 只有热度标签的卡不给任何亲和度
+        val heatOnly = card("h", listOf("9.9万收藏", "热度榜"))
+        assertEquals(0f, SwipeTaste.score(heatOnly, profile), 0.001f)
+    }
+
+    @Test
+    fun `rank breaks long runs of the same genre`() {
+        val cards = (1..8).map { card("s$it", listOf("甜宠")) } +
+            (1..4).map { card("x$it", listOf("悬疑")) }
+        val profile = SwipeTasteProfile(tagScores = mapOf("甜宠" to 5f, "悬疑" to 1f))
+        val ranked = SwipeTaste.rank(cards, profile)
+        var run = 0
+        var last: String? = null
+        ranked.forEach { c ->
+            val g = SwipeTags.primary(c)
+            if (g != null && g == last) run++ else { last = g; run = 1 }
+            assertTrue("同一题材连排过长：$run", run <= SwipeTaste.MAX_SAME_GENRE_RUN)
+        }
+        assertEquals(12, ranked.size)
+    }
+
+    @Test
+    fun `top tags keep only positive genres in weight order`() {
+        val profile = SwipeTasteProfile(
+            tagScores = mapOf("甜宠" to 4f, "悬疑" to 2f, "古装" to -3f, "8.8万收藏" to 6f),
+        )
+        assertEquals(listOf("甜宠", "悬疑"), SwipeTaste.topTags(profile, limit = 3))
+    }
+
+    @Test
+    fun `seed learns from favorites and marks history as seen`() {
+        val seeded = SwipeTaste.seeded(
+            profile = SwipeTasteProfile(),
+            seenIds = setOf("f1", "h1"),
+            likedIds = setOf("f1"),
+            tagsById = mapOf(
+                "f1" to listOf("甜宠", "都市"),
+                "h1" to listOf("悬疑"),
+            ),
+        )
+        assertEquals(SwipeTaste.WEIGHT_FAVORITE, seeded.tagScores["甜宠"]!!, 0.001f)
+        assertTrue("f1" in seeded.liked)
+        assertTrue("h1" in seeded.seen)
+        assertTrue(seeded.tagScores["悬疑"]!! > 0f)
+    }
+
+    @Test
+    fun `liked and seen still reorder without tag scores`() {
+        val cards = listOf(card("seen", emptyList()), card("plain", emptyList()), card("liked", emptyList()))
+        val profile = SwipeTasteProfile(seen = setOf("seen"), liked = setOf("liked"))
+        val ranked = SwipeTaste.rank(cards, profile)
+        assertEquals("liked", ranked.first().id)
+        assertEquals("seen", ranked.last().id)
+    }
 }

@@ -67,6 +67,7 @@ import com.hongguo.watch.data.SwipeCard
 import com.hongguo.watch.data.SwipeFeed
 import com.hongguo.watch.data.SwipeFeedLoader
 import com.hongguo.watch.data.SwipeFeedTab
+import com.hongguo.watch.data.SwipeInterest
 import com.hongguo.watch.data.SwipePager
 import com.hongguo.watch.data.SwipeQueue
 import com.hongguo.watch.data.SwipeTaste
@@ -225,6 +226,10 @@ class PlayerActivity : WatchDisplayActivity() {
     private var swipeHasMore = false
     private var swipeLoadingMore = false
     private var swipeMoreJob: Job? = null
+    /** 首屏之后的「加深」任务：续页 + 同题材频道，全在后台跑。 */
+    private var swipeFillJob: Job? = null
+    /** 从首页缓存起播：进播放器后先拉一次最新首页替换。 */
+    private var swipeFeedFromCache = false
     /** 本机的题材口味档案：越刷越准，不依赖账号。 */
     private lateinit var swipeTaste: SwipeTasteStore
     /** 当前这部剧进来时的时间，用来判断「看了多久就走」。 */
@@ -406,7 +411,8 @@ class PlayerActivity : WatchDisplayActivity() {
             emptyList()
         }
         if (swipeMode) {
-            swipeTaste = SwipeTasteStore(this)
+            swipeTaste = appContainer.swipeTaste
+            swipeFeedFromCache = intent.getBooleanExtra(EXTRA_SWIPE_FEED_FROM_CACHE, false)
             swipeFeedPage = intent.getIntExtra(EXTRA_SWIPE_FEED_PAGE, 1)
             swipeFeedOffset = intent.getIntExtra(EXTRA_SWIPE_FEED_OFFSET, 0)
             swipeFeedSession = intent.getStringExtra(EXTRA_SWIPE_FEED_SESSION).orEmpty()
@@ -504,12 +510,21 @@ class PlayerActivity : WatchDisplayActivity() {
                     return@launch
                 }
                 applySwipeChrome()
-                if (!prepareSwipeCurrent()) {
+                // 缓存里排第一的剧可能已下架：往后多试两部，别让用户点进来直接吃提示
+                var prepared = prepareSwipeCurrent()
+                var attempts = 1
+                while (!prepared && attempts < SWIPE_FIRST_TRIES && attempts < swipeSeriesIds.size) {
+                    prepared = prepareSwipeCurrent(attempts)
+                    attempts++
+                }
+                if (!prepared) {
                     Toast.makeText(this@PlayerActivity, R.string.swipe_load_failed, Toast.LENGTH_LONG).show()
                     finish()
                     return@launch
                 }
                 updateSwipeChrome()
+                // 起播之后再后台补剧单：首屏只带一页，进入速度优先
+                startSwipeFill()
             } else if (offlineOnly) {
                 binding.commentsButton.visibility = View.GONE
                 val cachedEpisodes = offlineCacheEpisodes(videoCache.listReady(), seriesId)
@@ -528,6 +543,7 @@ class PlayerActivity : WatchDisplayActivity() {
                         episodeNumbers = detail.episodes.map { it.number }
                         seriesTitle = detail.series.title
                         cover = detail.series.cover
+                        appContainer.swipeTaste.rememberTags(seriesId, detail.series.tags)
                     }
             }
             val initialEpisode = selectInitialEpisode(
@@ -4073,6 +4089,8 @@ class PlayerActivity : WatchDisplayActivity() {
         seriesTitle = detail.series.title.ifBlank { cached?.title.orEmpty() }
         cover = detail.series.cover.ifBlank { cached?.cover.orEmpty() }
         source = detail.series.source
+        // 记住题材：下次收藏/补种口味时不用再拉一次详情
+        appContainer.swipeTaste.rememberTags(seriesId, detail.series.tags)
         // 刷剧只保留当前部首集：播完即切下一部，而非在本部连播
         episodeIds = listOf(first.id)
         episodeNumbers = listOf(first.number)
@@ -4257,6 +4275,8 @@ class PlayerActivity : WatchDisplayActivity() {
      */
     private fun maybeLoadSwipeMore() {
         if (!swipeMode || swipeLoadingMore || !swipeHasMore) return
+        // 后台加深任务在跑时，补页交给它，避免两个协程抢同一个游标
+        if (swipeFillJob?.isActive == true) return
         if (swipeCards.size - swipeIndex > SWIPE_PREFETCH_REMAIN) return
         val tab = swipeFeedTab
         val page = swipeFeedPage
@@ -4279,6 +4299,87 @@ class PlayerActivity : WatchDisplayActivity() {
             }
             swipeLoadingMore = false
         }
+    }
+
+    /**
+     * 首屏之后的「加深」：用户在看的还是第一集，这些请求全在后台完成。
+     *
+     * ① 缓存起播时先拉一次最新推荐首页，新上的剧插到当前部后面；
+     * ② 顺着游标继续翻页，把剧单补到 [SWIPE_TARGET_DEPTH] 部；
+     * ③ 拿口味里最重的题材去频道捞同类型新剧，插到再往后几个位置。
+     *
+     * 三步都不阻塞进入、也不打乱当前索引（新卡一律插在当前部之后）。
+     */
+    private fun startSwipeFill() {
+        if (!swipeMode || isFinishing) return
+        if (swipeFillJob?.isActive == true) return
+        val tab = swipeFeedTab
+        swipeFillJob = lifecycleScope.launch {
+            val taste = swipeTaste.profile()
+            if (swipeFeedFromCache) {
+                swipeFeedFromCache = false
+                val fresh = SwipeFeedLoader.firstPage(repo, tab)
+                if (!isAlive(tab)) return@launch
+                if (fresh.cards.isNotEmpty()) {
+                    mergeSwipeCards(SwipeTaste.rank(fresh.cards, taste), swipeIndex + 2)
+                    applySwipeCursor(fresh)
+                }
+            }
+            var pages = 0
+            while (
+                isAlive(tab) && swipeHasMore &&
+                swipeCards.size < SWIPE_TARGET_DEPTH && pages < SWIPE_FILL_PAGES
+            ) {
+                val batch = SwipeFeedLoader.next(
+                    repo = repo,
+                    tab = tab,
+                    page = swipeFeedPage,
+                    offset = swipeFeedOffset,
+                    sessionId = swipeFeedSession,
+                )
+                if (!isAlive(tab)) return@launch
+                if (batch.cards.isEmpty()) {
+                    swipeHasMore = false
+                    break
+                }
+                mergeSwipeCards(SwipeTaste.rank(batch.cards, taste), swipeCards.size)
+                applySwipeCursor(batch)
+                pages++
+            }
+            if (!isAlive(tab)) return@launch
+            // 同题材频道：口味越明确，越会多几条「像你爱看的」
+            val similar = runCatching {
+                SwipeInterest.gather(
+                    repo = repo,
+                    profile = swipeTaste.profile(),
+                    cache = appContainer.swipeInterestCache,
+                )
+            }.getOrDefault(emptyList())
+            if (!isAlive(tab) || similar.isEmpty()) return@launch
+            mergeSwipeCards(similar, swipeIndex + 4)
+        }
+    }
+
+    private fun isAlive(tab: SwipeFeedTab): Boolean =
+        !isFinishing && !isDestroyed && swipeMode && swipeFeedTab == tab
+
+    /** 后台补卡：去重后插在当前部之后，当前索引不动，相邻封面立即刷新。 */
+    private fun mergeSwipeCards(fresh: List<SwipeCard>, insertAfter: Int) {
+        if (fresh.isEmpty()) return
+        val lower = (swipeIndex + 2).coerceAtMost(swipeCards.size)
+        val at = maxOf(insertAfter, lower)
+        val merged = SwipeFeed.insertAfter(swipeCards, fresh, at, swipeIndex)
+        if (merged.size == swipeCards.size) return
+        swipeCards = merged
+        swipeSeriesIds = merged.map { it.id }
+        updateNeighborCards()
+    }
+
+    private fun applySwipeCursor(batch: SwipeFeedLoader.Batch) {
+        swipeFeedPage = batch.page
+        swipeFeedOffset = batch.offset
+        swipeFeedSession = batch.sessionId
+        swipeHasMore = batch.hasMore
     }
 
     /**
@@ -4392,16 +4493,17 @@ class PlayerActivity : WatchDisplayActivity() {
         renderSwipeChrome(swipeCards.getOrNull(swipeIndex), seriesTitle)
     }
 
-    /** 顶部频道切换：重新拉一条流，从第一部重新起播。 */
+    /** 顶部频道切换：先拉一页立刻起播，剩下的深度交给后台补。 */
     private fun selectSwipeTab(tab: SwipeFeedTab) {
         if (!swipeMode || tab == swipeFeedTab || swipeTransitioning || swipeSettling) return
         if (swipeFeedJob?.isActive == true) return
         swipeTransitioning = true
+        swipeFillJob?.cancel()
         swipeFeedJob = lifecycleScope.launch {
             val previous = swipeFeedTab
             updateSwipeTabUi(tab)
-            // 一次翻多页攒够一屏可刷的量，再按本机口味重排
-            val batch = SwipeFeedLoader.load(repo, tab, want = SwipeFeedLoader.DEFAULT_WANT)
+            // 只拉第一页：切频道也要快，缺的量播放器后台补
+            val batch = SwipeFeedLoader.firstPage(repo, tab)
             val cards = SwipeTaste.rank(batch.cards, swipeTaste.profile())
             // 先确认首部真的能取到详情，失败就不动当前剧单，频道高亮也退回去
             val firstPlayable = cards.isNotEmpty() &&
@@ -4420,6 +4522,7 @@ class PlayerActivity : WatchDisplayActivity() {
             }
             saveProgress(force = true)
             swipeFeedTab = tab
+            swipeFeedFromCache = false
             swipeCards = cards
             swipeSeriesIds = cards.map { it.id }
             swipeFeedPage = batch.page
@@ -4438,6 +4541,8 @@ class PlayerActivity : WatchDisplayActivity() {
                 Toast.makeText(
                     this@PlayerActivity, R.string.swipe_load_failed, Toast.LENGTH_SHORT,
                 ).show()
+            } else {
+                startSwipeFill()
             }
         }
     }
@@ -4855,6 +4960,7 @@ class PlayerActivity : WatchDisplayActivity() {
         seasonJob?.cancel()
         swipeFeedJob?.cancel()
         swipeMoreJob?.cancel()
+        swipeFillJob?.cancel()
         swipeAnimator?.cancel()
         cancelSwipeTapPending()
         swipeAnimator = null
@@ -4889,6 +4995,12 @@ class PlayerActivity : WatchDisplayActivity() {
         private const val SWIPE_COVER_TIMEOUT_MS = 9_000L
         /** 剩余不到这么多部就开始补页，滑到尾部时新卡已在。 */
         private const val SWIPE_PREFETCH_REMAIN = 4
+        /** 后台加深的目标深度：够刷很久，又不至于一次拉太多页。 */
+        private const val SWIPE_TARGET_DEPTH = 36
+        /** 起播时最多往后试几部（缓存里的剧可能已下线）。 */
+        private const val SWIPE_FIRST_TRIES = 3
+        /** 后台加深最多再翻几页。 */
+        private const val SWIPE_FILL_PAGES = 4
         /** 停留超过 20s 视作真看了，给一点弱正反馈；快速划走不扣分。 */
         private const val SWIPE_DWELL_MS = 20_000L
         private const val SWIPE_DWELL_WEIGHT = 0.4f
@@ -4922,6 +5034,8 @@ class PlayerActivity : WatchDisplayActivity() {
         const val EXTRA_SWIPE_FEED_SESSION = "swipe_feed_session"
         const val EXTRA_SWIPE_FEED_HAS_MORE = "swipe_feed_has_more"
         const val EXTRA_SWIPE_FEED_TAB = "swipe_feed_tab"
+        /** 这次剧单来自首页缓存：进播放器后先拉一次最新首页替换。 */
+        const val EXTRA_SWIPE_FEED_FROM_CACHE = "swipe_feed_from_cache"
         /** DEBUG：启动后自动打开评论 sheet（仅 BuildConfig.DEBUG）。 */
         const val EXTRA_DEBUG_OPEN_COMMENTS = "debug_open_comments"
         /** DEBUG：评论加载后自动打开首张附图/贴纸全屏（仅 BuildConfig.DEBUG）。 */

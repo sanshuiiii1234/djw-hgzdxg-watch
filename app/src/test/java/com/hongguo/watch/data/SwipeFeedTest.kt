@@ -68,4 +68,30 @@ class SwipeFeedTest {
     fun `merge with null ids returns empty`() {
         assertTrue(SwipeFeed.merge(ids = null).isEmpty())
     }
+
+    @Test
+    fun `insertAfter never puts new cards before the current one`() {
+        val existing = (0..5).map { SwipeCard(id = "e$it") }
+        val merged = SwipeFeed.insertAfter(
+            existing = existing,
+            fresh = listOf(SwipeCard(id = "n1")),
+            insertAfter = 0,
+            currentIndex = 3,
+        )
+        assertEquals("e3", merged[3].id)
+        assertEquals("n1", merged[4].id)
+        assertEquals(7, merged.size)
+    }
+
+    @Test
+    fun `insertAfter dedupes and appends at the tail`() {
+        val existing = listOf(SwipeCard(id = "a"), SwipeCard(id = "b"))
+        val merged = SwipeFeed.insertAfter(
+            existing = existing,
+            fresh = listOf(SwipeCard(id = "b"), SwipeCard(id = "c"), SwipeCard(id = " ")),
+            insertAfter = 99,
+            currentIndex = 0,
+        )
+        assertEquals(listOf("a", "b", "c"), merged.map { it.id })
+    }
 }

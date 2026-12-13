@@ -29,6 +29,11 @@ import com.hongguo.watch.HongguoWatchApp
 import com.hongguo.watch.R
 import com.hongguo.watch.data.ChaseUpdatePolicy
 import com.hongguo.watch.data.RemoteUpdate
+import com.hongguo.watch.data.SwipeCard
+import com.hongguo.watch.data.SwipeFeed
+import com.hongguo.watch.data.SwipeFeedLoader
+import com.hongguo.watch.data.SwipeFeedTab
+import com.hongguo.watch.data.SwipeTaste
 import com.hongguo.watch.data.UpdateApkInstaller
 import com.hongguo.watch.data.cache.VideoCacheEntry
 import com.hongguo.watch.data.cache.VideoCacheManager
@@ -3149,8 +3154,11 @@ class MainActivity : WatchDisplayActivity() {
     }
 
     /**
-     * 刷剧入口：拉取推荐流构造剧单，以刷剧模式启动播放器。
-     * 每部只播首集、上滑换下一部；网络失败给出提示，不进入空页面。
+     * 刷剧入口：能秒进就秒进。
+     *
+     * 以前要连着翻 6+ 页凑 30 部才肯打开播放器，用户体感是「点一下等半天」。
+     * 现在先用上次缓存的推荐首页直接起播（0 网络），没有缓存才拉一页；
+     * 剩下的深度、以及按口味找同题材，都交给播放器在你看第一集时后台补。
      */
     private fun startSwipeMode() {
         lifecycleScope.launch {
@@ -3158,66 +3166,114 @@ class MainActivity : WatchDisplayActivity() {
                 TimeLockGate.showLockDialog(this@MainActivity, container.timeLock)
                 return@launch
             }
+            // 老用户补种只做一次：以前在 App 里看过/收藏过的题材直接算口味
+            runCatching { seedSwipeTasteOnce() }
+            val taste = container.swipeTaste.profile()
+            val cached = withContext(Dispatchers.IO) {
+                runCatching { container.homeFeedCache.read(HomeCategory.ID_RECOMMEND) }.getOrNull()
+            }
+            val cachedCards = cached
+                ?.let { SwipeTaste.rank(SwipeFeed.fromSeries(it.items), taste) }
+                .orEmpty()
+            if (cachedCards.size >= SWIPE_INSTANT_MIN) {
+                launchSwipePlayer(
+                    cards = cachedCards,
+                    page = cached?.page ?: 1,
+                    offset = cached?.nextOffset ?: 0,
+                    session = cached?.sessionId.orEmpty(),
+                    hasMore = true,
+                    fromCache = true,
+                )
+                return@launch
+            }
             Toast.makeText(this@MainActivity, R.string.swipe_loading, Toast.LENGTH_SHORT).show()
-            // 之前只拉一页（十来部），刷到头就循环；这里连翻几页攒够一屏可刷的量
-            val tab = com.hongguo.watch.data.SwipeFeedTab.RECOMMEND
-            val batch = com.hongguo.watch.data.SwipeFeedLoader.loadMixed(
-                repo = repo,
-                want = com.hongguo.watch.data.SwipeFeedLoader.DEFAULT_WANT,
-            )
-            // 按本机口味重排：收藏/看全剧/看完过的同类题材往上顶
-            val taste = com.hongguo.watch.data.SwipeTasteStore(this@MainActivity).profile()
-            val cards = com.hongguo.watch.data.SwipeTaste.rank(batch.cards, taste)
+            // 只拉第一页：10 来部够先刷起来，剩下的播放器后台续
+            val batch = SwipeFeedLoader.firstPage(repo)
+            val cards = SwipeTaste.rank(batch.cards, taste)
             if (cards.isEmpty()) {
                 Toast.makeText(this@MainActivity, R.string.swipe_empty, Toast.LENGTH_SHORT).show()
                 return@launch
             }
-            startActivity(
-                Intent(this@MainActivity, PlayerActivity::class.java).apply {
-                    putExtra(PlayerActivity.EXTRA_SWIPE_MODE, true)
-                    putStringArrayListExtra(
-                        PlayerActivity.EXTRA_SWIPE_SERIES_IDS,
-                        ArrayList(cards.map { it.id }),
-                    )
-                    // 卡片元数据一并带入：滑动时「下一部」的封面/剧名立刻可见
-                    putStringArrayListExtra(
-                        PlayerActivity.EXTRA_SWIPE_TITLES,
-                        ArrayList(cards.map { it.title }),
-                    )
-                    putStringArrayListExtra(
-                        PlayerActivity.EXTRA_SWIPE_COVERS,
-                        ArrayList(cards.map { it.cover }),
-                    )
-                    putStringArrayListExtra(
-                        PlayerActivity.EXTRA_SWIPE_DESCRIPTIONS,
-                        ArrayList(cards.map { it.description }),
-                    )
-                    putStringArrayListExtra(
-                        PlayerActivity.EXTRA_SWIPE_HEATS,
-                        ArrayList(cards.map { it.heatText }),
-                    )
-                    putExtra(
-                        PlayerActivity.EXTRA_SWIPE_EPISODE_COUNTS,
-                        cards.map { it.episodeCount }.toIntArray(),
-                    )
-                    putExtra(
-                        PlayerActivity.EXTRA_SWIPE_COLLECT_COUNTS,
-                        cards.map { it.collectCount }.toLongArray(),
-                    )
-                    // 题材标签：口味记录要用（每张卡的 tags 用 \u0001 连接）
-                    putStringArrayListExtra(
-                        PlayerActivity.EXTRA_SWIPE_TAGS,
-                        ArrayList(cards.map { it.tags.joinToString("\u0001") }),
-                    )
-                    // 续页游标：播放器滑到尾部前能自己往后接
-                    putExtra(PlayerActivity.EXTRA_SWIPE_FEED_PAGE, batch.page)
-                    putExtra(PlayerActivity.EXTRA_SWIPE_FEED_OFFSET, batch.offset)
-                    putExtra(PlayerActivity.EXTRA_SWIPE_FEED_SESSION, batch.sessionId)
-                    putExtra(PlayerActivity.EXTRA_SWIPE_FEED_HAS_MORE, batch.hasMore)
-                    putExtra(PlayerActivity.EXTRA_SWIPE_FEED_TAB, tab.name)
-                },
+            launchSwipePlayer(
+                cards = cards,
+                page = batch.page,
+                offset = batch.offset,
+                session = batch.sessionId,
+                hasMore = batch.hasMore,
+                fromCache = false,
             )
         }
+    }
+
+    /** 把剧单交给播放器。卡片元数据随 Intent 同序带入，滑动时下一部封面立刻能画。 */
+    private fun launchSwipePlayer(
+        cards: List<SwipeCard>,
+        page: Int,
+        offset: Int,
+        session: String,
+        hasMore: Boolean,
+        fromCache: Boolean,
+    ) {
+        startActivity(
+            Intent(this, PlayerActivity::class.java).apply {
+                putExtra(PlayerActivity.EXTRA_SWIPE_MODE, true)
+                putStringArrayListExtra(
+                    PlayerActivity.EXTRA_SWIPE_SERIES_IDS,
+                    ArrayList(cards.map { it.id }),
+                )
+                putStringArrayListExtra(
+                    PlayerActivity.EXTRA_SWIPE_TITLES,
+                    ArrayList(cards.map { it.title }),
+                )
+                putStringArrayListExtra(
+                    PlayerActivity.EXTRA_SWIPE_COVERS,
+                    ArrayList(cards.map { it.cover }),
+                )
+                putStringArrayListExtra(
+                    PlayerActivity.EXTRA_SWIPE_DESCRIPTIONS,
+                    ArrayList(cards.map { it.description }),
+                )
+                putStringArrayListExtra(
+                    PlayerActivity.EXTRA_SWIPE_HEATS,
+                    ArrayList(cards.map { it.heatText }),
+                )
+                putExtra(
+                    PlayerActivity.EXTRA_SWIPE_EPISODE_COUNTS,
+                    cards.map { it.episodeCount }.toIntArray(),
+                )
+                putExtra(
+                    PlayerActivity.EXTRA_SWIPE_COLLECT_COUNTS,
+                    cards.map { it.collectCount }.toLongArray(),
+                )
+                // 题材标签：口味记录要用（每张卡的 tags 用 \u0001 连接）
+                putStringArrayListExtra(
+                    PlayerActivity.EXTRA_SWIPE_TAGS,
+                    ArrayList(cards.map { it.tags.joinToString("\u0001") }),
+                )
+                // 续页游标：播放器滑到尾部前能自己往后接
+                putExtra(PlayerActivity.EXTRA_SWIPE_FEED_PAGE, page)
+                putExtra(PlayerActivity.EXTRA_SWIPE_FEED_OFFSET, offset)
+                putExtra(PlayerActivity.EXTRA_SWIPE_FEED_SESSION, session)
+                putExtra(PlayerActivity.EXTRA_SWIPE_FEED_HAS_MORE, hasMore)
+                putExtra(PlayerActivity.EXTRA_SWIPE_FEED_TAB, SwipeFeedTab.RECOMMEND.name)
+                // 缓存起播：播放器要先拉一次最新首页替换旧内容
+                putExtra(PlayerActivity.EXTRA_SWIPE_FEED_FROM_CACHE, fromCache)
+            },
+        )
+    }
+
+    /**
+     * 冷启动补种口味：把本机收藏/历史的题材并入档案，只跑一次。
+     * 这样新装用户只要收藏过几部，第一次进刷剧就已经是「懂你」的顺序。
+     */
+    private suspend fun seedSwipeTasteOnce() {
+        if (container.swipeTaste.isSeeded()) return
+        val favorites = runCatching { repo.favorites() }.getOrDefault(emptyList())
+        val history = runCatching { repo.recentHistory() }.getOrDefault(emptyList())
+        if (favorites.isEmpty() && history.isEmpty()) return
+        val liked = favorites.map { it.seriesId }.toSet()
+        val seen = history.map { it.seriesId }.toSet() + liked
+        container.swipeTaste.seedFromLibrary(seenIds = seen, likedIds = liked)
     }
 
     private fun openSeries(series: Series) {
@@ -3368,5 +3424,7 @@ class MainActivity : WatchDisplayActivity() {
         private const val SEARCH_CHIP_COMIC = "comic"
         private const val SEARCH_CHIP_ROMANCE = "romance"
         private const val SEARCH_CHIP_COSTUME = "costume"
+        /** 缓存里有几部就直接开播（其余播放器后台补）：少于这个数才走网络 */
+        private const val SWIPE_INSTANT_MIN = 3
     }
 }

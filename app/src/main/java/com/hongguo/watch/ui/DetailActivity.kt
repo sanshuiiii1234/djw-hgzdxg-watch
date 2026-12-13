@@ -269,6 +269,8 @@ class DetailActivity : WatchDisplayActivity() {
                 val intro = detail.series.description.ifBlank { synopsisText }
                 renderSynopsis(intro)
                 val tags = (incomingTags + detail.series.tags).distinct().filter { it.isNotBlank() }
+                // 记住题材：刷剧的口味模型靠它判断「同类」，不用再拉详情
+                container.swipeTaste.rememberTags(seriesId, tags)
                 if (collectCount <= 0L) {
                     collectCount = collectCountFromTags(tags)
                 }

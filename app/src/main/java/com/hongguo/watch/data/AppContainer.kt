@@ -18,6 +18,10 @@ class AppContainer(context: Context) {
     val chaseUpdates = ChaseUpdateStore(appContext)
     /** 首页分类最近一次成功结果；冷启动先画再刷。 */
     val homeFeedCache = HomeFeedCache(appContext)
+    /** 刷剧的本机口味档案（题材权重 + 看过的 + 收藏的）。 */
+    val swipeTaste = SwipeTasteStore(appContext)
+    /** 题材频道映射缓存，供「按口味找同题材」用。 */
+    val swipeInterestCache = SwipeInterestCache(appContext)
     /** 预算按本机存储动态计算，见 [com.hongguo.watch.data.cache.VideoCacheBudget]。 */
     val videoCache = VideoCacheManager(context = appContext)
     val repository = ContentRepository(

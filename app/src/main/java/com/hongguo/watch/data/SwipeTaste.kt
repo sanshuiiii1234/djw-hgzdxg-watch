@@ -40,11 +40,17 @@ object SwipeTaste {
     /** 收藏过的剧在流里优先。 */
     private const val LIKED_BONUS = 2.4f
 
+    /** 同一个主题材最多连排几部，超了就换一个题材——避免刷成「同一部剧的十种拍法」。 */
+    const val MAX_SAME_GENRE_RUN = 2
+
     fun affinity(tags: List<String>, profile: SwipeTasteProfile): Float {
         if (tags.isEmpty() || profile.tagScores.isEmpty()) return 0f
+        // 只拿真题材参与打分：热度文案（12.3万收藏之类）不参与
+        val genres = SwipeTags.genres(tags)
+        if (genres.isEmpty()) return 0f
         var sum = 0f
         var hit = 0
-        tags.forEach { tag ->
+        genres.forEach { tag ->
             val score = profile.tagScores[tag] ?: return@forEach
             sum += score
             hit++
@@ -65,15 +71,18 @@ object SwipeTaste {
 
     /**
      * 按口味重排；[exploreEvery] 个位置插一张低分卡做探索，
-     * 防止越刷越窄。条数、去重都不变。
+     * 防止越刷越窄。最后再做一次题材打散，最多连排 [MAX_SAME_GENRE_RUN] 部。
+     * 条数、去重都不变。
      */
     fun rank(
         cards: List<SwipeCard>,
         profile: SwipeTasteProfile,
         exploreEvery: Int = 6,
     ): List<SwipeCard> {
-        if (cards.size <= 1 || profile.tagScores.isEmpty()) {
-            // 冷启动：没有口味数据时保留服务端顺序，不瞎排
+        if (cards.size <= 1 ||
+            (profile.tagScores.isEmpty() && profile.liked.isEmpty() && profile.seen.isEmpty())
+        ) {
+            // 冷启动：一点口味数据都没有时保留服务端顺序，不瞎排
             return cards
         }
         val sorted = cards.withIndex()
@@ -83,12 +92,12 @@ object SwipeTaste {
             )
             .map { it.value }
 
-        if (exploreEvery < 2 || sorted.size < exploreEvery * 2) return sorted
+        if (exploreEvery < 2 || sorted.size < exploreEvery * 2) return diversify(sorted)
         // 尾部这一段是低分/没见过的，只在其中挑没看过的做探索
         val explorePool = sorted
             .drop(sorted.size - sorted.size / exploreEvery)
             .filter { it.id !in profile.seen }
-        if (explorePool.isEmpty()) return sorted
+        if (explorePool.isEmpty()) return diversify(sorted)
         val headCount = sorted.size - explorePool.size
         val head = sorted.take(headCount)
         val out = ArrayList<SwipeCard>(sorted.size)
@@ -100,8 +109,83 @@ object SwipeTaste {
             }
         }
         out += explorePool.drop(poolIndex)
+        return diversify(out)
+    }
+
+    /**
+     * 题材打散：按顺序贪心取卡，某主题材连排超过 [maxRun] 部时，
+     * 从后面挑一张别的题材插进来。口味仍然主导顺序，只是不会一条道走到黑。
+     */
+    fun diversify(sorted: List<SwipeCard>, maxRun: Int = MAX_SAME_GENRE_RUN): List<SwipeCard> {
+        if (sorted.size < 3 || maxRun < 1) return sorted
+        val remaining = sorted.toMutableList()
+        val out = ArrayList<SwipeCard>(sorted.size)
+        var runTag: String? = null
+        var run = 0
+        while (remaining.isNotEmpty()) {
+            var pick = 0
+            if (runTag != null && run >= maxRun) {
+                val other = remaining.indexOfFirst { SwipeTags.primary(it) != runTag }
+                if (other > 0) pick = other
+            }
+            val card = remaining.removeAt(pick)
+            val genre = SwipeTags.primary(card)
+            if (genre != null && genre == runTag) {
+                run++
+            } else {
+                runTag = genre
+                run = 1
+            }
+            out += card
+        }
         return out
     }
+
+    /** 口味最重的几个题材（只取正分），给「找同题材」频道用。 */
+    fun topTags(profile: SwipeTasteProfile, limit: Int = 3): List<String> {
+        if (limit <= 0 || profile.tagScores.isEmpty()) return emptyList()
+        return profile.tagScores.entries
+            .asSequence()
+            .filter { it.value > 0f && SwipeTags.isGenreTag(it.key) }
+            .sortedWith(compareByDescending<Map.Entry<String, Float>> { it.value }.thenBy { it.key })
+            .map { it.key }
+            .take(limit)
+            .toList()
+    }
+
+    /**
+     * 冷启动补种：把「已经在应用里看过的 / 收藏过的」并入口味档案。
+     * 只跑一次（由 [SwipeTasteStore] 落标记），之后仍靠刷剧行为增量学习。
+     */
+    fun seeded(
+        profile: SwipeTasteProfile,
+        seenIds: Set<String>,
+        likedIds: Set<String>,
+        tagsById: Map<String, List<String>>,
+    ): SwipeTasteProfile {
+        if (seenIds.isEmpty() && likedIds.isEmpty()) return profile
+        val scores = profile.tagScores.toMutableMap()
+        likedIds.forEach { id ->
+            SwipeTags.genres(tagsById[id].orEmpty()).forEach { tag ->
+                val next = (scores[tag] ?: 0f) + WEIGHT_FAVORITE
+                scores[tag] = next.coerceIn(-TAG_SCORE_CAP, TAG_SCORE_CAP)
+            }
+        }
+        // 看过但没收藏：只算「已看」降权，不强推题材
+        seenIds.forEach { id ->
+            if (id in likedIds) return@forEach
+            SwipeTags.genres(tagsById[id].orEmpty()).forEach { tag ->
+                val next = (scores[tag] ?: 0f) + WEIGHT_FINISH * 0.5f
+                scores[tag] = next.coerceIn(-TAG_SCORE_CAP, TAG_SCORE_CAP)
+            }
+        }
+        return profile.copy(
+            tagScores = scores,
+            seen = profile.seen + seenIds,
+            liked = profile.liked + likedIds,
+        )
+    }
+
 
     /**
      * 学会一次反馈：把 [tags] 的权重各加 [weight]，并记录看过的剧。
@@ -117,7 +201,8 @@ object SwipeTaste {
         if (weight == 0f && liked == null && seriesId.isBlank()) return profile
         val scores = profile.tagScores.toMutableMap()
         if (weight != 0f) {
-            tags.filter { it.isNotBlank() }.forEach { tag ->
+            // 热度文案不进口味模型，只学真题材
+            SwipeTags.genres(tags).forEach { tag ->
                 val next = (scores[tag] ?: 0f) + weight
                 scores[tag] = next.coerceIn(-TAG_SCORE_CAP, TAG_SCORE_CAP)
             }

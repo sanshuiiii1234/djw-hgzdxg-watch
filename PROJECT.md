@@ -57,6 +57,9 @@
   - **看全剧**：`exitSwipeToFullSeries()` 退出刷剧、拉全部集按普通连播重开，并恢复选集轮盘与画面比例；普通播放路径（不带 `EXTRA_SWIPE_MODE`）完全不受影响。
   - **剧库深度（2.15.0-beta）**：`data/SwipeFeedLoader` 按 offset/sessionId 连翻最多 6 页攒 30 部；推荐流不足 2/3 时自动混入热榜 + 漫剧（`loadMixed`，混流后 `hasMore=false` 防止游标串频道）；播放器剩余 ≤4 部时 `maybeLoadSwipeMore()` 增量补页，只追加不重排。游标随 Intent（`EXTRA_SWIPE_FEED_*`）与 `onSaveInstanceState` 传递，重建后可继续补。
   - **叠层可点（2.15.0-beta）**：`gestureLayer` 是 match_parent + clickable，且 `bindControls()` 里 `bringToFront()`，elevation=1dp；刷剧的 `swipeChrome`/`swipeTopTabs`/`swipeBack` 必须 elevation=3dp 并在 `applySwipeChrome()` 里按「手势 → 文案 → 频道 → 返回 → controlsOverlay(4dp) → sheetScrim(8dp)」顺序置顶，否则所有按键都会被手势层吞掉（2.14.0-beta 回归）。`SwipeOverlayOrderTest` 读布局钉住这条关系。
+  - **秒进 + 后台加深（2.17.0-beta）**：入口不再连翻 6 页才开播放器。`startSwipeMode()` 先用 `HomeFeedCache` 里的推荐首页直接起播（0 网络），没缓存才 `SwipeFeedLoader.firstPage()` 拉一页；剩余深度由播放器 `startSwipeFill()` 在起播后后台续页到 36 部（`EXTRA_SWIPE_FEED_FROM_CACHE` 标记缓存起播，先拉一次最新首页替换）。后台补卡一律经 `SwipeFeed.insertAfter()` 插在当前部之后，当前索引不动；`maybeLoadSwipeMore()` 在加深任务运行时让路，避免抢游标。切频道同样先出一页就起播。
+  - **题材标签与同题材推荐（2.17.0-beta）**：`AppSourceClient.genresOf()` 从 `sub_title_list`（data_type 3/32）解析题材，推荐/分类/榜单统一带上，刷剧卡片不再只有热度文案。`data/SwipeTags` 把「12.3万收藏」这类热度标签挡在口味模型之外；`data/SwipeInterest` 用口味最重的题材去分类落地页的题材频道捞同类型新剧（`SwipeInterestCache` 缓存 label↔selector 3 天），插到当前部之后第 4 位。`SwipeTaste.seeded()` + `SwipeTasteStore.seedFromLibrary()` 首次进入用本机收藏/历史补种口味（收藏题材 +2/部），`series_tags` 小抄让收藏时无需再拉详情。
+  - **口味打散（2.17.0-beta）**：`SwipeTaste.diversify()` 限制同一主题材最多连排 2 部，超了从后面换一张别的题材；有收藏/已读但还没有题材权重时也会按 liked/seen 重排，不再原样返回。
   - **本机口味（2.15.0-beta）**：`data/SwipeTaste` 纯函数 + `SwipeTasteStore`（SharedPreferences，无需账号）。信号：看全剧 +3、收藏 +2/取消 −2、看完一集 +1、停留 ≥20s +0.4；快速划走不扣分。`rank()` 按题材亲和度 + 收藏加权 + 已看降权 + 轻微热度排序，每 6 部插一个探索位；冷启动 `tagScores` 为空时原样返回服务端顺序。标签由详情 `series.tags` 回填到卡片。
   - ⚠️ 加密流（bytevc/MediaCrypto）深度绑定 `PlayerActivity` 引擎，刷剧必须复用该 Activity，不可另起轻量播放器，否则加密流播不了。
 
@@ -101,10 +104,10 @@
 | 项 | 值 |
 |---|---|
 | 最新正式版 | **`v2.12.0`**「正式版：新图标、全局动效、更新通道」，发布 2026-12-13（`releases/latest` 指向它） |
-| 最新预发布 | `v2.16.1-beta`「刷剧加「更多」：进度、清晰度、选集都在里面」，发布 2026-12-13（资产 `hongguo-watch-2.16.1-beta-universal.apk`，18,425,243 B；`v2.16.0-beta` 已被取代） |
+| 最新预发布 | `v2.17.0-beta`「秒进刷剧 + 越刷越懂你：同题材推荐来了」，发布 2026-12-14（资产 `hongguo-watch-2.17.0-beta-universal.apk`，18,432,687 B；`v2.16.1-beta` 已被取代） |
 | 资产 | `hongguo-watch-2.12.0-universal.apk`，17.53 MB（含 armeabi-v7a + arm64-v8a） |
-| 本地交付 APK | `/workspace/短剧屋-v2.12.0-正式版.apk`，17.53 MB |
-| SHA-256 | `314573f55ce9e99f785350a00922e8c41091e83f3982f2a4e7d2e6b52d8f9d80` |
+| 本地交付 APK | `/workspace/短剧屋-v2.17.0-beta-秒进与同题材.apk`，18.43 MB（另有 v2.12.0 正式版） |
+| SHA-256 | `bd01ef3951c2f2b6c8605642966a5e071471b1979dc17d013e1ea0e837c3bf60`（2.17.0-beta 资产） |
 | 签名指纹 SHA-256 | `33:B2:1E:34:D8:19:88:2B:C0:77:D9:0F:FF:82:5D:0A:59:F7:D7:C5:C2:FE:E4:2B:0F:DB:86:65:73:0D:17:60` |
 | 签名方案 | Releases/debug/无正式钥的 release 统一用 `signing/debug.keystore`（公开，可覆盖安装）；正式钥走 `WATCH_RELEASE_*` |
 | 校验文件 | 见 Release 资产与本文 SHA-256（dist 为本地临时目录，不入库） |

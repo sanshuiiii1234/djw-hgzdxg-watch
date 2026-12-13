@@ -6,6 +6,9 @@ import android.content.Context
 /**
  * 口味档案的本机存储。只存三类轻量数据：题材权重、最近看过的、收藏过的。
  * 全部走 SharedPreferences（apply 异步落盘），不碰数据库、不需要账号。
+ *
+ * 2.17 起多存一份「剧 → 题材」小抄：详情页/播放器拿到过 tags 就记下来，
+ * 下次冷启动补种口味、或收藏时卡片还没带 tags，都能直接查，不再多打接口。
  */
 class SwipeTasteStore(context: Context) {
 
@@ -33,13 +36,74 @@ class SwipeTasteStore(context: Context) {
         weight: Float,
         liked: Boolean? = null,
     ): SwipeTasteProfile {
-        val next = SwipeTaste.learned(profile(), seriesId, tags, weight, liked)
+        // 卡片还没回填 tags 时，用之前记过的小抄兜底，别让这次反馈白丢
+        val effective = tags.ifEmpty { knownTags(seriesId) }
+        val next = SwipeTaste.learned(profile(), seriesId, effective, weight, liked)
         cached = next
         writeTagScores(next.tagScores)
+        if (effective.isNotEmpty() && seriesId.isNotBlank()) rememberTags(seriesId, effective)
         if (seriesId.isNotBlank()) {
             writeIds(KEY_SEEN, next.seen.toList().takeLast(MAX_SEEN))
         }
         writeIds(KEY_LIKED, next.liked.toList())
+        return next
+    }
+
+    /** 记住一部剧的题材（详情页/播放器拿到就记），供之后学习与补种用。 */
+    fun rememberTags(seriesId: String, tags: List<String>) {
+        val genres = SwipeTags.genres(tags)
+        if (seriesId.isBlank() || genres.isEmpty()) return
+        val existing = knownTags(seriesId)
+        if (existing == genres) return
+        val raw = prefs.getStringSet(KEY_SERIES_TAGS, emptySet()).orEmpty().toMutableSet()
+        raw.removeAll { it.substringBefore(SEP_ID) == seriesId }
+        raw += "$seriesId$SEP_ID${genres.joinToString("$SEP_TAG")}"
+        // 只留最近的一批，别让 SharedPreferences 无限长
+        val trimmed = if (raw.size <= MAX_TAG_ENTRIES) {
+            raw
+        } else {
+            raw.toList().takeLast(MAX_TAG_ENTRIES).toSet()
+        }
+        prefs.edit().putStringSet(KEY_SERIES_TAGS, trimmed).apply()
+    }
+
+    fun knownTags(seriesId: String): List<String> {
+        if (seriesId.isBlank()) return emptyList()
+        return prefs.getStringSet(KEY_SERIES_TAGS, emptySet()).orEmpty()
+            .firstOrNull { it.substringBefore(SEP_ID) == seriesId }
+            ?.substringAfter("$SEP_ID", "")
+            ?.split(SEP_TAG)
+            ?.filter { it.isNotBlank() }
+            .orEmpty()
+    }
+
+    fun knownTags(seriesIds: Collection<String>): Map<String, List<String>> =
+        seriesIds.mapNotNull { id ->
+            knownTags(id).takeIf { it.isNotEmpty() }?.let { id to it }
+        }.toMap()
+
+    fun isSeeded(): Boolean = prefs.getBoolean(KEY_SEEDED, false)
+
+    /**
+     * 冷启动补种：只做一次。之后刷剧/收藏仍会实时学，
+     * 但用户以前在 App 里看过、收藏过的题材不会白丢。
+     */
+    fun seedFromLibrary(
+        seenIds: Set<String>,
+        likedIds: Set<String>,
+    ): SwipeTasteProfile {
+        if (isSeeded()) return profile()
+        val next = SwipeTaste.seeded(
+            profile = profile(),
+            seenIds = seenIds,
+            likedIds = likedIds,
+            tagsById = knownTags(likedIds + seenIds),
+        )
+        cached = next
+        writeTagScores(next.tagScores)
+        writeIds(KEY_SEEN, next.seen.toList().takeLast(MAX_SEEN))
+        writeIds(KEY_LIKED, next.liked.toList())
+        prefs.edit().putBoolean(KEY_SEEDED, true).apply()
         return next
     }
 
@@ -85,7 +149,10 @@ class SwipeTasteStore(context: Context) {
         const val KEY_TAGS = "tag_scores"
         const val KEY_SEEN = "seen_ids"
         const val KEY_LIKED = "liked_ids"
+        const val KEY_SERIES_TAGS = "series_tags"
+        const val KEY_SEEDED = "seeded_v1"
         const val MAX_SEEN = 400
+        const val MAX_TAG_ENTRIES = 300
         const val SEP_TAG = '\u0001'
         const val SEP_ID = '\u0002'
     }

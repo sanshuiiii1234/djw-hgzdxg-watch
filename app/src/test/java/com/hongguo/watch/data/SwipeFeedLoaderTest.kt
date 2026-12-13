@@ -134,4 +134,41 @@ class SwipeFeedLoaderTest {
         )
         assertEquals(listOf("a", "b", "c"), merged.map { it.id })
     }
+
+    @Test
+    fun `first page returns after a single request`() = runBlocking {
+        var calls = 0
+        val batch = SwipeFeedLoader.firstPage(want = 15, min = 4) { tab, page, _, _ ->
+            calls++
+            assertEquals(SwipeFeedTab.RECOMMEND, tab)
+            page(page, (1..8).map { "r$it" })
+        }
+        assertEquals(1, calls)
+        assertEquals(8, batch.cards.size)
+        assertEquals(2, batch.page)
+    }
+
+    @Test
+    fun `first page falls back to hot when recommend is tiny`() = runBlocking {
+        val tabs = mutableListOf<SwipeFeedTab>()
+        val batch = SwipeFeedLoader.firstPage(want = 15, min = 4) { tab, page, _, _ ->
+            tabs += tab
+            if (tab == SwipeFeedTab.RECOMMEND) {
+                page(page, listOf("r1"))
+            } else {
+                page(page, listOf("h1", "h2", "h3"))
+            }
+        }
+        assertEquals(listOf(SwipeFeedTab.RECOMMEND, SwipeFeedTab.HOT), tabs)
+        assertEquals(listOf("r1", "h1", "h2", "h3"), batch.cards.map { it.id })
+    }
+
+    @Test
+    fun `first page never throws when network fails`() = runBlocking {
+        val batch = SwipeFeedLoader.firstPage { _, _, _, _ ->
+            throw IllegalStateException("offline")
+        }
+        assertTrue(batch.cards.isEmpty())
+        assertFalse(batch.hasMore)
+    }
 }
