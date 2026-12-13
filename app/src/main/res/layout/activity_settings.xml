@@ -181,6 +181,26 @@
             <LinearLayout style="@style/Widget.HongguoWatch.SettingsGroup">
 
                 <LinearLayout
+                    android:id="@+id/deviceShapeButton"
+                    style="@style/Widget.HongguoWatch.SettingsAction">
+
+                    <ImageView
+                        style="@style/Widget.HongguoWatch.SettingsIcon"
+                        android:src="@drawable/ic_settings_diag" />
+
+                    <TextView
+                        style="@style/Widget.HongguoWatch.SettingsRowTitle"
+                        android:text="@string/device_shape_title" />
+
+                    <TextView
+                        android:id="@+id/deviceShapeStatus"
+                        style="@style/Widget.HongguoWatch.SettingsValue" />
+
+                    <TextView
+                        style="@style/Widget.HongguoWatch.SettingsArrow" />
+                </LinearLayout>
+
+                <LinearLayout
                     android:id="@+id/displaySettingsButton"
                     style="@style/Widget.HongguoWatch.SettingsAction">
 

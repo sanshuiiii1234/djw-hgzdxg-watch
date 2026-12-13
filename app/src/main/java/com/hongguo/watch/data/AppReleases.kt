@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.12.4-beta",
+            date = "2026-12-13",
+            headline = "设备与屏幕形状合并为独立板块",
+            notes = listOf(
+                "「显示与交互」新增「设备与屏幕形状」独立入口，与「字体与亮度」平级",
+                "设备检测与屏幕形状合并到同一板块，自动识别手机/手表与 Android/WearOS",
+                "屏幕形状（自动/圆形/方形）移入设备页，切换即时生效并记住选择",
+                "「字体与亮度」不再容纳设备与形状，专注缩放、边距、过渡与后台",
+            ),
+        ),
+        AppRelease(
             versionName = "2.12.3-beta",
             date = "2026-12-13",
             headline = "新增设备检测与设备页",

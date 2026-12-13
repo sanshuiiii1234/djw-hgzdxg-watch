@@ -101,6 +101,10 @@ class SettingsActivity : WatchDisplayActivity() {
         // 系统返回键 / 手势与左上角返回键保持一致
         onBackPressedDispatcher.addCallback(this) { finish() }
         binding.backButton.setOnClickListener { finish() }
+        binding.deviceShapeButton.attachPressFeedback()
+        binding.deviceShapeButton.setOnClickListener {
+            startActivity(Intent(this, DeviceActivity::class.java))
+        }
         binding.displaySettingsButton.setOnClickListener {
             startActivity(Intent(this, DisplaySettingsActivity::class.java))
         }
@@ -269,10 +273,16 @@ class SettingsActivity : WatchDisplayActivity() {
         val isDefault = display.scalePercent == 100 &&
             display.textPercent == 100 &&
             display.horizontalPercent == WatchDisplaySettings.AUTO_MARGIN &&
-            display.verticalPercent == WatchDisplaySettings.AUTO_MARGIN &&
-            display.shape == WatchDisplaySettings.Shape.AUTO
+            display.verticalPercent == WatchDisplaySettings.AUTO_MARGIN
         binding.displaySettingsStatus.setText(
             if (isDefault) R.string.display_shape_auto else R.string.settings_display_custom,
+        )
+        // 设备与屏幕形状入口：显示自动识别的设备/系统结论
+        val report = DeviceInfo.collect(this)
+        binding.deviceShapeStatus.text = getString(
+            R.string.device_summary_format,
+            deviceCategoryLabel(report.deviceCategory),
+            osCategoryLabel(report.osCategory),
         )
         refreshVideoCacheUi()
         refreshTimeLockStatus()
@@ -286,6 +296,22 @@ class SettingsActivity : WatchDisplayActivity() {
             )
         }
     }
+
+    private fun deviceCategoryLabel(category: DeviceCategory): String = getString(
+        when (category) {
+            DeviceCategory.PHONE -> R.string.device_kind_phone
+            DeviceCategory.WATCH -> R.string.device_kind_watch
+            DeviceCategory.OTHER -> R.string.device_kind_other
+        }
+    )
+
+    private fun osCategoryLabel(os: OsCategory): String = getString(
+        when (os) {
+            OsCategory.ANDROID -> R.string.device_os_android
+            OsCategory.WEAR_OS -> R.string.device_os_wearos
+            OsCategory.OTHER -> R.string.device_os_other
+        }
+    )
 
     private fun refreshTimeLockStatus() {
         lifecycleScope.launch {

@@ -568,7 +568,8 @@
 
     <!-- 设备检测页 -->
     <string name="device_entry_title">设备</string>
-    <string name="device_title">设备</string>
+    <string name="device_shape_title">设备与屏幕形状</string>
+    <string name="device_title">设备与屏幕形状</string>
     <string name="device_auto_detected">自动检测结果</string>
     <string name="device_summary_format">%1$s · %2$s</string>
     <string name="device_kind_label">设备类型</string>

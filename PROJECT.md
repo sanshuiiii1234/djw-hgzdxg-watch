@@ -41,7 +41,8 @@
 - `ui/DeviceForm.kt` / `WatchUi.kt` / `WatchDisplayActivity.kt` / `WearAmbient.kt`：一套 APK 适配圆屏表、方屏手表、普通手机、平板、WearOS。
 - 手机竖屏内容居中限宽、字号触控放大、跟随系统旋转；手表锁竖屏；160–192dp 超小圆表收紧间距；WearOS 手势条避让 + AOD 息屏暂停播放。
 - 自动内核：手表/脆弱 SoC 优先 IJK+FFmpeg，其他设备默认 Media3。
-- **设备检测页**（`ui/DeviceInfo.kt` / `ui/DeviceActivity.kt`，2.12.3-beta）：`DeviceInfo.collect()` 只读平台 API 汇总设备与系统信息——形态走 `DeviceFormDetector`，系统走 `hasSystemFeature(type.watch)` + `UI_MODE_TYPE_WATCH` + `Build.VERSION.RELEASE`，分类纯函数 `classifyDevice/classifyOs/sdkCodename` 可 JVM 单测。显示与交互页新增「设备」入口；设备页两层胶囊（手机/手表/其他 + Android/WearOS/其他）默认落在检测结果上，手动切换持久化到 `DeviceSelection`（SharedPreferences `device_selection`），胶囊下方展示品牌/型号/硬件/架构/屏幕/系统版本/API 等级等详情。检测只读、失败回落「未知」，不申请额外权限。
+- **设备与屏幕形状板块**（`ui/DeviceInfo.kt` / `ui/DeviceActivity.kt`，2.12.4-beta 起合并）：`DeviceInfo.collect()` 只读平台 API 汇总设备与系统信息——形态走 `DeviceFormDetector`，系统走 `hasSystemFeature(type.watch)` + `UI_MODE_TYPE_WATCH` + `Build.VERSION.RELEASE`，分类纯函数 `classifyDevice/classifyOs/sdkCodename` 可 JVM 单测。设置主页「显示与交互」分区下新增「设备与屏幕形状」独立入口（`deviceShapeButton`），与「字体与亮度」平级。设备页 = 设备检测 + 屏幕形状合并板块：顶部自动识别结论；两层胶囊（手机/手表/其他 + Android/WearOS/其他）默认落在检测结果上，手动切换持久化到 `DeviceSelection`（SharedPreferences `device_selection`）；第三层「屏幕形状」胶囊（自动/圆形/方形）写回 `WatchDisplaySettings.shape` 即时保存生效；下方展示品牌/型号/硬件/架构/屏幕/系统版本/API 等级等详情。检测只读、失败回落「未知」，不申请额外权限。
+  - ⚠️ **形态归口**：屏幕形状只在设备页改；`DisplaySettingsActivity`（字体与亮度）不再展示形状胶囊，其 `current.shape = initial.shape` 仅透传保留，"恢复默认"用 `WatchDisplaySettings().copy(shape = current.shape)` 避免覆盖设备页设置；设置主页 `displaySettingsStatus` 的默认判断也已去掉 shape。改这块务必三处一起看。
 
 ### 2.3 播放与画质
 - 双内核：Media3 / IJK + FFmpeg；软解/硬解可选；双击播停、0.75–2 倍速、长按 2x、进度/亮度/音量手势、双指缩放、防误触锁定。
@@ -77,7 +78,7 @@
 | 项 | 值 |
 |---|---|
 | 最新正式版 | **`v2.12.0`**「正式版：新图标、全局动效、更新通道」，发布 2026-12-13（`releases/latest` 指向它） |
-| 最新预发布 | `v2.12.3-beta`「新增设备检测与设备页」，发布 2026-12-13（`v2.12.2-beta`「全局动效深度优化」已被收口） |
+| 最新预发布 | `v2.12.4-beta`「设备与屏幕形状合并为独立板块」，本地已构建 2026-12-13（待推送/发布）；`v2.12.3-beta`「新增设备检测与设备页」已发布 |
 | 资产 | `hongguo-watch-2.12.0-universal.apk`，17.53 MB（含 armeabi-v7a + arm64-v8a） |
 | 本地交付 APK | `/workspace/短剧屋-v2.12.0-正式版.apk`，17.53 MB |
 | SHA-256 | `314573f55ce9e99f785350a00922e8c41091e83f3982f2a4e7d2e6b52d8f9d80` |

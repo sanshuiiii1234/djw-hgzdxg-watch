@@ -16,12 +16,14 @@ class DeviceActivity : WatchDisplayActivity() {
 
     private lateinit var binding: ActivityDeviceBinding
     private lateinit var report: DeviceReport
+    private lateinit var display: WatchDisplaySettings
     private var selectedDevice: DeviceCategory = DeviceCategory.WATCH
     private var selectedOs: OsCategory = OsCategory.WEAR_OS
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         report = DeviceInfo.collect(this)
+        display = WatchDisplaySettings.load(this)
         val saved = DeviceSelection.load(this)
         selectedDevice = saved?.device ?: report.deviceCategory
         selectedOs = saved?.os ?: report.osCategory
@@ -61,6 +63,19 @@ class DeviceActivity : WatchDisplayActivity() {
                 refresh()
             }
         }
+        val shapeChips = listOf(
+            binding.shapeAuto to WatchDisplaySettings.Shape.AUTO,
+            binding.shapeRound to WatchDisplaySettings.Shape.ROUND,
+            binding.shapeRectangle to WatchDisplaySettings.Shape.RECTANGLE,
+        )
+        shapeChips.forEach { (view, shape) ->
+            view.attachPressFeedback()
+            view.setOnClickListener {
+                display = display.copy(shape = shape)
+                display.save(this)
+                refresh()
+            }
+        }
         refresh()
     }
 
@@ -83,6 +98,11 @@ class DeviceActivity : WatchDisplayActivity() {
             binding.osWear to OsCategory.WEAR_OS,
             binding.osOther to OsCategory.OTHER,
         ).forEach { (view, category) -> tintChip(view, selectedOs == category) }
+        listOf(
+            binding.shapeAuto to WatchDisplaySettings.Shape.AUTO,
+            binding.shapeRound to WatchDisplaySettings.Shape.ROUND,
+            binding.shapeRectangle to WatchDisplaySettings.Shape.RECTANGLE,
+        ).forEach { (view, shape) -> tintChip(view, display.shape == shape) }
 
         binding.deviceInfoText.text = buildDeviceInfo()
         binding.systemInfoText.text = buildSystemInfo()

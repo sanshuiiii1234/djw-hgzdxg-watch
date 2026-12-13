@@ -59,8 +59,8 @@ git push mine main
 
 ## 三、当前状态
 
-- **最后提交**：A 端发布 v2.12.0 正式版（本次提交，见五·C 日志）
-- **当前版本**：`2.12.0` / versionCode 56（GitHub **正式版** v2.12.0，`releases/latest` 已指向它）
+- **最后提交**：B 端设备与屏幕形状板块改造（本地已构建，待推送/发布，见五·C 日志）
+- **当前版本**：`2.12.4-beta` / versionCode 60（本地已构建未发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它；最新预发布为 v2.12.3-beta）
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
   - ⚠️ 历史提交的署名仍是 `jiabenguiyin`（不改历史，避免改写已推送的提交）；从现在起新提交用新署名。
@@ -72,6 +72,10 @@ git push mine main
 
 | 版本 | 内容 |
 |---|---|
+| v2.12.4-beta | 设备与屏幕形状合并为独立板块：显示与交互新增平级入口「设备与屏幕形状」，形状胶囊移入设备页即时保存；字体与亮度不再容纳设备与形状（本地已构建，待发布） |
+| v2.12.3-beta | 新增设备检测与设备页（自动识别手机/手表、Android/WearOS，两层胶囊 + 设备/系统信息） |
+| v2.12.2-beta | 全局动效深度优化：过冲曲线、四类列表按压反馈、弹窗与更新页动效 |
+| v2.12.1-beta | 修复手指划过卡片不回弹 |
 | v2.12.0 | **正式版**：图标几何重做 / 全局动效 / 切页淡出淡入 / beta 通道 / 检查更新镜像优先，2.11.4–2.11.13 的 beta 线就此收口 |
 | v2.11.13-beta | 检查更新改镜像优先（gh-proxy 代理 API），修复国内连不上 |
 | v2.11.12-beta | 修复切页时旧页被布局重排带着上移：改为淡出到黑→换布局→淡入，任何一帧只有一层可见 |
@@ -142,6 +146,7 @@ git push mine main
 - **B 端 / 2026-12-13 18:25** / 修复「手指划过卡片不回弹」：用户提供 9.7s 录屏，逐帧测得「账号与同步」「继续播放」卡片左边界内缩 11px（卡在 0.95 缩放）数秒不回弹。根因是 `WatchMotion.release()` 在 `DOWN→CANCEL` 不足一帧、press 动画尚未跑时读到 `scaleX==1f` 直接 early-return，press 随后把卡片永久停在 0.95；点击因 press 已跑完故正常。修复：release 先收尾该视图未完成动画再以终态为起点回弹；DOWN 加残留缩放归位兜底。版本升 `2.12.1-beta`/57，475 用例全通过，`assembleRelease` 成功，签名一致 / 见本次提交
 - **B 端 / 2026-12-13 18:50** / 全局动效深度优化：全盘盘点后覆盖三大盲区——① 引擎层新增 `easeOutBack` 轻微过冲曲线（bump/release 手感更弹，实测过冲仅约 8%）、`staggerEnter` 批量错落入场工具；② 按压反馈扩展到 Episode/EpisodeComment/OfflineCache/RedfruitCloud 四类列表，并加幂等 tag 防复用叠加；③ WatchAlertDialogs 弹窗统一 popIn、UpdateActivity 状态切换淡入。MainActivity 列表入场改复用 staggerEnter。版本升 `2.12.2-beta`/58，475 用例全通过，签名一致 / 见本次提交
 - **B 端 / 2026-12-13 19:10** / 新增设备检测与设备页：新 `ui/DeviceInfo.kt` 只读汇总设备/系统信息（形态走 DeviceFormDetector，系统走 `type.watch` feature + UI_MODE_TYPE_WATCH + Build.VERSION，分类纯函数可 JVM 单测）；新 `ui/DeviceActivity.kt` + `activity_device.xml` 两层胶囊（手机/手表/其他 + Android/WearOS/其他，默认落检测结果、手动切换持久化到 DeviceSelection）与设备/系统信息卡；显示与交互页（DisplaySettingsActivity）新增「设备」入口；Manifest 注册、strings 补齐。版本升 `2.12.3-beta`/59 / 见本次提交
+- **B 端 / 2026-12-13 19:35** / 设备与屏幕形状合并为独立板块：设置主页「显示与交互」新增平级入口 `deviceShapeButton`（文案「设备与屏幕形状」，状态显示自动识别结论）；`activity_device.xml` 加入第三层「屏幕形状」胶囊（自动/圆形/方形），`DeviceActivity` 加载 `WatchDisplaySettings.shape`、点击即时 `save()` 生效并 tint 选中态；`activity_display_settings.xml` 移除设备入口与形状板块，`DisplaySettingsActivity` 清理 shape/setShape/设备 label，恢复默认改为 `copy(shape = current.shape)` 防覆盖；`SettingsActivity` 状态默认判断去掉 shape、新增两个 label 辅助方法。版本升 `2.12.4-beta`/60，`assembleRelease` + `testDebugUnitTest` 全过、v2 签名一致（33:B2:1E…0D:17:60），本地已构建待推送发布 / 见本次提交
 
 ## 五·D、工作前后同步确认（用户要求：每次工作前先同步，完成后再次同步）
 
@@ -170,6 +175,8 @@ git push mine main
 | A | 04:40 | 工作后 | 见提交后记录 | 发布 v2.12.0 正式版，latest 已指向正式版 |
 | B | 19:08 | 工作前 | ✅ 退出码0 WARN=0 | 设备检测功能开工，起点 `69c30c5` 与远端一致、工作区干净 |
 | B | 19:16 | 工作后 | ✅ 退出码0 WARN=0 | 设备检测页完成并已发 `v2.12.3-beta`；479 用例全过、签名一致，本地=远端 `8d1148c` |
+| B | 19:27 | 工作前 | ⚠️ FAIL→网络抖动 | `PROJECT.md` 远端 HTTP 000，单独重测 HTTP 200、远端文档正常，判定为同步校验 12s 超时抖动；本地=远端 `27c80ed`、工作区干净 |
+| B | 19:35 | 工作后（推送前） | 待推送后复检 | 设备与形状板块合并完成、本地已构建 `2.12.4-beta`；工作区有未提交改动属预期，提交推送后再跑 sync-check 确认为 0 |
 
 ## 六、已确认的关键决策
 

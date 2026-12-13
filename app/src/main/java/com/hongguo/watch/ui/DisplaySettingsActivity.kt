@@ -1,7 +1,6 @@
 package com.hongguo.watch.ui
 
 import android.os.Bundle
-import android.content.Intent
 import android.graphics.drawable.GradientDrawable
 import android.util.TypedValue
 import android.widget.SeekBar
@@ -32,9 +31,7 @@ class DisplaySettingsActivity : WatchDisplayActivity() {
             textPercent = savedInstanceState?.getInt("text") ?: initial.textPercent,
             horizontalPercent = savedInstanceState?.getInt("horizontal") ?: initial.horizontalPercent,
             verticalPercent = savedInstanceState?.getInt("vertical") ?: initial.verticalPercent,
-            shape = WatchDisplaySettings.Shape.entries.firstOrNull {
-                it.name == savedInstanceState?.getString("shape")
-            } ?: initial.shape,
+            shape = initial.shape,
             transitions = savedInstanceState?.getBoolean("transitions") ?: initial.transitions,
             keepAlive = savedInstanceState?.getBoolean("keepAlive") ?: initial.keepAlive,
         )
@@ -46,20 +43,6 @@ class DisplaySettingsActivity : WatchDisplayActivity() {
         // 系统返回键 / 手势与左上角返回键保持一致
         onBackPressedDispatcher.addCallback(this) { finish() }
         binding.backButton.setOnClickListener { finish() }
-        // 设备检测入口：显示自动识别结论，点击进入设备页
-        val detected = DeviceInfo.collect(this)
-        binding.deviceEntryStatus.text = getString(
-            R.string.device_summary_format,
-            deviceCategoryLabel(detected.deviceCategory),
-            osCategoryLabel(detected.osCategory),
-        )
-        binding.deviceButton.attachPressFeedback()
-        binding.deviceButton.setOnClickListener {
-            startActivity(Intent(this, DeviceActivity::class.java))
-        }
-        binding.shapeAuto.setOnClickListener { setShape(WatchDisplaySettings.Shape.AUTO) }
-        binding.shapeRound.setOnClickListener { setShape(WatchDisplaySettings.Shape.ROUND) }
-        binding.shapeRectangle.setOnClickListener { setShape(WatchDisplaySettings.Shape.RECTANGLE) }
         val step = WatchDisplaySettings.SIZE_STEP
         setupSlider(binding.scaleSlider, (maximumScale - WatchDisplaySettings.MIN_SCALE) / step) {
             current = current.copy(scalePercent = WatchDisplaySettings.MIN_SCALE + it * step)
@@ -74,7 +57,8 @@ class DisplaySettingsActivity : WatchDisplayActivity() {
             current = current.copy(verticalPercent = it - 1)
         }
         binding.resetButton.setOnClickListener {
-            current = WatchDisplaySettings()
+            // 屏幕形状已归「设备与屏幕形状」板块管理，恢复默认时不动它
+            current = WatchDisplaySettings().copy(shape = current.shape)
             refreshControls()
         }
         binding.transitionsSwitch.setOnCheckedChangeListener { _, checked ->
@@ -101,7 +85,6 @@ class DisplaySettingsActivity : WatchDisplayActivity() {
         outState.putInt("text", current.textPercent)
         outState.putInt("horizontal", current.horizontalPercent)
         outState.putInt("vertical", current.verticalPercent)
-        outState.putString("shape", current.shape.name)
         outState.putBoolean("transitions", current.transitions)
         outState.putBoolean("keepAlive", current.keepAlive)
     }
@@ -109,11 +92,6 @@ class DisplaySettingsActivity : WatchDisplayActivity() {
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus && WatchUi.isCompactWatch(this)) WatchUi.applyImmersive(this)
-    }
-
-    private fun setShape(shape: WatchDisplaySettings.Shape) {
-        current = current.copy(shape = shape)
-        refreshControls()
     }
 
     private fun setupSlider(slider: SeekBar, maximum: Int, update: (Int) -> Unit) {
@@ -140,14 +118,6 @@ class DisplaySettingsActivity : WatchDisplayActivity() {
         binding.textValue.text = getString(R.string.display_text_value, current.textPercent)
         binding.horizontalValue.text = getString(R.string.display_horizontal_value, marginLabel(current.horizontalPercent))
         binding.verticalValue.text = getString(R.string.display_vertical_value, marginLabel(current.verticalPercent))
-        listOf(
-            binding.shapeAuto to WatchDisplaySettings.Shape.AUTO,
-            binding.shapeRound to WatchDisplaySettings.Shape.ROUND,
-            binding.shapeRectangle to WatchDisplaySettings.Shape.RECTANGLE,
-        ).forEach { (view, shape) ->
-            view.isSelected = current.shape == shape
-            view.setTextColor(ContextCompat.getColor(this, if (view.isSelected) R.color.bg else R.color.text_primary))
-        }
         refreshPreview()
     }
 
@@ -156,22 +126,6 @@ class DisplaySettingsActivity : WatchDisplayActivity() {
     } else {
         getString(R.string.display_margin_percent, value)
     }
-
-    private fun deviceCategoryLabel(category: DeviceCategory): String = getString(
-        when (category) {
-            DeviceCategory.PHONE -> R.string.device_kind_phone
-            DeviceCategory.WATCH -> R.string.device_kind_watch
-            DeviceCategory.OTHER -> R.string.device_kind_other
-        }
-    )
-
-    private fun osCategoryLabel(os: OsCategory): String = getString(
-        when (os) {
-            OsCategory.ANDROID -> R.string.device_os_android
-            OsCategory.WEAR_OS -> R.string.device_os_wearos
-            OsCategory.OTHER -> R.string.device_os_other
-        }
-    )
 
     private fun refreshPreview() {
         val area = binding.previewArea
