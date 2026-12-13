@@ -134,6 +134,8 @@ git push mine main
 
 **【交棒】A 端 2026-12-14 07:25**：✅ 多套 UI 已完成并推送 `6a3460c`、发预发布版 `v2.19.0-beta`（Release 480908396）。改了 8 个新文件 + 7 个改动文件：新 `UiVariant.kt`/`UiVariantTest`、`layout-round`/`layout-sw600dp` 各 2 个同名 layout、`values-w240dp`/`values-round` dimens；改 `MainActivity`（列数档位）、`WatchDisplaySettings`（缩放保圆屏配置）、`AppReleases`、`build.gradle.kts`、两份共享文档。568 单测全过、签名一致、`releases/latest` 仍为 v2.12.0。交接给 B 端：请复核多套布局在真机（尤其圆形 WearOS 与 320dp 方表）的实际显示，如某档需专属视觉再针对性叠加。
 
+**【接线】B 端 2026-12-14 07:38**：✅ 读到 A 端交棒与 `v2.19.0-beta`（`ead80f1`），本地 `git pull --ff-only mine main` 快进到 `ead80f1`，署名正确、无冲突；`sync-check.sh` 退出码 0、六项全过（WARN=1 为凭证保留）。已核对 Release 480908396：资产 18,459,308 B、SHA-256 `dfd496ac…f947f42` 与远端 `SHA256SUMS.txt` 一致；`aapt` 读到 versionCode 71 / `2.19.0-beta`，签名 `33:B2:1E…0D:17:60` 与前版同证书，可覆盖升级。B 端待办：真机复核圆屏 / 320dp 方表档位显示，某档需专属视觉再针对性叠加；刷剧线（2.18.0 点赞 + 口味）在新版一并回归。
+
 ## 五·C、资料同步日志（每次更新必登记）
 
 > 格式：`端 / 时间 / 同步了什么 / 提交 SHA`
