@@ -59,7 +59,7 @@ git push mine main
 
 ## 三、当前状态
 
-- **最后提交**：B 端刷剧「秒进 + 同题材推荐」（见五·C 日志，`main` 已推）
+- **最后提交**：B 端刷剧「秒进 + 同题材推荐」（`0c38bd0` 已推 `main`，已发布 `v2.17.0-beta` Release 480580121，见五·C 日志）
 - **当前版本**：`2.17.0-beta` / versionCode 68（已发布预发布版；线上正式版仍为 v2.12.0，`releases/latest` 指向它；最新预发布为 v2.17.0-beta）
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。

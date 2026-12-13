@@ -104,7 +104,7 @@
 | 项 | 值 |
 |---|---|
 | 最新正式版 | **`v2.12.0`**「正式版：新图标、全局动效、更新通道」，发布 2026-12-13（`releases/latest` 指向它） |
-| 最新预发布 | `v2.17.0-beta`「秒进刷剧 + 越刷越懂你：同题材推荐来了」，发布 2026-12-14（资产 `hongguo-watch-2.17.0-beta-universal.apk`，18,432,687 B；`v2.16.1-beta` 已被取代） |
+| 最新预发布 | `v2.17.0-beta`「秒进刷剧 + 越刷越懂你：同题材推荐来了」，发布 2026-12-14（Release 480580121，资产 `hongguo-watch-2.17.0-beta-universal.apk`，18,432,687 B；`v2.16.1-beta` 已被取代） |
 | 资产 | `hongguo-watch-2.12.0-universal.apk`，17.53 MB（含 armeabi-v7a + arm64-v8a） |
 | 本地交付 APK | `/workspace/短剧屋-v2.17.0-beta-秒进与同题材.apk`，18.43 MB（另有 v2.12.0 正式版） |
 | SHA-256 | `bd01ef3951c2f2b6c8605642966a5e071471b1979dc17d013e1ea0e837c3bf60`（2.17.0-beta 资产） |
