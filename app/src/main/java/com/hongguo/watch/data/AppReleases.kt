@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.16.1-beta",
+            date = "2026-12-13",
+            headline = "刷剧加「更多」：进度、清晰度、选集都在里面",
+            notes = listOf(
+                "右上角新增 ⋮ 更多，打开完整控件面板：进度条、清晰度、选集、倍速、锁定都在里面",
+                "控件面板开着时点画面是收起面板，不会顺手把剧暂停",
+                "首刷提示改成两行并延长到 2.6 秒，把单击暂停、双击追剧、右上更多说清楚",
+                "更多按钮的位置和圆屏避让与左上返回键完全对称",
+            ),
+        ),
+        AppRelease(
             versionName = "2.16.0-beta",
             date = "2026-12-13",
             headline = "刷剧手势改版：单击暂停、双击追剧",

@@ -63,6 +63,8 @@
   - **点按手势（2.16.0-beta）**：刷剧不再走 `GestureDetector` 那套。`handleGesture` 在干净抬手时调 `handleSwipeTap()`，用 `data/SwipeTapGesture` 的 260ms 窗口区分单击与连击——第一击先挂起，窗口内再来一击即 `favoriteSwipeSeries()`（只加不减，已追过给轻提示），窗口过了才 `togglePlayPauseGesture()` 暂停/继续；收藏后静默 520ms 防连击余波又触发暂停。切剧/退出/销毁都会 `cancelSwipeTapPending()`，避免延迟的单击落到新剧上。刷剧时 `gestureLayer` 的 click 不再弹控件。普通播放器手势（单击唤控件、双击暂停）保持不变。
   - **右栏收敛（2.16.0-beta）**：去掉分享入口（`swipeShareButton`/`shareCurrentSeries()`/`ic_swipe_share`），只留圆形封面、追剧、热度、评论；封面用 Coil `CircleCropTransformation` 裁圆，光靠 `clipToOutline` 在部分机型仍会画到描边外。
 
+
+  - **更多入口（2.16.1-beta）**：刷剧单击不再弹控件，进度/清晰度/选集/倍速收进右上角 `swipeMore`（⋮，`bg_player_pill`，`ic_more_vert`）。点它 `showControls(autoHide=false)`——不自动收，避免调进度中途面板消失；面板开着时抬手走 `hideControls()` 而不是暂停（`handleSwipeTap` 里判 `controlsVisible`）。位置/圆屏避让与左上 `swipeBack` 对称（`applySwipeSafeInsets` 给 `rightMargin = pad.right + 4dp`），并纳入 `setSwipeChromeVisible` 与置顶序列（3dp，低于 controlsOverlay 4dp）。首刷提示改两行、`showGestureHint` 新增 `durationMs`（首刷 2.6s）。
 ### 2.4 账号与同步（`docs/account-sync.md`）
 - 红果账号：扫码 / 手机号登录，凭据 Keystore 加密存 no-backup 目录；每账号独立 Room 库；登录后合并云端历史与收藏（按剧集去重，历史取更后集数）。
 - 自动同步默认开：前台恢复、播放进度、收藏变更触发云端读写；每次写入回读确认，失败保留可重试状态。
@@ -99,7 +101,7 @@
 | 项 | 值 |
 |---|---|
 | 最新正式版 | **`v2.12.0`**「正式版：新图标、全局动效、更新通道」，发布 2026-12-13（`releases/latest` 指向它） |
-| 最新预发布 | `v2.16.0-beta`「刷剧手势改版：单击暂停、双击追剧」，发布 2026-12-13（资产 `hongguo-watch-2.16.0-beta-universal.apk`，18,424,603 B；`v2.15.0-beta` 已被取代） |
+| 最新预发布 | `v2.16.1-beta`「刷剧加「更多」：进度、清晰度、选集都在里面」，发布 2026-12-13（资产 `hongguo-watch-2.16.1-beta-universal.apk`，18,425,243 B；`v2.16.0-beta` 已被取代） |
 | 资产 | `hongguo-watch-2.12.0-universal.apk`，17.53 MB（含 armeabi-v7a + arm64-v8a） |
 | 本地交付 APK | `/workspace/短剧屋-v2.12.0-正式版.apk`，17.53 MB |
 | SHA-256 | `314573f55ce9e99f785350a00922e8c41091e83f3982f2a4e7d2e6b52d8f9d80` |

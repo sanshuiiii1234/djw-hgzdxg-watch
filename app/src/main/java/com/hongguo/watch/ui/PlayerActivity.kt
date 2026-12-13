@@ -3985,8 +3985,14 @@ class PlayerActivity : WatchDisplayActivity() {
         binding.swipeFullButton.attachPressFeedback()
         binding.swipeChangeButton.attachPressFeedback()
         binding.swipeBack.attachPressFeedback()
+        binding.swipeMore.attachPressFeedback()
 
         binding.swipeBack.setOnClickListener { finish() }
+        // 刷剧默认不弹控件，进度/清晰度/选集都收在这里；打开时刷剧层让位，点画面即收起
+        binding.swipeMore.setOnClickListener {
+            // 不自动收：调进度/选集时面板别中途消失；点画面即可收起
+            if (!locked && !controlsVisible) showControls(autoHide = false)
+        }
         binding.swipeFullButton.setOnClickListener { exitSwipeToFullSeries() }
         binding.swipeChangeButton.setOnClickListener { swipeNext() }
         binding.swipeFavButton.setOnClickListener { toggleSwipeFavorite() }
@@ -4004,6 +4010,7 @@ class PlayerActivity : WatchDisplayActivity() {
         binding.swipeChrome.bringToFront()
         binding.swipeTopTabs.bringToFront()
         binding.swipeBack.bringToFront()
+        binding.swipeMore.bringToFront()
         binding.controlsOverlay.bringToFront()
         binding.sheetScrim.bringToFront()
 
@@ -4016,7 +4023,8 @@ class PlayerActivity : WatchDisplayActivity() {
         // 首刷提示短暂出现后自动消失
         binding.root.postDelayed({
             if (!isFinishing && !isDestroyed && swipeMode && !controlsVisible) {
-                showGestureHint(getString(R.string.swipe_first_hint), autoHide = true)
+                // 首刷提示要读完两行，给足时间
+                showGestureHint(getString(R.string.swipe_first_hint), autoHide = true, durationMs = 2_600L)
             }
         }, 900L)
     }
@@ -4028,6 +4036,7 @@ class PlayerActivity : WatchDisplayActivity() {
         binding.swipeChrome.visibility = v
         binding.swipeTopTabs.visibility = v
         binding.swipeBack.visibility = v
+        binding.swipeMore.visibility = v
     }
 
     /** 圆屏/系统栏安全边：只给可点区域垫边，渐变背景仍贴物理边。 */
@@ -4040,6 +4049,12 @@ class PlayerActivity : WatchDisplayActivity() {
             lp.leftMargin = pad.left + WatchUi.dp(this, 4f)
             lp.topMargin = pad.top + WatchUi.dp(this, 8f)
             binding.swipeBack.layoutParams = lp
+        }
+        // 更多与返回对称，圆屏右侧同样要让开弧线
+        (binding.swipeMore.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            lp.rightMargin = pad.right + WatchUi.dp(this, 4f)
+            lp.topMargin = pad.top + WatchUi.dp(this, 8f)
+            binding.swipeMore.layoutParams = lp
         }
     }
 
@@ -4293,7 +4308,9 @@ class PlayerActivity : WatchDisplayActivity() {
         val pending = Runnable {
             swipeTapPending = null
             swipeTapChain = 0
-            if (!isFinishing && !isDestroyed && swipeMode && !locked) togglePlayPauseGesture()
+            if (isFinishing || isDestroyed || !swipeMode || locked) return@Runnable
+            // 控件面板开着时，点画面先收面板，不要顺手暂停
+            if (controlsVisible) hideControls() else togglePlayPauseGesture()
         }
         swipeTapPending = pending
         gestureHandler.postDelayed(pending, SwipeTapGesture.WINDOW_MS)
@@ -4688,14 +4705,14 @@ class PlayerActivity : WatchDisplayActivity() {
         return "%d:%02d".format(m, s)
     }
 
-    private fun showGestureHint(text: String, autoHide: Boolean = true) {
+    private fun showGestureHint(text: String, autoHide: Boolean = true, durationMs: Long = 700L) {
         if (gestureMode == GestureMode.BOOST && autoHide) return
         hintJob?.cancel()
         binding.gestureHint.text = text
         binding.gestureHint.visibility = View.VISIBLE
         if (!autoHide) return
         hintJob = lifecycleScope.launch {
-            delay(700)
+            delay(durationMs)
             binding.gestureHint.visibility = View.GONE
         }
     }
