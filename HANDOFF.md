@@ -65,7 +65,7 @@ git push mine main
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
   - ⚠️ 历史提交的署名仍是 `jiabenguiyin`（不改历史，避免改写已推送的提交）；从现在起新提交用新署名。
 - **已配置**：`pull.rebase=true`、`rebase.autoStash=true`、`push.default=simple`、upstream 指向 `mine/main`
-- **推送凭证**：⚠️ 本沙箱无常驻凭证，推送时用一次性 PAT（不落盘）；A 端已配好可正常 push。
+- **推送凭证**：自 2026-12-13 起按用户要求已保留 PAT 到本机 `~/.git-credentials`（权限 600），helper 链叠加 `store`，推送免密、无需再发 token。⚠️ 沙箱重置或 PAT 过期需重新配置；token 不入仓库/.gitconfig。`sync-check.sh` 第6项对此记 WARN（预期）。
 - **A 端本轮已完成**：更新检测支持 beta 通道——主动「检查更新」会拉 `/releases` 列表（含预发布版），启动静默检查仍只认 `releases/latest` 正式版。beta 不会被主动弹出。已创建 GitHub 预发布版 `v2.11.5-beta`，`RemoteUpdateTest` 13 个用例全通过。
 
 ## 四、版本脉络（近期）
@@ -178,6 +178,7 @@ git push mine main
 | B | 19:27 | 工作前 | ⚠️ FAIL→网络抖动 | `PROJECT.md` 远端 HTTP 000，单独重测 HTTP 200、远端文档正常，判定为同步校验 12s 超时抖动；本地=远端 `27c80ed`、工作区干净 |
 | B | 19:35 | 工作后（推送前） | 待推送后复检 | 设备与形状板块合并完成、本地已构建 `2.12.4-beta`；工作区有未提交改动属预期，提交推送后再跑 sync-check 确认为 0 |
 | B | 19:43 | 工作后 | ✅ 退出码0 WARN=0 | 提交 `c9fa073` 已推 `main`，发布 `v2.12.4-beta` 预发布版（Release id 480350972，APK+SHA256SUMS 已上传、直连/镜像可见、签名一致）；本地=远端 `c9fa073`，六项全过 |
+| B | 19:45 | 凭证配置 | ✅ 退出码0 WARN=1（预期） | 按用户要求保留 PAT 以便免密推送：token 存入本机 `~/.git-credentials`（权限 600），helper 链叠加 `store`；`sync-check.sh` 第6项改为「token 不得进仓库/.gitconfig，本机 600 凭证文件记 WARN」。⚠️ 沙箱若重置或 PAT 过期需重新配置 |
 
 ## 六、已确认的关键决策
 

@@ -9,7 +9,7 @@
 #   3) 版本号三处一致（build.gradle.kts / AppReleases.kt / 远端 Release tag）
 #   4) 关键共享文档在远端可访问（PROJECT.md / HANDOFF.md）
 #   5) 最新提交署名正确（sanshuiiii1234）
-#   6) token 未落盘到任何配置
+#   6) token 不进仓库/提交历史；本机凭证文件（~/.git-credentials,600）允许但记 WARN
 #
 # 注意：只读校验，不修改仓库；fetch 公开仓库无需凭证。
 
@@ -118,12 +118,25 @@ case "$LAST_EMAIL" in
   *) warn "署名不是 $EXPECT_EMAIL，贡献可能归因到其它账号" ;;
 esac
 
-# 6. token 未落盘
+# 6. 凭证安全
+#   硬性要求：token 不得进仓库(.git/config)或提交历史。
+#   本沙箱按用户要求把 PAT 持久化到 ~/.git-credentials（600，仅 root 可读）以便免密推送，
+#   这属于本机凭证存储、不入仓库，记 WARN 提醒，不再判 FAIL。
 sec "6. 凭证安全"
-if grep -rl "github_pat_" .git/config "$HOME/.gitconfig" "$HOME/.git-credentials" 2>/dev/null | grep -q .; then
-  bad "在配置文件中发现 token 明文，请立即移除"
+REPO_LEAK="$(grep -rl "github_pat_" .git/config 2>/dev/null || true)"
+if [ -n "$REPO_LEAK" ]; then
+  bad "在仓库 .git/config 中发现 token 明文（会随仓库泄露），请立即移除"
+elif grep -q "github_pat_" "$HOME/.gitconfig" 2>/dev/null; then
+  bad "在 ~/.gitconfig 中发现 token 明文，请改用 credential store"
+elif [ -f "$HOME/.git-credentials" ] && grep -q "github_pat_" "$HOME/.git-credentials" 2>/dev/null; then
+  PERM="$(stat -c '%a' "$HOME/.git-credentials" 2>/dev/null)"
+  if [ "$PERM" = "600" ] || [ "$PERM" = "400" ]; then
+    warn "本机 ~/.git-credentials 已存 token（权限 $PERM，不入仓库）——按用户要求保留以便免密推送"
+  else
+    bad "本机凭证文件权限为 $PERM（应为 600/400），请收紧：chmod 600 ~/.git-credentials"
+  fi
 else
-  ok "配置文件无 token 明文"
+  ok "无 token 明文落盘"
 fi
 
 # 汇总
