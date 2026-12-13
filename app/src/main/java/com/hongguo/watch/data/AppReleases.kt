@@ -26,6 +26,16 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.19.1-beta",
+            date = "2026-12-14",
+            headline = "播放页锁定 / 解锁图标统一成同一套金色线性",
+            notes = listOf(
+                "锁定后的解锁钮换成金色镂空线性图标，与未锁时的锁定钮同锁身、同描边、同钥匙孔，只差锁梁开合",
+                "去掉原来白色实心解锁图标，两颗钮在同一位置来回切换时不再跳风格",
+                "解锁钮尺寸、圆形底、命中范围不变，单纯换图，不影响防误触",
+            ),
+        ),
+        AppRelease(
             versionName = "2.19.0-beta",
             date = "2026-12-14",
             headline = "多套 UI 按设备自动切换：手机 / 圆屏 / 大屏各用各的版式",

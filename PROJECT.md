@@ -55,6 +55,7 @@
 ### 2.3 播放与画质
 - 双内核：Media3 / IJK + FFmpeg；软解/硬解可选；双击播停、0.75–2 倍速、长按 2x、进度/亮度/音量手势、双指缩放、防误触锁定。
 - 画质五档 360/480/540/720/1080；脆弱 SoC 且内存 ≤192MB 时有效上限锁 480p。
+- **锁定/解锁图标同族（2.19.1-beta）**：播放页未锁时的 `lockButton` 与锁定后的 `unlockButton` 原来一个是金色线性、一个是白色实心，切换时跳风格。新增 `ic_player_unlock_gold`，与 `ic_player_lock_gold` 同锁身、同 1.8 描边、同 #FFC93C、同钥匙孔，只把锁梁改成「右侧铰接、左端外伸悬空」；`activity_player.xml` 的 `unlockButton` 改指向它，旧 `ic_unlock`（#F2F4F7 实心）删除。尺寸/圆底/命中范围不变。
 - **bytevc2（H.266）实验开关**：默认关闭，仅本机注册对应解码器时生效、强制最高 720p；**红魔 11 Pro+ 无系统 VVC/bytevc2 MediaCodec，字节私有 so 第三方不可调，故该机无法开启**；无解码器时回落 720p HEVC/AVC，不黑屏。
 - **刷剧模式（沉浸式短剧流；2.13 新增，2.14.0-beta 重做为抖音式跟手翻页）**：底栏第 2 个 Tab「刷剧」→ `MainActivity.startSwipeMode()` 拉推荐流，`data/SwipeFeed.fromSeries` 把剧名/封面/简介/集数/收藏数/热度随 Intent 同序带入（`EXTRA_SWIPE_TITLES` 等数组），滑动时下一部封面立刻能画，不必等接口。
   - **跟手翻页**：`applySwipeDrag` 把 `playerView`/`ijkTexture`/`danmakuOverlay`/`swipeChrome`/`swipeCoverLayer` 整页 `translationY=dy`，下一部/上一部封面页（`swipeNextCard`/`swipePrevCard`）按同一位移公式从上下补位；`data/SwipePager.decide` 纯函数判定翻页（过 16% 屏高，或 320ms 内且超 3×slop 的轻扫），`animateSwipeOffset` 240ms `DecelerateInterpolator(1.6f)` 落位，首/末部用 `dragWithEdgeResistance(0.26)` 阻尼。
