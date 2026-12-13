@@ -105,7 +105,7 @@
 | 项 | 值 |
 |---|---|
 | 最新正式版 | **`v2.12.0`**「正式版：新图标、全局动效、更新通道」，发布 2026-12-13（`releases/latest` 指向它） |
-| 最新预发布 | `v2.17.1-beta`「登录后刷剧：红果按你的账号推荐，不再当游客」，发布 2026-12-14（资产 `hongguo-watch-2.17.1-beta-universal.apk`，18,433,011 B；`v2.17.0-beta` 已被取代） |
+| 最新预发布 | `v2.17.1-beta`「登录后刷剧：红果按你的账号推荐，不再当游客」，发布 2026-12-14（Release 480594190，资产 `hongguo-watch-2.17.1-beta-universal.apk`，18,433,011 B；`v2.17.0-beta` 已被取代） |
 | 资产 | `hongguo-watch-2.12.0-universal.apk`，17.53 MB（含 armeabi-v7a + arm64-v8a） |
 | 本地交付 APK | `/workspace/短剧屋-v2.17.1-beta-账号推荐.apk`，18.43 MB（另有 v2.17.0、v2.12.0） |
 | SHA-256 | `213f5a101bd5c00899fa40f919df606ebc0616b27162a65ca823998019b4d66b`（2.17.1-beta 资产） |
