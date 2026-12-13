@@ -59,8 +59,8 @@ git push mine main
 
 ## 三、当前状态
 
-- **最后提交**：B 端刷剧重做为抖音式跟手翻页（`4b98f34` 已推 `main`，已发布 `v2.14.0-beta` Release 480524393，见五·C 日志）
-- **当前版本**：`2.14.0-beta` / versionCode 64（已发布预发布版；线上正式版仍为 v2.12.0，`releases/latest` 指向它；最新预发布为 v2.14.0-beta）
+- **最后提交**：B 端修刷剧三问题（`11038b9` 已推 `main`，已发布 `v2.15.0-beta` Release 480536764，见五·C 日志）
+- **当前版本**：`2.15.0-beta` / versionCode 65（已发布预发布版；线上正式版仍为 v2.12.0，`releases/latest` 指向它；最新预发布为 v2.15.0-beta）
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
   - ⚠️ 历史提交的署名仍是 `jiabenguiyin`（不改历史，避免改写已推送的提交）；从现在起新提交用新署名。
@@ -72,6 +72,7 @@ git push mine main
 
 | 版本 | 内容 |
 |---|---|
+| v2.15.0-beta | 刷剧修三问题：多页+混流把剧库拉到 30 部起、滑到尾部自动补页；刷剧层 elevation 3dp + 按序置顶修「所有按钮点不动」；新增本机口味模型（看全剧/收藏/看完/停留加权 + 探索位）（已发布） |
 | v2.14.0-beta | 刷剧重做为抖音式跟手翻页：整页跟手 + 下一部封面补位，SwipePager 判定 16%/轻扫，240ms 缓出落位；落位先盖封面再换源、首帧淡出；右栏封面/追剧/热度/评论/分享，底部剧名+简介+看全剧/换一部，顶部推荐/热榜/漫剧；竖屏铺满、横屏留边（已发布） |
 | v2.13.0-beta | 新增刷剧（沉浸式短剧流）：底栏第 2 个 Tab「刷剧」→ 拉推荐流生成剧单，每部只播首集、上滑下一部/下滑上一部/播完自动换剧，点「看全剧」进整部连播；竖向滑动切剧，与普通播放隔离（已发布） |
 | v2.12.6-beta | 按压回弹重做 + 全局动效提速 + WiFi 图标修复：回弹总时长 260→210ms、去尾滞；按下平滑接手不硬归位；滚动用 80ms 快速收回；转场 300/250→230/190ms；启动页改用 WatchMotion（已发布） |
@@ -155,6 +156,7 @@ git push mine main
 - **B 端 / 2026-12-13 20:25** / 重做按压回弹手感 + 全局动效提速 + 修复 WiFi 图标（用户反馈：点击回弹卡卡的、要求检测所有动效；截图指出 WiFi 图标异常）：① 手感根因——旧组合 `70ms 缩到 0.95 + 190ms easeOutBack 回弹`，`easeOutBack` 前 40% 时间走完 96% 行程、剩 110ms 几乎不动但过冲摊到 0.5% 不可见，观感即"弹完还黏一截"；改为 `PRESS_MS=90 / PRESS_SCALE=0.96 / RELEASE_MS=120 / easeOutQuad`，总时长 260→210ms；② `press()` 去掉 ACTION_DOWN 硬归位（只在 scale 越界 `[0.9,1.05]` 兜底），连按不再"先弹回 1 再缩下去"抖一下；③ `attachPressFeedback` 区分 UP（正常回弹）与 CANCEL/超 slop MOVE（`releaseQuick` 80ms），列表滚动时卡片不再边滑边缩放；④ 转场 `PageAnim` 300/250→230/190ms、`easeOut` 改二次缓出，主页淡出 100→90、淡入 190→170，卡片入场 230/28→210/24，Tab bump 200→150；⑤ 全盘排查发现 `SplashActivity` 唯一残留 `View.animate()`，在 `animator_duration_scale=0` 的 ROM 上会硬闪，改走 `WatchMotion.bump`；⑥ `ic_settings_wifi.xml` 旧圆点 `M12,18a2,2 0,1 0,0 0.01z` 是退化弧（起终点距 0.01、半径给 2），实际画不出点、整体只剩两道疏弧，替换为三段环带 + 实心圆点（已渲染核对）。版本升 `2.12.6-beta`/62，486 用例全过、`assembleRelease` 成功、v2 签名一致（33:B2:1E…0D:17:60）/ 见本次提交
 - **B 端 / 2026-12-13 22:10** / 新增刷剧模式（用户需求：像红果/抖音一样刷短剧，刷到喜欢的就看；确认「换下一部剧」+「底栏新增刷剧 Tab」）：① 数据层 `data/SwipeQueue.kt` 纯函数——`sanitize`（过滤空/去重/上限 30 生成 seriesId 剧单）、`normalize/nextIndex`（末部循环回首部，抖音式无限刷）、`previousIndex`（首部停住）、`at`，8 条单测；② `MainActivity` 底栏由 3 Tab 变 4 Tab（新增 `tabSwipe`「刷剧」+ `ic_tab_swipe_gold`），`startSwipeMode()` 拉 `repo.recommend()` 生成剧单以 `PlayerActivity`+`EXTRA_SWIPE_MODE`/`EXTRA_SWIPE_SERIES_IDS` 启动；③ `PlayerActivity` 新增刷剧分支：`prepareSwipeCurrent()` 每部只取首集，`swipeTo/swipeNext/swipePrevious` 复用跨季切换重置逻辑（`releasePlayer`+`resetPlaybackRecoveryState`）带 `swipeTransitioning` 防抖，`onEpisodeCompleted()` 播完自动换下一部，`classifyGesture` 在 swipeMode 下竖向为主判 `SWIPE_DRAMA`、抬手按 `touchSlop×4` 阈值切剧，`watchFullButton`→`exitSwipeToFullSeries()` 退刷剧进整部连播并恢复轮盘；④ 刷剧 UI 收掉选集/评论/缓存控件、禁用选集轮盘，普通播放路径完全不受影响；`swipeIndex` 存 `onSaveInstanceState`。版本升 `2.13.0-beta`/63，494 用例全过（新增 swipe_queue 8 条）、`assembleRelease` 成功、v2 签名一致（33:B2:1E…0D:17:60）/ 见本次提交
 - **B 端 / 2026-12-13 23:10** / 刷剧重做为抖音式跟手翻页（用户上传抖音录屏，要求「这种效果」）：① 逐帧拆解 6.2s 录屏（20fps）确认三件事——整页跟手滑动、顶部频道固定、右侧竖排操作栏+底部文案；② 布局 `activity_player.xml` 新增 `swipeNextCard`/`swipePrevCard` 封面页（在视频层之下）、`swipeCoverLayer` 切换遮罩、`swipeChrome`（右栏+文案）、`swipeTopTabs`（推荐/热榜/漫剧）、`swipeBack`，底部 CTA 改「看全剧 / 换一部」；③ 手势 `applySwipeDrag` 把 `playerView`/`ijkTexture`/`danmaku`/`swipeChrome`/`swipeCoverLayer` 整页 `translationY`，封面页按 `±h+dy` 补位；`data/SwipePager.kt` 纯函数 `decide`（16% 屏高或 320ms 内 3×slop 轻扫）与 `dragWithEdgeResistance`，8 条单测；④ 落位先 `showSwipeCover` 盖屏再归零换源，首帧/9s 超时淡出，失败回退文案与高亮；⑤ 新增 `data/SwipeFeed.kt`（卡片元数据随 Intent 同序带入 + 详情回填），`MainActivity.startSwipeMode()` 改传 6 组同序数组；⑥ 右栏追剧走 `repo.toggleFavorite`、评论复用评论面板、分享走系统 chooser；顶部频道接 `recommend`/`rank("hot-drama")`/`rank("hot-comic-drama")`，切换前先验证首部详情；⑦ `applySwipeFillAspect` 竖屏 FILL/横屏 FIT，退出还原 `resizeMode`；⑧ 修掉旧版「先 prepare 再 saveProgress」把旧剧进度写到新剧的问题。版本升 `2.14.0-beta`/64，507 用例全过、`assembleRelease` 成功、签名一致（33:B2:1E…0D:17:60）/ 见本次提交
+- **B 端 / 2026-12-13 23:26** / 刷剧三问题修复（用户反馈「只有几部剧 / 所有按键按不了 / 能否按红果做个性化」）：① 剧少——`data/SwipeFeedLoader` 按 offset/sessionId 连翻（最多 6 页）攒 `DEFAULT_WANT=30`，去重保序、`nextOffset` 不前进或整页无新卡即停；`loadMixed` 在推荐不足 2/3 时并热榜+漫剧并置 `hasMore=false`（防游标串频道）；播放器 `maybeLoadSwipeMore()` 在剩余 ≤4 部时单页补投，只追加不重排；游标走 `EXTRA_SWIPE_FEED_*` + `STATE_SWIPE_*`；② 点不动——根因是 `gestureLayer`（match_parent + clickable + `bindControls()` 里 `bringToFront()`，elevation=1dp）在触摸分发中压过刷剧层；`swipeChrome`/`swipeTopTabs`/`swipeBack` 提到 3dp，并在 `applySwipeChrome()` 按「手势→文案→频道→返回→controlsOverlay(4dp)→sheetScrim(8dp)」置顶，新增 `SwipeOverlayOrderTest` 读布局回归；③ 个性化——`data/SwipeTaste` 纯函数 + `SwipeTasteStore`（SharedPreferences，无账号）：看全剧 +3、收藏 ±2、看完一集 +1、停留 ≥20s +0.4，快速划走不扣分；`rank()` 按题材亲和度（sqrt 归一）+ 收藏加权 + 已看降权 + 轻热度排序，每 6 部插 1 个探索位，冷启动保持服务端原序；标签由详情 `series.tags` 回填。新增 17 条单测（Loader 9 / Taste 7 / 层级 1），524 用例全过、`assembleRelease` 成功、签名一致（33:B2:1E…0D:17:60）/ 见本次提交
 
 ## 五·D、工作前后同步确认（用户要求：每次工作前先同步，完成后再次同步）
 
@@ -195,6 +197,7 @@ git push mine main
 | B | 22:30 | 工作后 | ✅ 退出码0 WARN=1（预期） | 提交 `2ecf3f2` 已推 `main`，发布 `v2.13.0-beta` 预发布版（Release id 480495072，APK 18,398,185B + SHA256SUMS 已上传、直连/镜像可见、签名一致 33:B2:1E…0D:17:60）；494 用例全过；本地=远端 `2ecf3f2` |
 | B | 22:45 | 工作前 | ⚠️ 退出码0 FAIL=2 | 刷剧重做开工，HEAD `bbf9b35` 与远端一致、工作区干净；`PROJECT.md`/`HANDOFF.md` 远端 HTTP 000（12s 超时网络抖动），Release tag 获取失败记 WARN，属临时网络问题 |
 | B | 23:12 | 工作后 | ✅ 退出码0 WARN=1（预期） | 提交 `4b98f34` 已推 `main`，发布 `v2.14.0-beta` 预发布版（Release id 480524393，APK 18,418,187B + SHA256SUMS 已上传、直连 206/镜像 206、签名一致 33:B2:1E…0D:17:60）；507 用例全过；本地=远端 `4b98f34`，六项全过（WARN 为凭证保留） |
+| B | 23:26 | 工作后 | ✅ 待复检 | 提交 `11038b9` 已推 `main`，发布 `v2.15.0-beta` 预发布版（Release id 480536764，APK 18,424,303B + SHA256SUMS 已上传、直连 206/镜像 206、签名一致 33:B2:1E…0D:17:60）；524 用例全过；本地=远端 `11038b9` |
 
 ## 六、已确认的关键决策
 
