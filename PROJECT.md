@@ -106,7 +106,7 @@
 | 项 | 值 |
 |---|---|
 | 最新正式版 | **`v2.12.0`**「正式版：新图标、全局动效、更新通道」，发布 2026-12-13（`releases/latest` 指向它） |
-| 最新预发布 | `v2.18.0-beta`「双击点赞来了：收藏改为点 ❤，点赞会记住口味」，发布 2026-12-14（资产 `hongguo-watch-2.18.0-beta-universal.apk`，18,436,551 B；`v2.17.1-beta` 已被取代） |
+| 最新预发布 | `v2.18.0-beta`「双击点赞来了：收藏改为点 ❤，点赞会记住口味」，发布 2026-12-14（Release 480605911，资产 `hongguo-watch-2.18.0-beta-universal.apk`，18,436,551 B；`v2.17.1-beta` 已被取代） |
 | 资产 | `hongguo-watch-2.12.0-universal.apk`，17.53 MB（含 armeabi-v7a + arm64-v8a） |
 | 本地交付 APK | `/workspace/短剧屋-v2.18.0-beta-双击点赞.apk`，18.44 MB（另有 v2.17.x、v2.12.0） |
 | SHA-256 | `e88f1dee7f4b235ec8228bd7ae677b9389b712fd425d957dab4dfd62ba3bebaa`（2.18.0-beta 资产） |
