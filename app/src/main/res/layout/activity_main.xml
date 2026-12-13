@@ -940,6 +940,23 @@
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/tabSwipe"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_marginHorizontal="1dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_top_tab_idle"
+            android:clickable="true"
+            android:focusable="true"
+            android:drawablePadding="1dp"
+            android:drawableTop="@drawable/ic_tab_swipe_gold"
+            android:gravity="center"
+            android:paddingHorizontal="0dp"
+            android:text="@string/tab_swipe"
+            android:textColor="@color/text_secondary"
+            android:textSize="10sp" />
+
+        <TextView
             android:id="@+id/tabSettings"
             android:layout_width="0dp"
             android:layout_height="match_parent"

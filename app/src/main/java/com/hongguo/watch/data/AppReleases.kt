@@ -26,6 +26,18 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.13.0-beta",
+            date = "2026-12-13",
+            headline = "新增刷剧：像刷短视频一样刷短剧",
+            notes = listOf(
+                "底栏新增「刷剧」Tab，一键进入沉浸式短剧流",
+                "每部短剧自动播精彩首集，上滑看下一部、下滑回上一部，播完自动换剧",
+                "刷到喜欢的点「看全剧」，立即进入整部连播、可选集",
+                "刷剧时隐藏选集/评论/缓存等控件，只留下播放与切剧，更沉浸",
+                "刷剧模式独立于普通播放，互不影响；退出后回到标准播放器",
+            ),
+        ),
+        AppRelease(
             versionName = "2.12.6-beta",
             date = "2026-12-13",
             headline = "按压回弹重做，全局动效提速",

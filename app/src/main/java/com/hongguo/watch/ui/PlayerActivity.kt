@@ -53,6 +53,7 @@ import com.hongguo.watch.data.CoverUrls
 import com.hongguo.watch.data.NoPlayableRenditionException
 import com.hongguo.watch.data.SettingsStore
 import com.hongguo.watch.data.StreamSelection
+import com.hongguo.watch.data.SwipeQueue
 import com.hongguo.watch.data.cache.CacheQualityLabel
 import com.hongguo.watch.data.model.Episode
 import com.hongguo.watch.data.model.RelatedWork
@@ -153,6 +154,9 @@ class PlayerActivity : WatchDisplayActivity() {
     private var playGeneration = 0
     private var playerForeground = false
     private var episodeWheelEnabled = false
+    /** 选集轮盘引用与用户设置原值，供退出刷剧后恢复。 */
+    private var episodeWheelRef: EpisodeWheel? = null
+    private var episodeWheelPref = true
     /** 设置「息屏续听」；默认关。 */
     private var screenOffContinue = ScreenOffPlaybackPolicy.DEFAULT_CONTINUE_ENABLED
     private lateinit var powerController: PlaybackPowerController
@@ -173,6 +177,17 @@ class PlayerActivity : WatchDisplayActivity() {
     private var cover = ""
     private var source = SeriesSource.APP
     private var offlineOnly = false
+
+    // ===== 刷剧模式（沉浸式短剧流）=====
+    /** 是否为刷剧模式：每部只播首集，上/下滑切整部剧，点「看全剧」进入普通连播。 */
+    private var swipeMode = false
+    /** 刷剧剧单（seriesId 列表）；普通模式为空。 */
+    private var swipeSeriesIds: List<String> = emptyList()
+    /** 当前在剧单中的位置。 */
+    private var swipeIndex = 0
+    /** 切剧防抖：一次上/下滑只切一部，避免惯性连切。 */
+    private var swipeTransitioning = false
+
     private var episodeIds: List<String> = emptyList()
     private var episodeNumbers: List<Int> = emptyList()
     private var episodeIndex = 0
@@ -269,9 +284,11 @@ class PlayerActivity : WatchDisplayActivity() {
     /** 进入 AOD 前是否在播放，退出后据此恢复；避免手表息屏常亮烧屏。 */
     private var ambientPaused = false
 
-    private enum class GestureMode { NONE, BOOST, PINCH, PAN, SEEK, BRIGHTNESS, VOLUME }
+    private enum class GestureMode { NONE, BOOST, PINCH, PAN, SEEK, BRIGHTNESS, VOLUME, SWIPE_DRAMA }
 
     private var gestureMode = GestureMode.NONE
+    /** 刷剧竖滑过程中累计的 dy（手指相对按下点），抬手时判定切上一部/下一部。 */
+    private var swipeDramaDy = 0f
 
     private val longPressRunnable = Runnable {
         if (!longPressArmed || locked || gestureMode != GestureMode.NONE) {
@@ -318,6 +335,17 @@ class PlayerActivity : WatchDisplayActivity() {
             SeriesSource.valueOf(intent.getStringExtra(EXTRA_SOURCE) ?: SeriesSource.APP.name)
         }.getOrDefault(SeriesSource.APP)
         offlineOnly = intent.getBooleanExtra(EXTRA_OFFLINE_ONLY, false)
+        swipeMode = intent.getBooleanExtra(EXTRA_SWIPE_MODE, false) && !offlineOnly
+        swipeSeriesIds = if (swipeMode) {
+            SwipeQueue.sanitize(intent.getStringArrayListExtra(EXTRA_SWIPE_SERIES_IDS).orEmpty())
+        } else emptyList()
+        // 内存不足重建时恢复刷剧进度；正常旋转走 onConfigurationChanged 不重建。
+        if (swipeMode && savedInstanceState != null) {
+            swipeIndex = SwipeQueue.normalize(
+                savedInstanceState.getInt(STATE_SWIPE_INDEX, 0),
+                swipeSeriesIds.size,
+            ).coerceAtLeast(0)
+        }
         episodeIds = intent.getStringArrayListExtra(EXTRA_EPISODE_IDS)?.toList().orEmpty()
         episodeNumbers = intent.getIntegerArrayListExtra(EXTRA_EPISODE_NUMBERS)?.toList().orEmpty()
 
@@ -383,7 +411,21 @@ class PlayerActivity : WatchDisplayActivity() {
             )
             refreshQualityUi()
             refreshSpeedUi()
-            if (offlineOnly) {
+            if (swipeMode) {
+                // 刷剧模式：忽略传入的单集参数，统一从剧单当前部取首集起播。
+                binding.commentsButton.visibility = View.GONE
+                if (swipeSeriesIds.isEmpty()) {
+                    Toast.makeText(this@PlayerActivity, R.string.swipe_empty, Toast.LENGTH_LONG).show()
+                    finish()
+                    return@launch
+                }
+                applySwipeChrome()
+                if (!prepareSwipeCurrent()) {
+                    Toast.makeText(this@PlayerActivity, R.string.swipe_load_failed, Toast.LENGTH_LONG).show()
+                    finish()
+                    return@launch
+                }
+            } else if (offlineOnly) {
                 binding.commentsButton.visibility = View.GONE
                 val cachedEpisodes = offlineCacheEpisodes(videoCache.listReady(), seriesId)
                 if (cachedEpisodes.isEmpty() || cachedEpisodes.none { it.episodeId == initialEpisodeId }) {
@@ -463,10 +505,14 @@ class PlayerActivity : WatchDisplayActivity() {
 
     private fun bindEpisodeWheel() {
         val wheel = EpisodeWheel.create(this, ::onEpisodeWheelStep) ?: return
+        episodeWheelRef = wheel
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 try {
-                    settings.episodeWheelEnabled.collect { enabled ->
+                    settings.episodeWheelEnabled.collect { raw ->
+                        // 刷剧模式不接选集轮盘：每部只有首集，且竖滑已用于切剧
+                        episodeWheelPref = raw
+                        val enabled = raw && !swipeMode
                         episodeWheelEnabled = enabled
                         if (BuildConfig.DEBUG) {
                             Log.d(
@@ -624,6 +670,7 @@ class PlayerActivity : WatchDisplayActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(STATE_LANDSCAPE, landscapePreferred)
+        if (swipeMode) outState.putInt(STATE_SWIPE_INDEX, swipeIndex)
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
@@ -679,11 +726,11 @@ class PlayerActivity : WatchDisplayActivity() {
             scheduleHideControls()
         }
         binding.prevButton.setOnClickListener {
-            switchEpisode(episodeIndex - 1)
+            if (swipeMode) swipePrevious() else switchEpisode(episodeIndex - 1)
             scheduleHideControls()
         }
         binding.nextButton.setOnClickListener {
-            switchEpisode(episodeIndex + 1)
+            if (swipeMode) swipeNext() else switchEpisode(episodeIndex + 1)
             scheduleHideControls()
         }
         binding.playPauseButton.setOnClickListener {
@@ -1377,6 +1424,14 @@ class PlayerActivity : WatchDisplayActivity() {
                 binding.volumePercent.text = getString(R.string.gesture_value_percent, percent)
                 binding.volumeMeter.visibility = View.VISIBLE
             }
+            GestureMode.SWIPE_DRAMA -> {
+                // 只跟踪位移给一个方向提示，抬手时由 finishGesture 判定切剧
+                swipeDramaDy = dy
+                showGestureHint(
+                    getString(if (dy < 0) R.string.swipe_hint_up else R.string.swipe_hint_down),
+                    autoHide = false,
+                )
+            }
             else -> Unit
         }
     }
@@ -1414,6 +1469,8 @@ class PlayerActivity : WatchDisplayActivity() {
     private fun finishGesture(commitSeek: Boolean) {
         cancelLongPressArm()
         val target = scrubTarget
+        val wasDrama = gestureMode == GestureMode.SWIPE_DRAMA
+        val dramaDy = swipeDramaDy
         endSpeedBoost()
         gestureMode = GestureMode.NONE
         touchDownTime = null
@@ -1423,6 +1480,13 @@ class PlayerActivity : WatchDisplayActivity() {
             seekActive(target)
             saveProgress(force = true)
         }
+        // 刷剧竖滑抬手：滑过阈值才切剧，避免轻碰误触；取消事件(commitSeek=false)不切。
+        if (commitSeek && wasDrama && swipeMode) {
+            val threshold = (touchSlop * 4).coerceAtLeast(24)
+            if (dramaDy <= -threshold) swipeNext()
+            else if (dramaDy >= threshold) swipePrevious()
+        }
+        swipeDramaDy = 0f
         if (controlsVisible) scheduleHideControls()
     }
 
@@ -1455,6 +1519,11 @@ class PlayerActivity : WatchDisplayActivity() {
 
     /** 左右分区沿全屏手势层的宽度计算。 */
     private fun classifyGesture(startX: Float, dx: Float, dy: Float): GestureMode {
+        // 刷剧模式：以竖向为主的滑动优先作为切剧手势（上滑下一部 / 下滑上一部）。
+        // 横向滑动仍交给原有亮度/音量/进度逻辑，互不干扰。
+        if (swipeMode && !locked && kotlin.math.abs(dy) > kotlin.math.abs(dx)) {
+            return GestureMode.SWIPE_DRAMA
+        }
         val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE ||
             landscapePreferred
         return when (
@@ -2529,8 +2598,12 @@ class PlayerActivity : WatchDisplayActivity() {
         val episodeNumber = episodeNumbers.getOrNull(episodeIndex) ?: (episodeIndex + 1)
         val requestedSeriesId = seriesId
         val requestedIndex = episodeIndex
-        binding.playerTitle.text = getString(R.string.playing_now, seriesTitle, episodeNumber)
-        binding.playerTitle.isSelected = true
+        if (swipeMode) {
+            updateSwipeTitle()
+        } else {
+            binding.playerTitle.text = getString(R.string.playing_now, seriesTitle, episodeNumber)
+            binding.playerTitle.isSelected = true
+        }
         binding.retryButton.visibility = View.GONE
         setLoadingIndicator(visible = true, immediate = true)
         if (!locked) showControls(autoHide = false)
@@ -2915,12 +2988,7 @@ class PlayerActivity : WatchDisplayActivity() {
 
                 override fun onCompletion() {
                     if (ijkEngine !== engine || token != playGeneration) return
-                    saveProgress(force = true)
-                    if (episodeIndex < episodeIds.lastIndex) {
-                        switchEpisode(episodeIndex + 1)
-                    } else {
-                        finishSeasonOrStop()
-                    }
+                    onEpisodeCompleted()
                 }
 
                 override fun onError(what: Int, extra: Int, message: String?) {
@@ -3067,12 +3135,7 @@ class PlayerActivity : WatchDisplayActivity() {
                     scheduleFirstFrameWatch(token, stream)
                 }
                 if (playbackState == Player.STATE_ENDED) {
-                    saveProgress(force = true)
-                    if (episodeIndex < episodeIds.lastIndex) {
-                        switchEpisode(episodeIndex + 1)
-                    } else {
-                        finishSeasonOrStop()
-                    }
+                    onEpisodeCompleted()
                 }
             }
 
@@ -3433,8 +3496,12 @@ class PlayerActivity : WatchDisplayActivity() {
         binding.playPauseButton.setImageResource(if (playing) R.drawable.ic_pause else R.drawable.ic_play)
         binding.playPauseButton.contentDescription =
             getString(if (playing) R.string.cd_pause else R.string.cd_play)
-        binding.prevButton.isEnabled = episodeIndex > 0
-        binding.nextButton.isEnabled = episodeIndex < episodeIds.lastIndex || nextSeasonWork != null
+        binding.prevButton.isEnabled = if (swipeMode) swipeIndex > 0 else episodeIndex > 0
+        binding.nextButton.isEnabled = if (swipeMode) {
+            swipeSeriesIds.size > 1
+        } else {
+            episodeIndex < episodeIds.lastIndex || nextSeasonWork != null
+        }
         binding.prevButton.alpha = if (binding.prevButton.isEnabled) 1f else 0.35f
         binding.nextButton.alpha = if (binding.nextButton.isEnabled) 1f else 0.35f
     }
@@ -3774,6 +3841,173 @@ class PlayerActivity : WatchDisplayActivity() {
         }
     }
 
+    // ==================== 刷剧模式（沉浸式短剧流）====================
+
+    /**
+     * 刷剧模式下调整控件：隐藏选集轮盘/评论/跨季横幅，显示「看全剧」与首刷提示。
+     * 目标是把界面收敛成「只有一部剧在播 + 上下滑换剧」的沉浸形态。
+     */
+    private fun applySwipeChrome() {
+        binding.watchFullButton.visibility = View.VISIBLE
+        binding.episodesButton.visibility = View.GONE
+        binding.commentsButton.visibility = View.GONE
+        binding.cacheButton.visibility = View.GONE
+        binding.seasonBanner.visibility = View.GONE
+        // 刷剧每部只播首集，选集轮盘无意义，禁用避免与竖滑切剧手势冲突
+        episodeWheelScrollBridge?.setEnabled(false)
+        binding.watchFullButton.attachPressFeedback()
+        binding.watchFullButton.setOnClickListener { exitSwipeToFullSeries() }
+        // 首刷提示短暂出现后自动消失
+        binding.root.postDelayed({
+            if (!isFinishing && !isDestroyed && swipeMode && !controlsVisible) {
+                showGestureHint(getString(R.string.swipe_first_hint), autoHide = true)
+            }
+        }, 900L)
+    }
+
+    /**
+     * 拉取剧单当前部的详情，把播放器切到它的首集（刷剧每部只看一集）。
+     * 在 lifecycleScope 的 suspend 上下文中调用；返回是否成功准备。
+     */
+    private suspend fun prepareSwipeCurrent(index: Int = swipeIndex): Boolean {
+        val id = SwipeQueue.at(swipeSeriesIds, index) ?: return false
+        val detail = runCatching { repo.detail(id) }.getOrNull() ?: return false
+        val first = detail.episodes.firstOrNull { it.id.isNotBlank() }
+            ?: detail.episodes.firstOrNull()
+            ?: return false
+        seriesId = detail.series.id.ifBlank { id }
+        seriesTitle = detail.series.title
+        cover = detail.series.cover
+        source = detail.series.source
+        // 刷剧只保留当前部首集：播完即切下一部，而非在本部连播
+        episodeIds = listOf(first.id)
+        episodeNumbers = listOf(first.number)
+        // 全部数据就绪后才提交索引，避免失败时标题/索引与实际播放错位
+        swipeIndex = index
+        updateSwipeTitle()
+        return true
+    }
+
+    private fun updateSwipeTitle() {
+        if (!swipeMode) return
+        binding.playerTitle.text = getString(
+            R.string.swipe_mode_title,
+            swipeIndex + 1,
+            swipeSeriesIds.size,
+        )
+        binding.playerTitle.isSelected = false
+    }
+
+    /**
+     * 切到剧单的另一部剧（上/下滑）。复用跨季切换的整段重置逻辑，
+     * 但目标是剧单相邻剧、且只取首集；带防抖，动画进行中忽略后续手势。
+     */
+    private fun swipeTo(targetIndex: Int) {
+        if (!swipeMode || swipeTransitioning || swipeSeriesIds.isEmpty()) return
+        val normalized = SwipeQueue.normalize(targetIndex, swipeSeriesIds.size)
+        if (normalized < 0 || normalized == swipeIndex) return
+        val goingNext = normalized > swipeIndex
+        swipeTransitioning = true
+        seasonGeneration++
+        seasonJob?.cancel()
+        seasonJob = lifecycleScope.launch {
+            // 先拉新剧数据（旧剧仍在播），成功后才释放旧播放器切剧；
+            // 失败则旧剧不受影响，仅解除防抖。
+            val ok = prepareSwipeCurrent(normalized)
+            if (!ok) {
+                swipeTransitioning = false
+                Toast.makeText(
+                    this@PlayerActivity, R.string.swipe_load_failed, Toast.LENGTH_SHORT,
+                ).show()
+                return@launch
+            }
+            saveProgress(force = true)
+            releasePlayer(save = false)
+            syncPlaybackPower()
+            episodeIndex = 0
+            startPositionMs = 0L
+            seasonPrepared = false
+            nextSeasonWork = null
+            binding.seasonBanner.visibility = View.GONE
+            resetPlaybackRecoveryState()
+            resetDanmakuForEpisode()
+            resetCommentsState(episodeIds.firstOrNull().orEmpty())
+            refreshEpisodePicker()
+            showGestureHint(getString(if (goingNext) R.string.swipe_hint_up else R.string.swipe_hint_down))
+            loadCurrent()
+            swipeTransitioning = false
+        }
+    }
+
+    /** 上滑：下一部（末部循环回首部）。 */
+    private fun swipeNext() {
+        if (!swipeMode) return
+        swipeTo(SwipeQueue.nextIndex(swipeIndex, swipeSeriesIds.size))
+    }
+
+    /** 下滑：上一部（首部停住）。 */
+    private fun swipePrevious() {
+        if (!swipeMode) return
+        swipeTo(SwipeQueue.previousIndex(swipeIndex, swipeSeriesIds.size))
+    }
+
+    /** 播完当前集：刷剧模式下切下一部；普通模式走原有选集/跨季逻辑。 */
+    private fun onEpisodeCompleted() {
+        saveProgress(force = true)
+        if (swipeMode) {
+            swipeNext()
+        } else if (episodeIndex < episodeIds.lastIndex) {
+            switchEpisode(episodeIndex + 1)
+        } else {
+            finishSeasonOrStop()
+        }
+    }
+
+    /**
+     * 「看全剧」：退出刷剧模式，把当前部按普通连播方式重开（拉全部集、从首集起播）。
+     * 保留 seriesId，清掉刷剧 UI 与手势分支，回到标准播放器。
+     */
+    private fun exitSwipeToFullSeries() {
+        if (!swipeMode) return
+        swipeMode = false
+        swipeSeriesIds = emptyList()
+        binding.watchFullButton.visibility = View.GONE
+        binding.episodesButton.visibility = View.VISIBLE
+        binding.commentsButton.visibility = View.VISIBLE
+        binding.cacheButton.visibility = View.VISIBLE
+        // 恢复用户设置下的选集轮盘（刷剧期间被禁用）
+        episodeWheelEnabled = episodeWheelPref
+        episodeWheelRef?.setEnabled(episodeWheelPref)
+        episodeWheelScrollBridge?.setEnabled(episodeWheelPref)
+        saveProgress(force = true)
+        releasePlayer(save = false)
+        syncPlaybackPower()
+        seasonGeneration++
+        seasonJob?.cancel()
+        seasonJob = lifecycleScope.launch {
+            val detail = runCatching { repo.detail(seriesId) }.getOrNull()
+            if (detail == null) {
+                Toast.makeText(
+                    this@PlayerActivity, R.string.swipe_load_failed, Toast.LENGTH_SHORT,
+                ).show()
+                return@launch
+            }
+            seriesTitle = detail.series.title
+            cover = detail.series.cover
+            episodeIds = detail.episodes.map { it.id }
+            episodeNumbers = detail.episodes.map { it.number }
+            episodeIndex = 0
+            startPositionMs = 0L
+            seasonPrepared = false
+            nextSeasonWork = null
+            resetPlaybackRecoveryState()
+            resetDanmakuForEpisode()
+            refreshEpisodePicker()
+            updatePlayPause()
+            loadCurrent()
+        }
+    }
+
     private fun updateSeekUi() {
         if (!hasActiveEngine()) return
         if (userSeeking || scrubTarget != null) return
@@ -3966,6 +4200,7 @@ class PlayerActivity : WatchDisplayActivity() {
         /** 长按临时加速倍率（松手恢复用户倍速）。 */
         private const val LONG_PRESS_BOOST_SPEED = 2.0f
         private const val STATE_LANDSCAPE = "landscape_preferred"
+        private const val STATE_SWIPE_INDEX = "swipe_index"
 
         const val EXTRA_SERIES_ID = "series_id"
         const val EXTRA_SERIES_TITLE = "series_title"
@@ -3977,6 +4212,10 @@ class PlayerActivity : WatchDisplayActivity() {
         const val EXTRA_EPISODE_NUMBERS = "episode_numbers"
         const val EXTRA_START_POSITION_MS = "start_position_ms"
         const val EXTRA_OFFLINE_ONLY = "offline_only"
+        /** 刷剧模式开关：整部剧单沉浸式上下滑切换。 */
+        const val EXTRA_SWIPE_MODE = "swipe_mode"
+        /** 刷剧剧单：seriesId 列表（配合 EXTRA_SWIPE_MODE）。 */
+        const val EXTRA_SWIPE_SERIES_IDS = "swipe_series_ids"
         /** DEBUG：启动后自动打开评论 sheet（仅 BuildConfig.DEBUG）。 */
         const val EXTRA_DEBUG_OPEN_COMMENTS = "debug_open_comments"
         /** DEBUG：评论加载后自动打开首张附图/贴纸全屏（仅 BuildConfig.DEBUG）。 */

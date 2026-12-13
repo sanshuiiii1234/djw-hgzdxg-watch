@@ -250,7 +250,8 @@ class MainActivity : WatchDisplayActivity() {
         binding.navCategory.setOnClickListener { selectHomeNav(HomeNav.CATEGORY) }
         binding.navSearch.setOnClickListener { selectHomeNav(HomeNav.SEARCH) }
         binding.tabHome.setOnClickListener { showHome() }
-        // 短剧屋三 Tab：首页 / 设置 / 我的。收藏·历史·离线集成在「我的」三宫格，入口见 mineGrid*
+        binding.tabSwipe.setOnClickListener { startSwipeMode() }
+        // 短剧屋四 Tab：首页 / 刷剧 / 设置 / 我的。收藏·历史·离线集成在「我的」三宫格，入口见 mineGrid*
         // 转场由基类按目标页决定：设置平移，账号与同步缩放
         binding.tabSetup.setOnClickListener {
             startActivity(Intent(this, SettingsActivity::class.java))
@@ -3147,6 +3148,36 @@ class MainActivity : WatchDisplayActivity() {
         binding.librarySegmentRow.setOnTouchListener(isolateLibraryTouch)
     }
 
+    /**
+     * 刷剧入口：拉取推荐流构造剧单，以刷剧模式启动播放器。
+     * 每部只播首集、上滑换下一部；网络失败给出提示，不进入空页面。
+     */
+    private fun startSwipeMode() {
+        lifecycleScope.launch {
+            if (container.timeLock.isBlocked()) {
+                TimeLockGate.showLockDialog(this@MainActivity, container.timeLock)
+                return@launch
+            }
+            Toast.makeText(this@MainActivity, R.string.swipe_loading, Toast.LENGTH_SHORT).show()
+            val ids = runCatching { repo.recommend(page = 1).items.map { it.id } }
+                .getOrDefault(emptyList())
+                .let { com.hongguo.watch.data.SwipeQueue.sanitize(it) }
+            if (ids.isEmpty()) {
+                Toast.makeText(this@MainActivity, R.string.swipe_empty, Toast.LENGTH_SHORT).show()
+                return@launch
+            }
+            startActivity(
+                Intent(this@MainActivity, PlayerActivity::class.java).apply {
+                    putExtra(PlayerActivity.EXTRA_SWIPE_MODE, true)
+                    putStringArrayListExtra(
+                        PlayerActivity.EXTRA_SWIPE_SERIES_IDS,
+                        ArrayList(ids),
+                    )
+                },
+            )
+        }
+    }
+
     private fun openSeries(series: Series) {
         lifecycleScope.launch {
             if (container.timeLock.isBlocked()) {
@@ -3220,8 +3251,9 @@ class MainActivity : WatchDisplayActivity() {
             view.invalidate()
         }
         style(binding.tabHome, home)
-        // 三 Tab：首页 / 设置 / 我的。收藏·历史·离线集成在「我的」，进入库页时保持「我的」点亮。
-        // 设置是独立页面（SettingsActivity），底栏不高亮。
+        // 四 Tab：首页 / 刷剧 / 设置 / 我的。收藏·历史·离线集成在「我的」，进入库页时保持「我的」点亮。
+        // 刷剧、设置是独立页面（PlayerActivity/SettingsActivity），底栏不高亮。
+        style(binding.tabSwipe, false)
         style(binding.tabSetup, false)
         style(binding.tabSettings, mine || library)
 

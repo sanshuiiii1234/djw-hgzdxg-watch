@@ -7,6 +7,7 @@
     <string name="first_run_notice_message">欢迎使用短剧屋。\n为小屏手表优化的短剧播放器：选集、缓存、断点续播都做了精简。\n开源许可与依赖声明见「设置 → 关于短剧屋 → 开源许可与致谢」。\n%1$s</string>
     <string name="first_run_notice_acknowledge">我知道了</string>
     <string name="tab_home">首页</string>
+    <string name="tab_swipe">刷剧</string>
     <string name="tab_library">库</string>
     <string name="tab_history">历史</string>
     <string name="tab_favorites">收藏</string>
@@ -445,6 +446,15 @@
     <string name="next_season_loading">正在加载下一季…</string>
     <string name="next_season_failed">下一季暂时无法加载</string>
     <string name="next_season_banner">本季结束后将播放：%1$s</string>
+    <!-- 刷剧（沉浸式短剧流） -->
+    <string name="swipe_mode_title">刷剧 · %1$d/%2$d</string>
+    <string name="swipe_watch_full">看全剧</string>
+    <string name="swipe_hint_up">上滑：下一部</string>
+    <string name="swipe_hint_down">下滑：上一部</string>
+    <string name="swipe_empty">暂无可刷的短剧</string>
+    <string name="swipe_loading">正在进入刷剧…</string>
+    <string name="swipe_load_failed">短剧加载失败</string>
+    <string name="swipe_first_hint">上滑切换下一部 · 点「看全剧」看完整剧集</string>
     <string name="favorite_added">已收藏</string>
     <string name="favorite_removed">已取消收藏</string>
     <string name="tap_controls_hint">点按显示/隐藏控件</string>
