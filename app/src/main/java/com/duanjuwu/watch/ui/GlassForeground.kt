@@ -1,26 +1,49 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.duanjuwu.watch.ui
 
+import android.content.res.ColorStateList
+import android.graphics.drawable.BitmapDrawable
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.TextView
+import androidx.recyclerview.widget.RecyclerView
 import java.util.WeakHashMap
+import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * 玻璃质感描边字：给普通 TextView 叠一层外发光/描边，让文字浮在照片背景上依然清晰。
+ * 玻璃质感前景：让界面文字与图标在玻璃/照片背景上统一成「白色半透明」。
  *
- * 做法（不自定义 View、不改布局）：
- *  - 用 TextView.setShadowLayer 画「外圈暗描边」，模拟玻璃边缘对光的折射；
- *  - 原始 shadow 记在 WeakHashMap 里，关闭时完整还原，重复施加幂等；
- *  - 跳过 EditText（输入框有光标/选区，加描边会影响编辑）。
+ * 两个独立开关（2.22.3-beta 起拆开）：
+ *  1. **磨砂白化**（[applyFrosted]）—— 只要切到透明玻璃风格就生效，**不再要求必须选照片**。
+ *     所有 TextView 文字、TextView 的 compound 图标、ImageView 里的矢量图标
+ *     统一换成白色半透明，层级靠原色明度映射成不同 alpha 保留。
+ *     照片类 ImageView（Coil 加载出来的 BitmapDrawable）不动，避免封面/头像被染白。
+ *  2. **描边**（[apply]）—— 仍由「玻璃描边字」开关 + 是否有照片决定，
+ *     用 setShadowLayer 画外圈暗描边，保证白字在任意照片上都读得清。
  *
- * 描边半径/颜色由纯函数 [strokeRadiusPx] / [strokeColor] 计算，便于 JVM 单测。
+ * 原始颜色/阴影记在 WeakHashMap 里，关闭时完整还原；重复施加幂等。
+ * 跳过 EditText（输入框有光标/选区，改色会影响编辑）。
+ *
+ * 颜色与描边由纯函数 [frostedColor] / [strokeRadiusPx] / [strokeColor] 计算，便于 JVM 单测。
  */
 object GlassForeground {
     private data class Shadow(val radius: Float, val dx: Float, val dy: Float, val color: Int)
+    private data class TextLook(val colors: ColorStateList?, val color: Int, val drawableTint: ColorStateList?)
+    private data class ImageLook(val tint: ColorStateList?)
+
     private val originals = WeakHashMap<TextView, Shadow>()
+    private val originalText = WeakHashMap<TextView, TextLook>()
+    private val originalImage = WeakHashMap<ImageView, ImageLook>()
+
+    /** 已挂过「子项挂载即补色」的 RecyclerView，避免重复注册监听。 */
+    private val hookedLists = WeakHashMap<RecyclerView, Boolean>()
+
+    /** 白色半透明的 alpha 下限/上限：太淡在照片上读不清，太实就失去玻璃感。 */
+    private const val FROSTED_ALPHA_MIN = 0.60f
+    private const val FROSTED_ALPHA_MAX = 0.95f
 
     /**
      * 描边半径（px）：随字号增大但 clamp，避免小字糊成一团、大字描边过细。
@@ -45,26 +68,57 @@ object GlassForeground {
     }
 
     /**
-     * 递归给视图树里的 TextView 施加玻璃描边。幂等，可安全重复调用。
-     * @param enabled true=施加；false=还原到原始状态。
-     * @param strength 描边强度 0..1。
+     * 把原色映射成「白色半透明」：RGB 恒为白，alpha 取原色明度映射到
+     * [FROSTED_ALPHA_MIN, FROSTED_ALPHA_MAX]，这样主文字/次要文字/强调色的层级不会丢。
+     * 纯函数，便于 JVM 单测。
      */
-    fun apply(root: View, enabled: Boolean, strength: Float = 1f, density: Float = 1f) {
-        walk(root, enabled, strength, density)
+    fun frostedColor(original: Int, strength: Float = 1f): Int {
+        val a = (original ushr 24) and 0xFF
+        val r = (original ushr 16) and 0xFF
+        val g = (original ushr 8) and 0xFF
+        val b = original and 0xFF
+        // 透明度接近全透明的原色（占位/隐藏态）保持原样，不强行提亮。
+        if (a < 0x40) return original
+        val brightness = max(r, max(g, b)) / 255f
+        val s = strength.coerceIn(0f, 1f)
+        val alpha = (FROSTED_ALPHA_MIN + (FROSTED_ALPHA_MAX - FROSTED_ALPHA_MIN) * brightness) * s
+        val alphaInt = (alpha * 255f).roundToInt().coerceIn(0x40, 0xFF)
+        return (alphaInt shl 24) or 0x00FFFFFF
     }
 
-    private fun walk(view: View, enabled: Boolean, strength: Float, density: Float) {
-        if (view is TextView && view !is EditText) {
-            applyToTextView(view, enabled, strength, density)
-        }
-        if (view is ViewGroup) {
-            for (i in 0 until view.childCount) {
-                walk(view.getChildAt(i), enabled, strength, density)
+    /** 递归给视图树里的 TextView 施加玻璃描边。幂等，可安全重复调用。 */
+    fun apply(root: View, enabled: Boolean, strength: Float = 1f, density: Float = 1f) {
+        walk(root) { view ->
+            if (view is TextView && view !is EditText) {
+                applyStroke(view, enabled, strength, density)
             }
         }
     }
 
-    private fun applyToTextView(view: TextView, enabled: Boolean, strength: Float, density: Float) {
+    /**
+     * 递归把文字与图标统一成白色半透明。幂等；关闭时还原到原始颜色。
+     * RecyclerView 会额外挂「子项挂载即补色」，滚动出来的新行同样生效。
+     */
+    fun applyFrosted(root: View, enabled: Boolean, strength: Float = 1f) {
+        walk(root) { view ->
+            when {
+                view is TextView && view !is EditText -> applyFrostedText(view, enabled, strength)
+                view is ImageView -> applyFrostedImage(view, enabled, strength)
+            }
+        }
+        if (enabled) hookRecyclerViews(root, strength)
+    }
+
+    private fun walk(view: View, action: (View) -> Unit) {
+        action(view)
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                walk(view.getChildAt(i), action)
+            }
+        }
+    }
+
+    private fun applyStroke(view: TextView, enabled: Boolean, strength: Float, density: Float) {
         if (enabled) {
             if (!originals.containsKey(view)) {
                 originals[view] = Shadow(view.shadowRadius, view.shadowDx, view.shadowDy, view.shadowColor)
@@ -76,6 +130,62 @@ object GlassForeground {
             if (original != null) {
                 view.setShadowLayer(original.radius, original.dx, original.dy, original.color)
             }
+        }
+    }
+
+    private fun applyFrostedText(view: TextView, enabled: Boolean, strength: Float) {
+        if (!enabled) {
+            originalText.remove(view)?.let { look ->
+                if (look.colors != null) view.setTextColor(look.colors) else view.setTextColor(look.color)
+                view.compoundDrawableTintList = look.drawableTint
+            }
+            return
+        }
+        if (!originalText.containsKey(view)) {
+            originalText[view] = TextLook(
+                view.textColors,
+                view.currentTextColor,
+                view.compoundDrawableTintList,
+            )
+        }
+        val base = originalText[view] ?: return
+        view.setTextColor(frostedColor(base.color, strength))
+        // compound 图标（底栏用 drawableTop）：有图标才染，避免无谓重建。
+        val hasCompound = view.compoundDrawables.any { it != null }
+        if (hasCompound) {
+            view.compoundDrawableTintList =
+                ColorStateList.valueOf(frostedColor(0xFFFFFFFF.toInt(), strength))
+        }
+    }
+
+    private fun applyFrostedImage(view: ImageView, enabled: Boolean, strength: Float) {
+        if (!enabled) {
+            originalImage.remove(view)?.let { look -> view.imageTintList = look.tint }
+            return
+        }
+        // 封面 / 头像 / 贴纸等位图内容不能染白，只处理矢量图标。
+        val drawable = view.drawable ?: return
+        if (drawable is BitmapDrawable) return
+        if (!originalImage.containsKey(view)) {
+            originalImage[view] = ImageLook(view.imageTintList)
+        }
+        view.imageTintList = ColorStateList.valueOf(frostedColor(0xFFFFFFFF.toInt(), strength))
+    }
+
+    /** 列表滚动出来的新子项也要补色：挂一次 child-attach 监听即可。 */
+    private fun hookRecyclerViews(root: View, strength: Float) {
+        walk(root) { view ->
+            if (view !is RecyclerView) return@walk
+            if (hookedLists.put(view, true) != null) return@walk
+            view.addOnChildAttachStateChangeListener(
+                object : RecyclerView.OnChildAttachStateChangeListener {
+                    override fun onChildViewAttachedToWindow(child: View) {
+                        applyFrosted(child, true, strength)
+                    }
+
+                    override fun onChildViewDetachedFromWindow(child: View) = Unit
+                },
+            )
         }
     }
 }

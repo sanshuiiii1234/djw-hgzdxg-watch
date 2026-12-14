@@ -168,6 +168,8 @@ class PersonalizationActivity : WatchDisplayActivity() {
             this,
             enabled = bitmap != null && glassFg,
             strength = 1f,
+            // 玻璃风格下即使没选照片，字体图标也要跟着转白色半透明。
+            frosted = true,
         )
     }
 
@@ -196,7 +198,13 @@ class PersonalizationActivity : WatchDisplayActivity() {
             refreshStatus()
             binding.previewArea.background = androidx.core.content.ContextCompat.getDrawable(this@PersonalizationActivity, R.drawable.bg_setting_block)
             PersonalBackgroundLayer.install(this@PersonalizationActivity, null)
-            PersonalBackgroundLayer.applyForegroundWhenReady(this@PersonalizationActivity, enabled = false, strength = 1f)
+            PersonalBackgroundLayer.applyForegroundWhenReady(
+                this@PersonalizationActivity,
+                enabled = false,
+                strength = 1f,
+                // 清照片不等于退回原生风格：玻璃风格下字体图标仍要白色半透明。
+                frosted = visualStyle != PersonalGlassMode.STYLE_ORIGINAL,
+            )
             PersonalLookCache.invalidate()
             Toast.makeText(this@PersonalizationActivity, R.string.personalization_cleared, Toast.LENGTH_SHORT).show()
         }

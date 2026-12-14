@@ -70,6 +70,11 @@
   - 照片背景同样整块预渲染成 Bitmap（`PhotoBackdropDrawable`），不再逐帧重算 centerCrop 矩阵与 scrim。
   - 实时流光仍可在个性化页单独关闭；「过渡效果」总开关照旧约束。
 - **首页上下留白收紧**（`WatchUi.applySafePadding` / `applyBarInsets`，2.22.2-beta）：`topScale` / `bottomScale` 现在**同时**作用于 `barVerticalInset` 的自动下限（13% 短边 / 30% 圆角半径）与假想圆角半径；首页传 0.5 / 0.55。旧版只缩放 `preferred.top`，会被自动下限顶回原位，等于没改。仅在系统未上报真实圆角时启用，真实圆角 / 圆屏一律严格按几何来。
+- **玻璃前景拆分 + 覆盖补齐**（2.22.3-beta）：
+  - `GlassForeground` 拆成两个独立开关：**磨砂白化** `applyFrosted`（切到玻璃风格即生效，**不再要求必须选照片**）与**描边** `apply`（仍由「玻璃描边字」开关 + 是否有照片决定）。白化把 TextView 文字、compound 图标、ImageView 矢量图标统一换成白色半透明，alpha 由原色明度映射到 0.60~0.95 保留层级（纯函数 `frostedColor`）；位图 ImageView（Coil 封面/头像）跳过，避免被染白；RecyclerView 额外挂 child-attach 监听，滚出来的新行同样补色。跳过 EditText。
+  - 我的页「收藏 / 历史 / 离线」胶囊（`mineGridRow`，原纯黑 `#141416`）与库页分段条（`librarySegmentRow`）补挂玻璃。
+  - 播放页所有弹出面板（`qualitySheet` / `speedSheet` / `moreSheet` / `aspectSheet` / `episodesSheet` / `commentsSheet`）补挂玻璃，`sheetScrim` 遮罩在玻璃风格下由 `0x99` 减淡到 `0x66`，让面板真正透出画面。
+  - 刷剧切剧双圈修复：封面遮罩 `swipeCoverSpinner` 在场时 `loadingBox` 自动让位（`showLoading` 直接 GONE、延时任务不再顶起、遮罩淡出后若仍在缓冲再交还），保证屏幕正中只有一个圈。
 
 ### 2.3 播放与画质
 - 双内核：Media3 / IJK + FFmpeg；软解/硬解可选；双击播停、0.75–2 倍速、长按 2x、进度/亮度/音量手势、双指缩放、防误触锁定。
@@ -141,10 +146,10 @@
 | 项 | 值 |
 |---|---|
 | 最新正式版 | **`v2.12.0`**「正式版：新图标、全局动效、更新通道」，发布 2026-12-13（`releases/latest` 指向它） |
-| 最新预发布 | `v2.22.2-beta`「玻璃不掉帧 + 转场不闪黑 + 首页上下留白真正收紧」，发布 2026-12-14；此前 `v2.22.1-beta` 玻璃覆盖补齐、`v2.22.0-beta` 三档视觉风格、`v2.21.2-beta` 下载提速、`v2.21.0-beta` 个性化外观、`v2.20.0-beta` 液态玻璃样张 |
-| 资产 | `hongguo-watch-2.22.2-beta-universal.apk`，18,496,605 B（含 armeabi-v7a + arm64-v8a） |
-| 本地交付 APK | `/workspace/短剧屋-2.22.2-beta-玻璃性能与留白.apk`，18,496,605 B（另有 v2.22.1-beta、v2.22.0-beta、v2.21.2-beta、v2.20.0-beta、v2.12.0 正式版） |
-| SHA-256 | `150fcbc7124626de4fb913cc42f410ba721a389f7a022169be7445d69bfc0c67`（2.22.2-beta 资产） |
+| 最新预发布 | `v2.22.3-beta`「加载只留一个圈 + 玻璃下字体图标自动白色半透明 + 我的页与评论区全覆盖」，发布 2026-12-15；此前 `v2.22.2-beta` 玻璃性能与留白、`v2.22.1-beta` 玻璃覆盖补齐、`v2.22.0-beta` 三档视觉风格、`v2.21.2-beta` 下载提速、`v2.21.0-beta` 个性化外观、`v2.20.0-beta` 液态玻璃样张 |
+| 资产 | `hongguo-watch-2.22.3-beta-universal.apk`，18,498,653 B（含 armeabi-v7a + arm64-v8a） |
+| 本地交付 APK | `/workspace/短剧屋-2.22.3-beta-玻璃全覆盖.apk`，18,498,653 B（另有 v2.22.2-beta、v2.22.1-beta、v2.22.0-beta、v2.21.2-beta、v2.20.0-beta、v2.12.0 正式版） |
+| SHA-256 | `c80890415cabd77815e356e2c5d350e5cbf1297f0586d134c933450012370609`（2.22.3-beta 资产） |
 | 签名指纹 SHA-256 | `33:B2:1E:34:D8:19:88:2B:C0:77:D9:0F:FF:82:5D:0A:59:F7:D7:C5:C2:FE:E4:2B:0F:DB:86:65:73:0D:17:60` |
 | 签名方案 | Releases/debug/无正式钥的 release 统一用 `signing/debug.keystore`（公开，可覆盖安装）；正式钥走 `WATCH_RELEASE_*` |
 | 校验文件 | 见 Release 资产与本文 SHA-256（dist 为本地临时目录，不入库） |

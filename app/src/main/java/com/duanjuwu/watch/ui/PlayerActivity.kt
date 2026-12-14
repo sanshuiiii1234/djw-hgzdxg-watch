@@ -737,6 +737,30 @@ class PlayerActivity : WatchDisplayActivity() {
             binding.glassLetterbox.background = null
             binding.playerView.setShutterBackgroundColor(android.graphics.Color.BLACK)
         }
+        applyGlassSheets()
+    }
+
+    /**
+     * 播放页所有弹出面板（含评论区）跟随风格：玻璃风格挂通透玻璃，原生还原 bg_panel。
+     *
+     * 2.22.3-beta：此前播放页只给视频留白挂了玻璃，评论/选集/清晰度等 sheet 仍是
+     * 不透明深色 bg_panel —— 用户反馈「评论区未覆盖」。
+     */
+    private fun applyGlassSheets() {
+        if (!::binding.isInitialized) return
+        val sheets = listOf(
+            binding.qualitySheet,
+            binding.speedSheet,
+            binding.moreSheet,
+            binding.aspectSheet,
+            binding.episodesSheet,
+            binding.commentsSheet,
+        )
+        sheets.forEach { it.applyGlassStyle(8f, R.drawable.bg_panel) }
+        // 遮罩在玻璃风格下减淡，让面板真正透出后面的画面。
+        binding.sheetScrim.setBackgroundColor(
+            if (PersonalGlassMode.glassEnabled) 0x66000000.toInt() else 0x99000000.toInt(),
+        )
     }
 
     /**
@@ -2375,6 +2399,12 @@ class PlayerActivity : WatchDisplayActivity() {
         }
         applyLoadingText()
         ensureProlongedHintScheduled()
+        // 刷剧切剧的封面遮罩自带一个圈（swipeCoverSpinner）。两个圈都在屏幕正中，
+        // 同时转就是用户看到的「加载时有两个圈分别在转」——遮罩在场时只留它那一个。
+        if (binding.swipeCoverLayer.visibility == View.VISIBLE) {
+            binding.loadingBox.visibility = View.GONE
+            return
+        }
         val alreadyVisible = binding.loadingBox.visibility == View.VISIBLE
         if (immediate || alreadyVisible) {
             binding.loadingBox.visibility = View.VISIBLE
@@ -2382,7 +2412,7 @@ class PlayerActivity : WatchDisplayActivity() {
         }
         loadingShowJob = lifecycleScope.launch {
             delay(PlayerLoadingPolicy.INDICATOR_DELAY_MS)
-            if (loadingWanted) {
+            if (loadingWanted && binding.swipeCoverLayer.visibility != View.VISIBLE) {
                 applyLoadingText()
                 binding.loadingBox.visibility = View.VISIBLE
             }
@@ -4322,6 +4352,8 @@ class PlayerActivity : WatchDisplayActivity() {
         binding.swipeCoverLayer.alpha = 1f
         binding.swipeCoverLayer.translationY = 0f
         binding.swipeCoverSpinner.visibility = View.VISIBLE
+        // 遮罩自带转圈：此刻把 loadingBox 收掉，保证屏幕上只有一个圈。
+        binding.loadingBox.visibility = View.GONE
         val url = card?.cover.orEmpty().let { if (it.isBlank()) "" else CoverUrls.normalize(it) }
         if (url.isBlank()) {
             binding.swipeCoverImage.setImageDrawable(null)
@@ -4342,6 +4374,11 @@ class PlayerActivity : WatchDisplayActivity() {
         WatchMotion.fadeOut(binding.swipeCoverLayer, durationMs = 180L) {
             binding.swipeCoverLayer.visibility = View.GONE
             binding.swipeCoverLayer.alpha = 1f
+            // 遮罩退场后把缓冲指示交还给 loadingBox（若此刻仍在缓冲）。
+            if (loadingWanted) {
+                applyLoadingText()
+                binding.loadingBox.visibility = View.VISIBLE
+            }
         }
     }
 

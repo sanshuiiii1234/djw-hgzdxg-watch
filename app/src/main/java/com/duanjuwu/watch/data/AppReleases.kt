@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.22.3-beta",
+            date = "2026-12-15",
+            headline = "加载只留一个圈；玻璃下字体图标自动转白色半透明；我的页与评论区全覆盖",
+            notes = listOf(
+                "修复刷剧加载时屏幕正中两个圈同时转：切剧封面遮罩自带转圈期间，缓冲指示自动让位",
+                "切换透明玻璃后，所有场景的字体与图标自动换成白色半透明（按原色明度保留层级），不再要求必须先选照片",
+                "我的页「收藏 / 历史 / 离线」胶囊与库页分段条跟随玻璃风格，不再是实心黑块",
+                "播放页评论区、选集、清晰度等弹出面板全部挂上玻璃，遮罩同步减淡",
+            ),
+        ),
+        AppRelease(
             versionName = "2.22.2-beta",
             date = "2026-12-14",
             headline = "透明玻璃不再掉帧与转场闪黑；首页上下留白真正收紧",

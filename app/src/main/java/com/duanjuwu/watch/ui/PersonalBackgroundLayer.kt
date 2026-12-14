@@ -67,20 +67,28 @@ object PersonalBackgroundLayer {
     }
 
     /**
-     * 在视图树布局完成后对前景施加/还原玻璃描边。
+     * 在视图树布局完成后对前景施加/还原玻璃质感。
      * 用 pre-draw 监听而非立即遍历——onCreate 时子 View 未必已 measure，
      * 但 textSize/shadow 与 measure 无关，post 一次即可覆盖绝大多数情况；
      * 再挂一次性 OnGlobalLayoutListener 兜底布局后才 attach 的视图。
+     *
+     * @param enabled 是否施加描边字（仍由「玻璃描边字」开关 + 是否有照片决定）。
+     * @param strength 描边强度 0..1。
+     * @param frosted 是否把文字/图标统一成白色半透明。2.22.3-beta 起与 [enabled] 解耦：
+     * 只要切到玻璃风格就生效，不再要求必须选照片——用户反馈「切了透明玻璃，
+     * 字体图标没跟着变」。
      */
     fun applyForegroundWhenReady(
         activity: Activity,
         enabled: Boolean,
         strength: Float,
+        frosted: Boolean = enabled,
     ) {
         val root = activity.findViewById<View>(android.R.id.content) ?: return
         val density = activity.resources.displayMetrics.density
         val apply = Runnable {
             GlassForeground.apply(root, enabled, strength, density)
+            GlassForeground.applyFrosted(root, frosted, 1f)
         }
         if (root.isLaidOut && !root.isLayoutRequested) {
             apply.run()

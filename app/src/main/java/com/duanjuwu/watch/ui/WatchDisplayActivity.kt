@@ -78,7 +78,7 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
         }
     }
 
-    /** 按快照落地外观：全局风格 → 照片背景 → 分组卡片玻璃 → 前景描边字。 */
+    /** 按快照落地外观：全局风格 → 照片背景 → 分组卡片玻璃 → 前景描边字 / 白色半透明前景。 */
     private fun applyLookSnapshot(snapshot: PersonalLookCache.Snapshot) {
         PersonalGlassMode.style = snapshot.style
         PersonalGlassMode.liveEnabled = snapshot.live
@@ -87,11 +87,13 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
         // 分组卡片（设置类页面统一用 bg_setting_block）跟随风格：玻璃风格挂通透玻璃，原生还原。
         // 放在 install 之后，避免被背景层覆盖。
         applyGlassBlocks()
-        // 有照片且开了描边字才把前景转玻璃描边；纯色底保持原样。
+        // 白色半透明前景：只要是玻璃风格就生效（不再要求必须选照片）。
+        // 描边字仍由「玻璃描边字」开关 + 是否有照片决定。
         PersonalBackgroundLayer.applyForegroundWhenReady(
             this,
             enabled = snapshot.hasPhoto && snapshot.glassForeground,
             strength = 1f,
+            frosted = snapshot.glassEnabled,
         )
     }
 
