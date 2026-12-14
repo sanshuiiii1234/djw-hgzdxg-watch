@@ -164,7 +164,7 @@
 | 1.2 | 黑金主题 | 1.1 | 黄白主题 |
 | 1.0 | 首个定制版 | | |
 
-> 完整逐条更新内容见 `app/src/main/java/com/hongguo/watch/data/AppReleases.kt` 和 GitHub Releases。
+> 完整逐条更新内容见 `app/src/main/java/com/duanjuwu/watch/data/AppReleases.kt` 和 GitHub Releases。
 
 ---
 
@@ -200,7 +200,7 @@
 
 ## 8. 资料源索引（改文档时对照原文）
 
-`README.md`（概述/安装/FAQ）· `CONTRIBUTING.md` · `SECURITY.md` · `HANDOFF.md`（协作）· `docs/install.md` · `docs/compatibility.md` · `docs/account-sync.md` · `docs/video-cache.md` · `docs/upstream-contract.md` · `signing/README.md` · `third_party/*-NOTICE.md` · `app/src/main/java/com/hongguo/watch/data/AppReleases.kt`（版本日志）。
+`README.md`（概述/安装/FAQ）· `CONTRIBUTING.md` · `SECURITY.md` · `HANDOFF.md`（协作）· `docs/install.md` · `docs/compatibility.md` · `docs/account-sync.md` · `docs/video-cache.md` · `docs/upstream-contract.md` · `signing/README.md` · `third_party/*-NOTICE.md` · `app/src/main/java/com/duanjuwu/watch/data/AppReleases.kt`（版本日志）。
 
 ## 9. 同步校验（每次工作前后必跑）
 

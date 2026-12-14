@@ -42,6 +42,7 @@
 
 把签名从客户端搬到自有服务端，客户端退化成"取流 + 播放"。
 
+- [ ] 先修 `proxy` 模块：`upstream/` 混入 Android API（`ByteVc2Support` / `MetaSecPlayback` / `MobilePlayback`），当前 `:proxy:compileKotlin` 失败，且早于本次改名已存在；需拆出 JVM-safe 子集
 - [ ] 客户端新增唯一出口 `StreamApi`（`GET /v1/stream?episode_id=…`），删除本地签名分支
 - [ ] 删除 `upstream/metasec/**`、`com/bytedance/**`、`ms/bd/c/**`、`jniLibs/*metasec*`、`assets/metasec/**`
 - [ ] `proxy/` 承接 `device_register` → 签名 → `multi_video_model` / `video_tab`，补限流与鉴权

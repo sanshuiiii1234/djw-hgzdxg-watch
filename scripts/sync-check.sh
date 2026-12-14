@@ -66,7 +66,7 @@ fi
 # 3. 版本号三处一致性
 sec "3. 版本号一致性"
 GRADLE_VER="$(grep -E 'versionName[[:space:]]*=' app/build.gradle.kts 2>/dev/null | head -1 | sed -E 's/.*"([^"]+)".*/\1/')"
-APPREL_VER="$(grep -m1 'versionName[[:space:]]*=' app/src/main/java/com/hongguo/watch/data/AppReleases.kt 2>/dev/null | sed -E 's/.*"([^"]+)".*/\1/')"
+APPREL_VER="$(grep -m1 'versionName[[:space:]]*=' app/src/main/java/com/duanjuwu/watch/data/AppReleases.kt 2>/dev/null | sed -E 's/.*"([^"]+)".*/\1/')"
 # 取「已发布版本中版本号最高的一个」，含预发布版：
 # releases/latest 只认正式版，beta 版会被漏掉，从而误报 WARN。
 TAG_VER="$(curl -s --max-time 12 "https://api.github.com/repos/$REPO/releases?per_page=30" 2>/dev/null | python3 -c "

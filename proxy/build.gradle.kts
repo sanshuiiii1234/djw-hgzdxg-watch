@@ -72,7 +72,7 @@ sourceSets {
     main {
         kotlin {
             // Reuse watch Medusa V5 / DeviceRegister / MobilePlayback (JVM-safe).
-            srcDir("../app/src/main/java/com/hongguo/watch/upstream")
+            srcDir("../app/src/main/java/com/duanjuwu/watch/upstream")
         }
     }
 }
