@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.19.8-beta",
+            date = "2026-12-14",
+            headline = "设置里能管理「已屏蔽的剧」了",
+            notes = listOf(
+                "设置 → 刷剧新增「已屏蔽的剧」：按标题列出，右侧显示一共几部",
+                "点其中一部立刻恢复推荐，屏蔽时扣掉的题材分也一起加回来",
+                "恢复一部后如果还有别的，会接着列出下一部，方便连着清",
+                "右栏「热度」不再因为没数据整项消失：没文案就先显示收藏数，再没有就显示「热度」",
+            ),
+        ),
+        AppRelease(
             versionName = "2.19.7-beta",
             date = "2026-12-14",
             headline = "「不感兴趣」可以撤销了",

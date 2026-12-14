@@ -39,6 +39,7 @@ import com.hongguo.watch.data.RemoteUpdate
 import com.hongguo.watch.data.UpdateDownloadManager
 import com.hongguo.watch.data.UpdateDownloadService
 import com.hongguo.watch.data.SettingsStore
+import com.hongguo.watch.data.SwipeTasteStore
 import com.hongguo.watch.data.UpdateApkInstaller
 import com.hongguo.watch.databinding.ActivitySettingsBinding
 import com.hongguo.watch.player.DanmakuArea
@@ -112,6 +113,9 @@ class SettingsActivity : WatchDisplayActivity() {
         binding.timeLockButton.setOnClickListener {
             startActivity(Intent(this, TimeLockActivity::class.java))
         }
+        binding.swipeHiddenSeriesButton.attachPressFeedback()
+        binding.swipeHiddenSeriesButton.setOnClickListener { showHiddenSeriesDialog() }
+        refreshHiddenSeriesStatus()
         binding.versionLabel.text =
             getString(R.string.setting_version_status, BuildConfig.VERSION_NAME)
 
@@ -338,6 +342,51 @@ class SettingsActivity : WatchDisplayActivity() {
     /** 弹窗近全宽（减圆角安全边），避免两侧黑边过大、底栏被裁；列表项强制浅色字。 */
     private fun showWatchDialog(dialog: AlertDialog): AlertDialog =
         WatchAlertDialogs.show(this, dialog)
+
+    /** 刷剧「已屏蔽的剧」入口状态：本机一共拉黑了多少部。 */
+    private fun refreshHiddenSeriesStatus() {
+        val count = SwipeTasteStore(this).hiddenEntries().size
+        binding.swipeHiddenSeriesStatus.text = if (count == 0) {
+            getString(R.string.settings_hidden_series_none)
+        } else {
+            getString(R.string.settings_hidden_series_count, count)
+        }
+    }
+
+    /**
+     * 已屏蔽的剧：按标题列出来，点一部立刻恢复——解除拉黑，并把屏蔽时扣掉的题材分加回。
+     * 还有剩下就接着弹一轮，方便连着清几部；点取消退出。
+     */
+    private fun showHiddenSeriesDialog() {
+        val store = SwipeTasteStore(this)
+        val items = store.hiddenEntries()
+        if (items.isEmpty()) {
+            Toast.makeText(this, R.string.hidden_series_empty, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val labels = items
+            .map { it.title.ifBlank { getString(R.string.hidden_series_untitled) } }
+            .toTypedArray()
+        val dialog = watchDialogBuilder()
+            .setTitle(R.string.settings_hidden_series)
+            .setItems(labels) { _, which ->
+                val item = items[which]
+                val name = item.title.ifBlank { getString(R.string.hidden_series_untitled) }
+                store.unhide(item.id)
+                refreshHiddenSeriesStatus()
+                Toast.makeText(
+                    this,
+                    getString(R.string.hidden_series_restored, name),
+                    Toast.LENGTH_SHORT,
+                ).show()
+                if (store.hiddenEntries().isNotEmpty()) {
+                    binding.root.postDelayed({ if (!isFinishing) showHiddenSeriesDialog() }, 260L)
+                }
+            }
+            .setNegativeButton(R.string.update_cancel, null)
+            .create()
+        showWatchDialog(dialog)
+    }
 
     private fun checkForUpdate() {
         if (updateChecking) return

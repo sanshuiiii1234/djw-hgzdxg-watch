@@ -338,4 +338,30 @@ class SwipeTasteTest {
             SwipeTaste.rank(listOf(card("a", listOf("甜宠"))), undone).map { it.id },
         )
     }
+
+    @Test
+    fun `hidden entry keeps title and weight through encode and decode`() {
+        val back = SwipeHidden.decode(SwipeHidden.encode(HiddenSeries("s1", "我的军官老公", -2.2f)))!!
+        assertEquals("s1", back.id)
+        assertEquals("我的军官老公", back.title)
+        assertEquals(-2.2f, back.weight, 0.001f)
+    }
+
+    @Test
+    fun `hidden entry without a title still decodes`() {
+        // 旧版本只存了 id：标题空着也要能列出来、能恢复
+        val back = SwipeHidden.decode(SwipeHidden.encode(HiddenSeries("s9")))!!
+        assertEquals("s9", back.id)
+        assertTrue(back.title.isEmpty())
+        assertEquals(0f, back.weight, 0.001f)
+    }
+
+    @Test
+    fun `separator in a title does not break the entry`() {
+        val back = SwipeHidden.decode(
+            SwipeHidden.encode(HiddenSeries("s2", "a\u0001b", 1f)),
+        )!!
+        assertEquals("a b", back.title)
+        assertEquals(1f, back.weight, 0.001f)
+    }
 }

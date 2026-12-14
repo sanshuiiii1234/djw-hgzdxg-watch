@@ -4215,9 +4215,14 @@ class PlayerActivity : WatchDisplayActivity() {
         }
         binding.swipeFavCount.text = ChaseUpdatePolicy.formatCollectCount(card?.collectCount ?: 0L)
         refreshSwipeLike()
-        val heat = card?.heatText.orEmpty()
-        binding.swipeHeatText.text = heat
-        binding.swipeHeatBox.visibility = if (heat.isBlank()) View.INVISIBLE else View.VISIBLE
+        // 热度是右栏固定的一项：服务端没给文案时退回收藏数，再没有就显示「热度」，
+        // 不再整项 INVISIBLE——否则有数据没数据的剧之间，右栏会突然少一格。
+        val heat = card?.heatText.orEmpty().ifBlank {
+            val count = card?.collectCount ?: 0L
+            if (count > 0L) ChaseUpdatePolicy.formatCollectCount(count) else ""
+        }
+        binding.swipeHeatText.text = heat.ifBlank { getString(R.string.swipe_heat) }
+        binding.swipeHeatBox.visibility = View.VISIBLE
     }
 
     /** 追剧状态：本地库查询，异步回来时确认还是同一部，避免连滑后串台。 */
@@ -4730,6 +4735,7 @@ class PlayerActivity : WatchDisplayActivity() {
                 tags = card.tags,
                 weight = weight,
                 hidden = true,
+                title = card.title,
             )
         }
         showSwipeUndo(card, removedAt, weight)

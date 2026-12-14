@@ -231,8 +231,7 @@ object SwipeTaste {
         liked: Boolean? = null,
         digged: Boolean? = null,
         hidden: Boolean? = null,
-    ): SwipeTasteProfile {
-        if (weight == 0f && liked == null && digged == null && hidden == null &&
+    ): SwipeTasteProfile {        if (weight == 0f && liked == null && digged == null && hidden == null &&
             seriesId.isBlank()
         ) {
             return profile
@@ -268,5 +267,43 @@ object SwipeTaste {
             digged = diggedSet,
             hidden = hiddenSet,
         )
+    }
+}
+
+/**
+ * 被「不感兴趣」屏蔽的一部剧：设置页要按标题列出来，恢复时要按当时扣掉的分原样补回。
+ *
+ * [weight] 是屏蔽时实际记下的题材权重（负数；个性化关着时为 0）。
+ */
+data class HiddenSeries(
+    val id: String,
+    val title: String = "",
+    val weight: Float = 0f,
+)
+
+/** [HiddenSeries] 的小抄编解码：`id\u0001标题\u0001权重`，存进 SharedPreferences 的 StringSet。 */
+object SwipeHidden {
+
+    const val SEP = '\u0001'
+
+    fun encode(item: HiddenSeries): String = buildString {
+        append(item.id)
+        append(SEP)
+        // 标题里万一带分隔符会串行，落盘前换成空格
+        append(item.title.replace(SEP, ' ').trim())
+        append(SEP)
+        append(item.weight)
+    }
+
+    fun decode(line: String): HiddenSeries? {
+        val first = line.indexOf(SEP)
+        if (first <= 0) return null
+        val id = line.substring(0, first)
+        // 旧数据可能只有 id：没有分隔符时标题为空、权重按 0 处理
+        val rest = line.substring(first + 1)
+        val second = rest.indexOf(SEP)
+        val title = if (second >= 0) rest.substring(0, second) else rest
+        val weight = if (second >= 0) rest.substring(second + 1).toFloatOrNull() ?: 0f else 0f
+        return HiddenSeries(id = id, title = title, weight = weight)
     }
 }

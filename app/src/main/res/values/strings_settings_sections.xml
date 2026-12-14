@@ -18,6 +18,12 @@
     <string name="settings_section_swipe">刷剧</string>
     <string name="swipe_personalize_label">个性化推荐</string>
     <string name="swipe_personalize_hint">登录账号默认开启。关闭后按官方顺序播放，也不再记录你的口味。</string>
+    <string name="settings_hidden_series">已屏蔽的剧</string>
+    <string name="settings_hidden_series_none">无</string>
+    <string name="settings_hidden_series_count">%1$d 部</string>
+    <string name="hidden_series_empty">还没有屏蔽过任何剧</string>
+    <string name="hidden_series_untitled">未命名短剧</string>
+    <string name="hidden_series_restored">已恢复《%1$s》</string>
     <string name="settings_back">返回</string>
     <string name="settings_display_custom">已自定义</string>
     <string name="settings_screen_off_hint">屏幕关闭后继续播放声音，开启会增加耗电。</string>

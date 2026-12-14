@@ -488,6 +488,7 @@
     <string name="swipe_like_already">已经点过赞了</string>
     <string name="swipe_cd_like">点赞</string>
     <string name="swipe_cd_heat">热度</string>
+    <string name="swipe_heat">热度</string>
     <string name="swipe_cd_comment">评论</string>
     <string name="favorite_added">已收藏</string>
     <string name="favorite_removed">已取消收藏</string>

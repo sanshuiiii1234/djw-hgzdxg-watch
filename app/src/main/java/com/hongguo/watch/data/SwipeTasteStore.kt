@@ -39,6 +39,7 @@ class SwipeTasteStore(context: Context) {
         liked: Boolean? = null,
         digged: Boolean? = null,
         hidden: Boolean? = null,
+        title: String? = null,
     ): SwipeTasteProfile {
         // 卡片还没回填 tags 时，用之前记过的小抄兜底，别让这次反馈白丢
         val effective = tags.ifEmpty { knownTags(seriesId) }
@@ -54,7 +55,35 @@ class SwipeTasteStore(context: Context) {
         writeIds(KEY_LIKED, next.liked.toList())
         writeIds(KEY_DIGGED, next.digged.toList())
         writeIds(KEY_HIDDEN, next.hidden.toList().takeLast(MAX_HIDDEN))
+        // 屏蔽名单多存一份标题 + 当时扣的分，设置页才能列出来、按原分数恢复
+        if (hidden != null && seriesId.isNotBlank()) {
+            writeHiddenEntry(HiddenSeries(seriesId, title.orEmpty(), weight), hidden)
+        }
         return next
+    }
+
+    /**
+     * 设置页的「已屏蔽的剧」：按屏蔽顺序列出来。
+     * 旧版本只存了 id（没有标题小抄），兜底成一条无标题记录，照样能恢复。
+     */
+    fun hiddenEntries(): List<HiddenSeries> {
+        val out = LinkedHashMap<String, HiddenSeries>()
+        prefs.getStringSet(KEY_HIDDEN_ENTRIES, emptySet()).orEmpty().forEach { line ->
+            val item = SwipeHidden.decode(line) ?: return@forEach
+            out[item.id] = item
+        }
+        profile().hidden.forEach { id ->
+            if (id !in out) out[id] = HiddenSeries(id)
+        }
+        return out.values.toList()
+    }
+
+    /** 从设置页恢复一部剧：解除拉黑，并把屏蔽时扣掉的题材分加回来。 */
+    fun unhide(seriesId: String): Boolean {
+        if (seriesId.isBlank() || !isHidden(seriesId)) return false
+        val weight = hiddenEntries().firstOrNull { it.id == seriesId }?.weight ?: 0f
+        learn(seriesId = seriesId, tags = emptyList(), weight = -weight, hidden = false)
+        return true
     }
 
     /** 这部剧本机是否点过「不感兴趣」（点过就整部不再出现）。 */
@@ -131,6 +160,26 @@ class SwipeTasteStore(context: Context) {
         prefs.edit().clear().apply()
     }
 
+    /**
+     * 维护「屏蔽小抄」：屏蔽时写 `id/标题/权重`，撤销或恢复时只删这一条。
+     * [hidden] 为 false 时不加回任何内容。
+     */
+    private fun writeHiddenEntry(item: HiddenSeries, hidden: Boolean) {
+        val current = prefs.getStringSet(KEY_HIDDEN_ENTRIES, emptySet()).orEmpty()
+            .filterNot { it.substringBefore(SwipeHidden.SEP) == item.id }
+            .toMutableSet()
+        if (hidden) {
+            current += SwipeHidden.encode(item)
+            // StringSet 无序，只能截断兜底；400 条之后旧的被挤掉，行为与 hidden_ids 一致
+            if (current.size > MAX_HIDDEN) {
+                val kept = current.toList().takeLast(MAX_HIDDEN)
+                current.clear()
+                current += kept
+            }
+        }
+        prefs.edit().putStringSet(KEY_HIDDEN_ENTRIES, current).apply()
+    }
+
     private fun readTagScores(): Map<String, Float> {
         val raw = prefs.getStringSet(KEY_TAGS, emptySet()).orEmpty()
         if (raw.isEmpty()) return emptyMap()
@@ -169,6 +218,8 @@ class SwipeTasteStore(context: Context) {
         const val KEY_LIKED = "liked_ids"
         const val KEY_DIGGED = "digged_ids"
         const val KEY_HIDDEN = "hidden_ids"
+        /** 屏蔽小抄：id\u0001标题\u0001当时权重，设置页列表与恢复用。 */
+        const val KEY_HIDDEN_ENTRIES = "hidden_entries"
         const val KEY_SERIES_TAGS = "series_tags"
         const val KEY_SEEDED = "seeded_v1"
         const val MAX_SEEN = 400

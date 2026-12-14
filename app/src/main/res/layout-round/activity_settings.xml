@@ -284,6 +284,26 @@
                     style="@style/Widget.HongguoWatch.SettingsHint"
                     android:text="@string/swipe_personalize_hint" />
 
+                <LinearLayout
+                    android:id="@+id/swipeHiddenSeriesButton"
+                    style="@style/Widget.HongguoWatch.SettingsAction">
+
+                    <ImageView
+                        style="@style/Widget.HongguoWatch.SettingsIcon"
+                        android:src="@drawable/ic_swipe_dislike" />
+
+                    <TextView
+                        style="@style/Widget.HongguoWatch.SettingsRowTitle"
+                        android:text="@string/settings_hidden_series" />
+
+                    <TextView
+                        android:id="@+id/swipeHiddenSeriesStatus"
+                        style="@style/Widget.HongguoWatch.SettingsValue" />
+
+                    <TextView
+                        style="@style/Widget.HongguoWatch.SettingsArrow" />
+                </LinearLayout>
+
             </LinearLayout>
 
             <!-- ④ 存储与缓存 -->
