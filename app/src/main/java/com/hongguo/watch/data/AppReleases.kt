@@ -26,6 +26,16 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.19.4-beta",
+            date = "2026-12-14",
+            headline = "修「换一批」图标在真机上碎成几段短线",
+            notes = listOf(
+                "「换一批」的环形箭头改用实心闭合路径绘制，真机上不再被压成碎片、只剩几段短线",
+                "图标改为标准刷新样式，23dp 小尺寸下也能一眼认出是「重新加载」",
+                "位置、点击范围、文案都没动，纯图形修正",
+            ),
+        ),
+        AppRelease(
             versionName = "2.19.3-beta",
             date = "2026-12-14",
             headline = "刷剧可以「换一批」，评论挪到热度上面",
