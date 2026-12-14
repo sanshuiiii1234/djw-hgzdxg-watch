@@ -382,6 +382,10 @@ class SeriesListAdapter(
         private val binding: ItemBannerBinding,
     ) : RecyclerView.ViewHolder(binding.root) {
         private var items: List<Series> = emptyList()
+        init {
+            // 液态玻璃样张：首页头图横卡，圆角与 bg_banner 对齐（10dp）
+            binding.root.applyLiquidGlass(10f)
+        }
         private var pageIndex: Int = 0
         private var downX = 0f
         private var downY = 0f

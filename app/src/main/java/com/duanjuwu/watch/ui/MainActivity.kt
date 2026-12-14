@@ -150,6 +150,7 @@ class MainActivity : WatchDisplayActivity() {
         if (WatchUi.isCompactWatch(this)) WatchUi.applyImmersive(this)
         toolbarClock = WatchToolbarClock(this, binding.toolbarClock)
         applyWatchChrome()
+        applyLiquidGlassSample()
         // 仅进程冷启动盖开屏；配置变更 recreate / 回前台不闪。
         maybeShowColdStartSplash(savedInstanceState)
 
@@ -600,6 +601,15 @@ class MainActivity : WatchDisplayActivity() {
             binding.searchInput.requestLayout()
             binding.searchButton.requestLayout()
         }
+    }
+
+    /**
+     * 液态玻璃样张：首页搜索框、底部导航先换成实时流光玻璃，
+     * 观察效果后再决定是否铺到其余卡片/设置页。
+     */
+    private fun applyLiquidGlassSample() {
+        binding.searchInput.applyLiquidGlass(8f)
+        binding.tabBar.applyLiquidGlass(16f)
     }
 
     private fun selectHomeNav(nav: HomeNav) {
