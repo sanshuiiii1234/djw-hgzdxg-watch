@@ -214,6 +214,12 @@ class SeriesListAdapter(
         notifyDataSetChanged()
     }
 
+    /** 视觉风格变化后只刷新头图横卡的玻璃背景，不动整页滚动位置。 */
+    fun refreshGlassStyle() {
+        val idx = rows.indexOfFirst { it is HomeRow.Banner }
+        if (idx >= 0) notifyItemChanged(idx)
+    }
+
     /** 切 Tab 保留用：拷贝当前行（不含续页 footer）。 */
     fun snapshotRows(): List<HomeRow> = rows.filterNot { it is HomeRow.LoadingFooter }
 
@@ -382,10 +388,6 @@ class SeriesListAdapter(
         private val binding: ItemBannerBinding,
     ) : RecyclerView.ViewHolder(binding.root) {
         private var items: List<Series> = emptyList()
-        init {
-            // 液态玻璃样张：首页头图横卡，圆角与 bg_banner 对齐（10dp）
-            binding.root.applyLiquidGlass(10f)
-        }
         private var pageIndex: Int = 0
         private var downX = 0f
         private var downY = 0f
@@ -416,6 +418,8 @@ class SeriesListAdapter(
 
         @SuppressLint("ClickableViewAccessibility")
         fun bind(row: HomeRow.Banner) {
+            // 头图横卡按当前视觉风格挂玻璃或还原原背景（圆角与 bg_banner 对齐 10dp）
+            binding.root.applyGlassStyle(10f, R.drawable.bg_banner)
             items = row.items
             pageIndex = row.pageIndex.coerceIn(0, items.lastIndex)
             renderCurrent()

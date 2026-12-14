@@ -61,6 +61,80 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
+            <!-- 三档视觉风格 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:background="@drawable/bg_setting_block"
+                android:padding="@dimen/watch_pad">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/visual_style_title"
+                    android:textColor="@color/accent"
+                    android:textSize="@dimen/watch_body"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/styleOriginalChip"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_quality_chip"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:minHeight="@dimen/watch_control_h"
+                        android:text="@string/visual_style_original"
+                        android:textColor="@color/chip_text"
+                        android:textSize="@dimen/watch_meta" />
+
+                    <TextView
+                        android:id="@+id/styleGlassChip"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_quality_chip"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:minHeight="@dimen/watch_control_h"
+                        android:text="@string/visual_style_glass"
+                        android:textColor="@color/chip_text"
+                        android:textSize="@dimen/watch_meta" />
+
+                    <TextView
+                        android:id="@+id/styleBlurChip"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_quality_chip"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:minHeight="@dimen/watch_control_h"
+                        android:text="@string/visual_style_blur"
+                        android:textColor="@color/chip_text"
+                        android:textSize="@dimen/watch_meta" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/styleHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="@string/visual_style_original_hint"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="@dimen/watch_meta" />
+            </LinearLayout>
+
             <!-- 预览区 -->
             <FrameLayout
                 android:id="@+id/previewArea"
@@ -90,6 +164,7 @@
 
             <!-- 选照片 / 清除 -->
             <LinearLayout
+                android:id="@+id/photoBlock"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/watch_pad"
@@ -135,6 +210,7 @@
 
             <!-- 前景玻璃 / 实时渲染 -->
             <LinearLayout
+                android:id="@+id/glassBlock"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="@dimen/watch_pad"

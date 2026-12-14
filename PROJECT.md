@@ -132,10 +132,10 @@
 | 项 | 值 |
 |---|---|
 | 最新正式版 | **`v2.12.0`**「正式版：新图标、全局动效、更新通道」，发布 2026-12-13（`releases/latest` 指向它） |
-| 最新预发布 | `v2.21.2-beta`「检查更新下载提速」，发布 2026-12-14（Release id 481752028）；此前 `v2.21.1-beta` 修复照片背景不显示（Release id 481741964，已被本版取代）、`v2.21.0-beta` 个性化外观、`v2.20.0-beta` 液态玻璃样张 |
-| 资产 | `hongguo-watch-2.21.2-beta-universal.apk`，18,488,505 B（含 armeabi-v7a + arm64-v8a） |
-| 本地交付 APK | `/workspace/短剧屋-v2.21.2-beta-下载提速.apk`，18,488,505 B（另有 v2.21.1-beta、v2.21.0-beta、v2.20.0-beta、v2.19.0-beta、v2.12.0 正式版） |
-| SHA-256 | `12c05f30d90627dc10666e648cb932bf0a9f5c68d3fe08e265f9d17e6a96d74f`（2.21.2-beta 资产） |
+| 最新预发布 | `v2.22.0-beta`「三档视觉风格（原生/透明玻璃/高斯模糊，先开透明玻璃）」，发布 2026-12-14；此前 `v2.21.2-beta` 下载提速、`v2.21.0-beta` 个性化外观、`v2.20.0-beta` 液态玻璃样张 |
+| 资产 | `hongguo-watch-2.22.0-beta-universal.apk`，25,898,819 B（含 armeabi-v7a + arm64-v8a） |
+| 本地交付 APK | `/workspace/短剧屋-2.22.0-beta-三档视觉风格.apk`，25,898,819 B（另有 v2.21.2-beta、v2.20.0-beta、v2.19.0-beta、v2.12.0 正式版） |
+| SHA-256 | `df8fffe4894c6ab6fcb35263f6f90d69d0cae987525a91f0515fecd7c724382b`（2.22.0-beta 资产） |
 | 签名指纹 SHA-256 | `33:B2:1E:34:D8:19:88:2B:C0:77:D9:0F:FF:82:5D:0A:59:F7:D7:C5:C2:FE:E4:2B:0F:DB:86:65:73:0D:17:60` |
 | 签名方案 | Releases/debug/无正式钥的 release 统一用 `signing/debug.keystore`（公开，可覆盖安装）；正式钥走 `WATCH_RELEASE_*` |
 | 校验文件 | 见 Release 资产与本文 SHA-256（dist 为本地临时目录，不入库） |

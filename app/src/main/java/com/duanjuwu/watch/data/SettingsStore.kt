@@ -61,6 +61,11 @@ class SettingsStore(private val context: Context) {
     /** 实时渲染开关（流光/漂移光斑逐帧），关闭时用静态玻璃。跟随「过渡效果」默认开。 */
     private val personalLiveGlassKey = booleanPreferencesKey("personal_live_glass")
     /**
+     * 全局视觉风格：0=原生（默认，无玻璃/无自定义背景）；1=全局透明玻璃（可自定义背景）；
+     * 2=全局高斯模糊毛玻璃（可自定义背景，暂未开放）。
+     */
+    private val visualStyleKey = intPreferencesKey("visual_style")
+    /**
      * 首页与库共用布局模式（推荐/榜单/分类 + 收藏/历史/离线）：
      * false=三列海报（默认）；true=列表（原列表 UI）。
      * 偏好键沿用 library_layout_classic，避免已有设置丢失。
@@ -108,6 +113,10 @@ class SettingsStore(private val context: Context) {
     /** 实时渲染玻璃流光，默认开（仍受「过渡效果」总开关约束）。 */
     val personalLiveGlass: Flow<Boolean> = context.dataStore.data.map {
         it[personalLiveGlassKey] ?: true
+    }
+    /** 全局视觉风格，默认 0=原生。0/1/2 见 [visualStyleKey] 注释。 */
+    val visualStyle: Flow<Int> = context.dataStore.data.map {
+        (it[visualStyleKey] ?: 0).coerceIn(0, 2)
     }
     /** 默认 480；可选 720 / 1080（手动高清，低配表可能发热/卡顿）。 */
     val maxQuality: Flow<Int> = context.dataStore.data.map {
@@ -194,6 +203,11 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setPersonalLiveGlass(enabled: Boolean) {
         context.dataStore.edit { it[personalLiveGlassKey] = enabled }
+    }
+
+    /** 设置全局视觉风格（0 原生 / 1 透明玻璃 / 2 高斯模糊毛玻璃）。 */
+    suspend fun setVisualStyle(style: Int) {
+        context.dataStore.edit { it[visualStyleKey] = style.coerceIn(0, 2) }
     }
 
     suspend fun setLibraryLayoutList(listMode: Boolean) {
@@ -301,6 +315,7 @@ class SettingsStore(private val context: Context) {
     suspend fun wifiOnlyNow(): Boolean = wifiOnly.first()
     suspend fun screenOffContinueNow(): Boolean = screenOffContinue.first()
     suspend fun swipePersonalizeNow(): Boolean = swipePersonalize.first()
+    suspend fun visualStyleNow(): Int = visualStyle.first()
     suspend fun libraryLayoutListNow(): Boolean = libraryLayoutList.first()
     suspend fun maxQualityNow(): Int = maxQuality.first()
     suspend fun playbackSpeedNow(): Float = playbackSpeed.first()

@@ -666,4 +666,12 @@
     <string name="personalization_pick_failed">读取照片失败，请换一张</string>
     <string name="personalization_cleared">已恢复纯黑背景</string>
     <string name="personalization_apply">完成</string>
+    <!-- 三档视觉风格 -->
+    <string name="visual_style_title">视觉风格</string>
+    <string name="visual_style_original">原生</string>
+    <string name="visual_style_glass">透明玻璃</string>
+    <string name="visual_style_blur">高斯模糊</string>
+    <string name="visual_style_blur_soon">高斯模糊即将支持，先试试透明玻璃</string>
+    <string name="visual_style_original_hint">原生风格不显示照片背景，使用系统默认外观（推荐省电）。</string>
+    <string name="visual_style_glass_hint">卡片通透，可透出你自己选的照片背景，文字带玻璃描边。</string>
 </resources>

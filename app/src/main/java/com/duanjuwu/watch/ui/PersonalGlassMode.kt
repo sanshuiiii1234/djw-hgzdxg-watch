@@ -2,15 +2,32 @@
 package com.duanjuwu.watch.ui
 
 /**
- * 个性化玻璃的运行时全局开关，由 WatchDisplayActivity 从 DataStore 注入。
- * LiquidGlassDrawable 逐帧动画时读取它，决定是否继续流光。
+ * 个性化视觉风格的运行时全局状态，由 WatchDisplayActivity 从 DataStore 注入。
+ * 所有玻璃/背景/描边字控件逐帧读取这里，决定是否启用、用哪种形态。
  */
 object PersonalGlassMode {
-    /** 实时渲染流光开关；默认开，仍受 PageAnim.transitionsEnabled 总开关约束。 */
+    /** 原生风格（默认）：无玻璃、无自定义背景、原样文字。 */
+    const val STYLE_ORIGINAL = 0
+    /** 全局透明玻璃：卡片通透可透出自定义照片背景，前景玻璃描边字。 */
+    const val STYLE_GLASS = 1
+    /** 全局高斯模糊毛玻璃：背景高斯模糊 + 毛玻璃卡片（暂未开放）。 */
+    const val STYLE_BLUR = 2
+
+    /** 当前视觉风格；默认原生。 */
+    @Volatile
+    var style: Int = STYLE_ORIGINAL
+
+    /** 实时渲染流光开关；仍受 PageAnim.transitionsEnabled 总开关约束。 */
     @Volatile
     var liveEnabled: Boolean = true
 
     /** 是否已设置照片背景（供玻璃控件判断是否走照片态）。 */
     @Volatile
     var photoBackgroundActive: Boolean = false
+
+    /** 是否启用玻璃观感（风格 1/2 才启用；原生风格恒 false）。 */
+    val glassEnabled: Boolean get() = style == STYLE_GLASS || style == STYLE_BLUR
+
+    /** 是否为高斯模糊风格（当前只占位，渲染先复用玻璃态）。 */
+    val blurEnabled: Boolean get() = style == STYLE_BLUR
 }

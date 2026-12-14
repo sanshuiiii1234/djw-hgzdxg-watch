@@ -476,6 +476,7 @@ class MainActivity : WatchDisplayActivity() {
         container.accountSync.onForeground()
         container.redfruitAccount.onForeground()
         if (recreateForDisplaySizeChange()) return
+        applyLiquidGlassSample()
         if (WatchUi.isCompactWatch(this)) WatchUi.applyImmersive(this)
         // 从收藏夹页返回时恢复「全部」芯片（收藏夹是独立页入口）
         if (mode == Mode.LIBRARY && librarySegment == LibrarySegmentPolicy.Segment.FAVORITES) {
@@ -604,12 +605,19 @@ class MainActivity : WatchDisplayActivity() {
     }
 
     /**
-     * 液态玻璃样张：首页搜索框、底部导航先换成实时流光玻璃，
-     * 观察效果后再决定是否铺到其余卡片/设置页。
+     * 按全局视觉风格给首页卡片挂玻璃或还原原背景：
+     * 风格 0（原生）用回 bg_search/bg_tab_bar，风格 1/2 用通透液态玻璃。
+     * 风格是异步持久化的，这里读一次并同步到全局，再从设置页返回时由 onResume 刷新。
      */
     private fun applyLiquidGlassSample() {
-        binding.searchInput.applyLiquidGlass(8f)
-        binding.tabBar.applyLiquidGlass(16f)
+        lifecycleScope.launch {
+            val style = container.settings.visualStyleNow()
+            PersonalGlassMode.style = style
+            binding.searchInput.applyGlassStyle(8f, R.drawable.bg_search)
+            binding.tabBar.applyGlassStyle(16f, R.drawable.bg_tab_bar)
+            // 头图横卡在 RecyclerView 里，单独刷新它，保持滚动位置不变。
+            if (::adapter.isInitialized) adapter.refreshGlassStyle()
+        }
     }
 
     private fun selectHomeNav(nav: HomeNav) {

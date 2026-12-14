@@ -29,6 +29,7 @@ class PersonalizationActivity : WatchDisplayActivity() {
     private var hasPhoto = false
     private var glassFg = true
     private var liveGlass = true
+    private var visualStyle = PersonalGlassMode.STYLE_ORIGINAL
 
     private val pickLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -49,6 +50,12 @@ class PersonalizationActivity : WatchDisplayActivity() {
         binding.pickButton.setOnClickListener { pickLauncher.launch(arrayOf("image/*")) }
         binding.clearButton.setOnClickListener { clearPhoto() }
 
+        binding.styleOriginalChip.setOnClickListener { chooseStyle(PersonalGlassMode.STYLE_ORIGINAL) }
+        binding.styleGlassChip.setOnClickListener { chooseStyle(PersonalGlassMode.STYLE_GLASS) }
+        binding.styleBlurChip.setOnClickListener {
+            Toast.makeText(this, R.string.visual_style_blur_soon, Toast.LENGTH_SHORT).show()
+        }
+
         binding.glassFgSwitch.setOnCheckedChangeListener { _, checked ->
             glassFg = checked
             refreshPreview()
@@ -61,8 +68,12 @@ class PersonalizationActivity : WatchDisplayActivity() {
             hasPhoto = settings.personalBgPath.first().isNotBlank()
             glassFg = settings.personalGlassForeground.first()
             liveGlass = settings.personalLiveGlass.first()
+            visualStyle = settings.visualStyle.first()
             binding.glassFgSwitch.isChecked = glassFg
             binding.liveGlassSwitch.isChecked = liveGlass
+            PersonalGlassMode.style = visualStyle
+            renderStyleChips()
+            applyCustomizationVisibility()
             refreshStatus()
             refreshPreview()
         }
@@ -74,12 +85,67 @@ class PersonalizationActivity : WatchDisplayActivity() {
         )
     }
 
+    /** 三档风格切换：原生不显示照片；玻璃可自定义背景；高斯模糊暂不可选。 */
+    private fun chooseStyle(style: Int) {
+        visualStyle = style
+        PersonalGlassMode.style = style
+        lifecycleScope.launch { settings.setVisualStyle(style) }
+        renderStyleChips()
+        applyCustomizationVisibility()
+        refreshPreview()
+    }
+
+    /** 高亮当前风格芯片，并更新风格说明文案。 */
+    private fun renderStyleChips() {
+        fun mark(chip: android.widget.TextView, on: Boolean) {
+            chip.isSelected = on
+            if (on) {
+                chip.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.bg))
+            } else {
+                chip.setTextColor(
+                    androidx.core.content.ContextCompat.getColorStateList(this, R.color.chip_text),
+                )
+            }
+        }
+        mark(binding.styleOriginalChip, visualStyle == PersonalGlassMode.STYLE_ORIGINAL)
+        mark(binding.styleGlassChip, visualStyle == PersonalGlassMode.STYLE_GLASS)
+        mark(binding.styleBlurChip, false)
+        binding.styleHint.text = getString(
+            when (visualStyle) {
+                PersonalGlassMode.STYLE_GLASS -> R.string.visual_style_glass_hint
+                else -> R.string.visual_style_original_hint
+            },
+        )
+    }
+
+    /** 原生风格隐藏「选照片 / 描边字 / 实时流光」区块；玻璃风格显示。 */
+    private fun applyCustomizationVisibility() {
+        val show = visualStyle != PersonalGlassMode.STYLE_ORIGINAL
+        binding.photoBlock.visibility = if (show) android.view.View.VISIBLE else android.view.View.GONE
+        binding.glassBlock.visibility = if (show) android.view.View.VISIBLE else android.view.View.GONE
+        binding.previewText.text = getString(
+            if (show) R.string.personalization_preview_hint else R.string.visual_style_original_hint,
+        )
+    }
+
     private fun refreshPreview() {
+        // 原生风格预览区还原成普通卡片，不铺照片。
+        if (visualStyle == PersonalGlassMode.STYLE_ORIGINAL) {
+            binding.previewArea.background = androidx.core.content.ContextCompat.getDrawable(
+                this, R.drawable.bg_setting_block,
+            )
+            PersonalBackgroundLayer.applyForegroundWhenReady(this, enabled = false, strength = 1f)
+            return
+        }
         val bitmap = PersonalBackground.decode(this)
         if (bitmap != null) {
             val drawable = BitmapDrawable(resources, bitmap)
             drawable.gravity = android.view.Gravity.CENTER
             binding.previewArea.background = drawable
+        } else {
+            binding.previewArea.background = androidx.core.content.ContextCompat.getDrawable(
+                this, R.drawable.bg_setting_block,
+            )
         }
         PersonalBackgroundLayer.applyForegroundWhenReady(
             this,

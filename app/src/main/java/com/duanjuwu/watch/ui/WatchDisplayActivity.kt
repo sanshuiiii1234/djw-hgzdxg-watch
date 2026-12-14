@@ -65,14 +65,19 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
     private fun applyPersonalLook() {
         lifecycleScope.launch {
             val settings = (application as? HongguoWatchApp)?.container?.settings ?: return@launch
+            val style = settings.visualStyle.first()
             val path = settings.personalBgPath.first()
             val glassOn = settings.personalGlassForeground.first()
             val liveOn = settings.personalLiveGlass.first()
-            val bitmap = if (path.isNotBlank()) PersonalBackground.decode(this@WatchDisplayActivity) else null
+            PersonalGlassMode.style = style
             PersonalGlassMode.liveEnabled = liveOn
+            // 原生风格（0）不铺照片、不描边、不玻璃；只有风格 1/2 才走照片背景。
+            val bitmap = if (style != PersonalGlassMode.STYLE_ORIGINAL && path.isNotBlank()) {
+                PersonalBackground.decode(this@WatchDisplayActivity)
+            } else null
             PersonalGlassMode.photoBackgroundActive = bitmap != null
             PersonalBackgroundLayer.install(this@WatchDisplayActivity, bitmap)
-            // 有照片才把前景转玻璃描边；无照片保持原样，避免纯黑底上多一圈描边。
+            // 有照片且开了描边字才把前景转玻璃描边；纯色底保持原样。
             PersonalBackgroundLayer.applyForegroundWhenReady(
                 this@WatchDisplayActivity,
                 enabled = bitmap != null && glassOn,

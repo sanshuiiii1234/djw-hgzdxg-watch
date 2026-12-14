@@ -17,6 +17,7 @@ import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.view.Choreographer
 import android.view.View
+import com.duanjuwu.watch.R
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -99,23 +100,29 @@ class LiquidGlassDrawable(
         rectF.set(l + inset, t + inset, r - inset, b - inset)
         rimPath.addRoundRect(rectF, (rad - inset).coerceAtLeast(0f), (rad - inset).coerceAtLeast(0f), Path.Direction.CW)
 
-        // 底：上浅下深的半透明深色，模拟玻璃的厚度
+        // 风格 1/2 走「通透玻璃」：底色 alpha 大幅降低，让背后的自定义照片透出来。
+        // 风格 0 理论上不会挂本 Drawable（调用点已跳过），这里仍给一个偏不透明的兜底。
+        val blur = PersonalGlassMode.blurEnabled
+        val baseTop = if (blur) 0x4D else 0x54
+        val baseMid = if (blur) 0x38 else 0x30
+        val baseBot = if (blur) 0x59 else 0x46
         baseShader = LinearGradient(
             0f, t, 0f, b,
             intArrayOf(
-                Color.argb(0xE8, 0x24, 0x25, 0x29),
-                Color.argb(0xD9, 0x18, 0x19, 0x1C),
-                Color.argb(0xE0, 0x10, 0x10, 0x12),
+                Color.argb(baseTop, 0x24, 0x25, 0x29),
+                Color.argb(baseMid, 0x18, 0x19, 0x1C),
+                Color.argb(baseBot, 0x10, 0x10, 0x12),
             ),
             floatArrayOf(0f, 0.45f, 1f),
             Shader.TileMode.CLAMP,
         )
-        // 顶部柔光
+        // 顶部柔光：通透态更亮一点，玻璃边缘的折射感更强
+        val glossTop = if (blur) 0x3D else 0x4A
         glossShader = LinearGradient(
             0f, t, 0f, t + h * 0.55f,
             intArrayOf(
-                Color.argb(0x33, 0xFF, 0xFF, 0xFF),
-                Color.argb(0x08, 0xFF, 0xFF, 0xFF),
+                Color.argb(glossTop, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x10, 0xFF, 0xFF, 0xFF),
                 Color.argb(0x00, 0xFF, 0xFF, 0xFF),
             ),
             floatArrayOf(0f, 0.45f, 1f),
@@ -159,6 +166,8 @@ class LiquidGlassDrawable(
 
     override fun draw(canvas: Canvas) {
         val bounds = bounds
+        // 原生风格下不该挂本 Drawable；即使残留也直接透出原背景，不画玻璃。
+        if (!PersonalGlassMode.glassEnabled) return
         if (w <= 0f || h <= 0f || bounds.isEmpty) return
         ensureAnimating()
 
@@ -211,7 +220,7 @@ class LiquidGlassDrawable(
     // ------------------------------------------------------------ 动效驱动
 
     private fun animationsEnabled(): Boolean =
-        PageAnim.transitionsEnabled && PersonalGlassMode.liveEnabled
+        PersonalGlassMode.glassEnabled && PageAnim.transitionsEnabled && PersonalGlassMode.liveEnabled
 
     private fun ensureAnimating() {
         if (running || !visible || !animationsEnabled()) return
@@ -289,4 +298,24 @@ class LiquidGlassDrawable(
 fun View.applyLiquidGlass(radiusDp: Float) {
     val d = resources.displayMetrics.density
     background = LiquidGlassDrawable(d, radiusDp * d)
+}
+
+/**
+ * 按当前全局视觉风格给卡片挂载背景：
+ * - 风格 0（原生）：还原成 [originalResId] 指定的原始背景（无玻璃）；
+ * - 风格 1/2（玻璃）：挂上液态玻璃 Drawable。
+ *
+ * 用 View tag 记住原始背景的初始状态，避免重复调用时把「玻璃」当成原背景保存下来。
+ */
+fun View.applyGlassStyle(radiusDp: Float, originalResId: Int) {
+    val tagKey = R.id.tag_original_background
+    if (getTag(tagKey) == null) {
+        setTag(tagKey, androidx.core.content.ContextCompat.getDrawable(context, originalResId))
+    }
+    background = if (PersonalGlassMode.glassEnabled) {
+        val d = resources.displayMetrics.density
+        LiquidGlassDrawable(d, radiusDp * d)
+    } else {
+        getTag(tagKey) as? android.graphics.drawable.Drawable
+    }
 }

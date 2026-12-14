@@ -101,6 +101,7 @@ object PersonalBackgroundLayer {
         private var scrimShader: android.graphics.LinearGradient? = null
         private var lastW = -1
         private var lastH = -1
+        private var lastGlass = false
         private val matrix = android.graphics.Matrix()
 
         override fun draw(canvas: Canvas) {
@@ -119,15 +120,21 @@ object PersonalBackgroundLayer {
             canvas.drawRect(b, bitmapPaint)
 
             // scrim：顶部更暗（状态栏/标题），底部略暗（底栏），中间最亮。
-            if (lastW != w.toInt() || lastH != h.toInt()) {
+            // 透明玻璃风格下减轻遮罩，让照片更清晰、卡片更通透；文字靠玻璃描边保证可读。
+            val glassLook = PersonalGlassMode.glassEnabled
+            val topA = if (glassLook) 0x78 else 0x9A
+            val midA = if (glassLook) 0x2E else 0x4D
+            val botA = if (glassLook) 0x70 else 0x8F
+            if (lastW != w.toInt() || lastH != h.toInt() || lastGlass != glassLook) {
                 lastW = w.toInt()
                 lastH = h.toInt()
+                lastGlass = glassLook
                 scrimShader = android.graphics.LinearGradient(
                     0f, b.top.toFloat(), 0f, b.bottom.toFloat(),
                     intArrayOf(
-                        Color.argb(0x9A, 0x00, 0x00, 0x00),
-                        Color.argb(0x4D, 0x00, 0x00, 0x00),
-                        Color.argb(0x8F, 0x00, 0x00, 0x00),
+                        Color.argb(topA, 0x00, 0x00, 0x00),
+                        Color.argb(midA, 0x00, 0x00, 0x00),
+                        Color.argb(botA, 0x00, 0x00, 0x00),
                     ),
                     floatArrayOf(0f, 0.45f, 1f),
                     Shader.TileMode.CLAMP,
