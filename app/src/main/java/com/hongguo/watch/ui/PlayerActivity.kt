@@ -4048,6 +4048,7 @@ class PlayerActivity : WatchDisplayActivity() {
         binding.swipeLikeButton.attachPressFeedback()
         binding.swipeCommentButton.attachPressFeedback()
         binding.swipeRefreshButton.attachPressFeedback()
+        binding.swipeDislikeButton.attachPressFeedback()
         binding.swipeFullButton.attachPressFeedback()
         binding.swipeChangeButton.attachPressFeedback()
         binding.swipeBack.attachPressFeedback()
@@ -4067,6 +4068,7 @@ class PlayerActivity : WatchDisplayActivity() {
             if (!locked) binding.commentsButton.performClick()
         }
         binding.swipeRefreshButton.setOnClickListener { refreshSwipeFeed() }
+        binding.swipeDislikeButton.setOnClickListener { dislikeSwipeSeries() }
         binding.swipeExpand.setOnClickListener { toggleSwipeDescription() }
         binding.swipeTabRecommend.setOnClickListener { selectSwipeTab(SwipeFeedTab.RECOMMEND) }
         binding.swipeTabHot.setOnClickListener { selectSwipeTab(SwipeFeedTab.HOT) }
@@ -4343,7 +4345,8 @@ class PlayerActivity : WatchDisplayActivity() {
                 repo, tab, page, offset, session, personalized = serverPersonalized(),
             )
             if (swipeMode && swipeFeedTab == tab) {
-                val merged = SwipeFeedLoader.append(swipeCards, batch.cards)
+                val filtered = batch.cards.filter { !swipeTaste.isHidden(it.id) }
+                val merged = SwipeFeedLoader.append(swipeCards, filtered)
                 if (merged.size > swipeCards.size) {
                     swipeCards = merged
                     swipeSeriesIds = merged.map { it.id }
@@ -4432,20 +4435,32 @@ class PlayerActivity : WatchDisplayActivity() {
     /** 推荐请求是否带账号身份：设置里关了个性化就不带。 */
     private fun serverPersonalized(): Boolean = !swipeTasteOff && swipePersonalized
 
-    /** 统一入口：个性化关掉时原样返回，绝不偷偷重排。 */
-    private fun rankSwipe(cards: List<SwipeCard>, tab: SwipeFeedTab): List<SwipeCard> =
-        if (swipeTasteOff) {
+    /**
+     * 统一入口：个性化关掉时原样返回，绝不偷偷重排。
+     * 「不感兴趣」的剧无论如何都剔除——那是用户的明确指令，不受个性化开关影响。
+     */
+    private fun rankSwipe(cards: List<SwipeCard>, tab: SwipeFeedTab): List<SwipeCard> {
+        val profile = swipeTaste.profile()
+        val visible = if (profile.hidden.isEmpty()) {
             cards
         } else {
-            SwipeTaste.rank(cards, swipeTaste.profile(), trustServerOrder = keepServerOrder(tab))
+            cards.filter { it.id !in profile.hidden }
         }
+        return if (swipeTasteOff) {
+            visible
+        } else {
+            SwipeTaste.rank(visible, profile, trustServerOrder = keepServerOrder(tab))
+        }
+    }
 
     /** 后台补卡：去重后插在当前部之后，当前索引不动，相邻封面立即刷新。 */
     private fun mergeSwipeCards(fresh: List<SwipeCard>, insertAfter: Int) {
-        if (fresh.isEmpty()) return
+        // 服务端/同题材频道仍可能把拉黑过的剧送回来，统一在这里挡掉
+        val visible = fresh.filter { !swipeTaste.isHidden(it.id) }
+        if (visible.isEmpty()) return
         val lower = (swipeIndex + 2).coerceAtMost(swipeCards.size)
         val at = maxOf(insertAfter, lower)
-        val merged = SwipeFeed.insertAfter(swipeCards, fresh, at, swipeIndex)
+        val merged = SwipeFeed.insertAfter(swipeCards, visible, at, swipeIndex)
         if (merged.size == swipeCards.size) return
         swipeCards = merged
         swipeSeriesIds = merged.map { it.id }
@@ -4679,6 +4694,78 @@ class PlayerActivity : WatchDisplayActivity() {
                     this@PlayerActivity, R.string.swipe_refreshed, Toast.LENGTH_SHORT,
                 ).show()
             }
+        }
+    }
+
+    /**
+     * 不感兴趣：当前这部立刻从剧单移除，并整部拉黑，以后无论从哪个频道回来都不再出现。
+     *
+     * 个性化开着时再给它的题材记一笔负分（[SwipeTaste.WEIGHT_DISLIKE]），同类往下压；
+     * 个性化关掉时只拉黑不记分——「不感兴趣」是用户指令，不是口味推断，必须照做。
+     */
+    private fun dislikeSwipeSeries() {
+        if (!swipeMode || swipeTransitioning || swipeSettling) return
+        val card = swipeCards.getOrNull(swipeIndex) ?: return
+        val id = card.id
+        if (id.isBlank()) return
+        runCatching {
+            swipeTaste.learn(
+                seriesId = id,
+                tags = card.tags,
+                weight = if (swipeTasteOff) 0f else -SwipeTaste.WEIGHT_DISLIKE,
+                liked = false,
+                digged = false,
+                hidden = true,
+            )
+        }
+        Toast.makeText(this, R.string.swipe_disliked, Toast.LENGTH_SHORT).show()
+        dismissCurrentSwipeCard(id)
+    }
+
+    /** 把当前这部从剧单里删掉并前进到下一部；全删空就重拉当前频道一页。 */
+    private fun dismissCurrentSwipeCard(id: String) {
+        val removedAt = swipeIndex
+        val remaining = swipeCards.filterIndexed { index, card ->
+            index != removedAt || card.id != id
+        }
+        if (remaining.isEmpty()) {
+            refreshSwipeFeed()
+            return
+        }
+        cancelSwipeTapPending()
+        saveProgress(force = true)
+        swipeTransitioning = true
+        swipeCards = remaining
+        swipeSeriesIds = remaining.map { it.id }
+        swipeIndex = removedAt.coerceAtMost(remaining.lastIndex)
+        showSwipeCover(swipeCards.getOrNull(swipeIndex))
+        seasonGeneration++
+        seasonJob?.cancel()
+        lifecycleScope.launch {
+            var tries = 0
+            var ok = false
+            while (tries < SWIPE_DISMISS_TRIES && swipeIndex < swipeCards.size) {
+                if (switchSwipeTo(swipeIndex)) {
+                    ok = true
+                    break
+                }
+                // 下一部也起不来：一并剔掉，别把用户卡在原地
+                val left = swipeCards.filterIndexed { index, _ -> index != swipeIndex }
+                if (left.isEmpty()) break
+                swipeCards = left
+                swipeSeriesIds = left.map { it.id }
+                swipeIndex = swipeIndex.coerceAtMost(left.lastIndex)
+                tries++
+            }
+            swipeTransitioning = false
+            if (!ok) {
+                hideSwipeCover()
+                Toast.makeText(
+                    this@PlayerActivity, R.string.swipe_load_failed, Toast.LENGTH_SHORT,
+                ).show()
+                return@launch
+            }
+            startSwipeFill()
         }
     }
 
@@ -5226,6 +5313,9 @@ class PlayerActivity : WatchDisplayActivity() {
         const val EXTRA_SWIPE_FEED_TAB = "swipe_feed_tab"
         /** 这次剧单来自首页缓存：进播放器后先拉一次最新首页替换。 */
         const val EXTRA_SWIPE_FEED_FROM_CACHE = "swipe_feed_from_cache"
+        /** 点「不感兴趣」后，最多试几部能起播的（连续下架时一路跳过）。 */
+        private const val SWIPE_DISMISS_TRIES = 3
+
         /** 剧单来自登录账号的推荐流：服务端已按画像个性化。 */
         const val EXTRA_SWIPE_PERSONALIZED = "swipe_personalized"
         /** 设置里关掉了个性化推荐：播放器保持服务端原序、不学习口味。 */

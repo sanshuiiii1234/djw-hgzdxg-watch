@@ -33,4 +33,10 @@
     <dimen name="ui_round_card_radius">10dp</dimen>
     <dimen name="ui_round_card_pad">8dp</dimen>
     <dimen name="ui_round_tab_h">44dp</dimen>
+    <!-- 刷剧右栏：6 个操作按钮。矮屏（<480dp 高）走紧凑档，避免顶到顶部频道栏 -->
+    <dimen name="swipe_rail_item_min">36dp</dimen>
+    <dimen name="swipe_rail_icon">19dp</dimen>
+    <dimen name="swipe_rail_item_pad">1.5dp</dimen>
+    <dimen name="swipe_rail_label_size">8.5sp</dimen>
+    <dimen name="swipe_rail_bottom_margin">18dp</dimen>
 </resources>

@@ -218,7 +218,7 @@
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|end"
             android:layout_marginEnd="2dp"
-            android:layout_marginBottom="26dp"
+            android:layout_marginBottom="@dimen/swipe_rail_bottom_margin"
             android:gravity="center_horizontal"
             android:orientation="vertical">
 
@@ -240,14 +240,14 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center_horizontal"
-                android:minHeight="42dp"
+                android:minHeight="@dimen/swipe_rail_item_min"
                 android:orientation="vertical"
-                android:paddingVertical="3dp">
+                android:paddingVertical="@dimen/swipe_rail_item_pad">
 
                 <ImageView
                     android:id="@+id/swipeLikeIcon"
-                    android:layout_width="23dp"
-                    android:layout_height="23dp"
+                    android:layout_width="@dimen/swipe_rail_icon"
+                    android:layout_height="@dimen/swipe_rail_icon"
                     android:contentDescription="@string/swipe_cd_like"
                     android:src="@drawable/ic_swipe_heart_outline" />
 
@@ -263,7 +263,7 @@
                     android:shadowRadius="3"
                     android:text="@string/swipe_like"
                     android:textColor="#FFFFFFFF"
-                    android:textSize="9sp" />
+                    android:textSize="@dimen/swipe_rail_label_size" />
             </LinearLayout>
 
             <LinearLayout
@@ -273,14 +273,14 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center_horizontal"
-                android:minHeight="42dp"
+                android:minHeight="@dimen/swipe_rail_item_min"
                 android:orientation="vertical"
-                android:paddingVertical="3dp">
+                android:paddingVertical="@dimen/swipe_rail_item_pad">
 
                 <ImageView
                     android:id="@+id/swipeFavIcon"
-                    android:layout_width="23dp"
-                    android:layout_height="23dp"
+                    android:layout_width="@dimen/swipe_rail_icon"
+                    android:layout_height="@dimen/swipe_rail_icon"
                     android:contentDescription="@string/swipe_cd_fav"
                     android:src="@drawable/ic_swipe_star_outline" />
 
@@ -295,7 +295,7 @@
                     android:shadowColor="#99000000"
                     android:shadowRadius="3"
                     android:textColor="#FFFFFFFF"
-                    android:textSize="9sp" />
+                    android:textSize="@dimen/swipe_rail_label_size" />
             </LinearLayout>
 
             <LinearLayout
@@ -305,13 +305,13 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center_horizontal"
-                android:minHeight="42dp"
+                android:minHeight="@dimen/swipe_rail_item_min"
                 android:orientation="vertical"
-                android:paddingVertical="3dp">
+                android:paddingVertical="@dimen/swipe_rail_item_pad">
 
                 <ImageView
-                    android:layout_width="23dp"
-                    android:layout_height="23dp"
+                    android:layout_width="@dimen/swipe_rail_icon"
+                    android:layout_height="@dimen/swipe_rail_icon"
                     android:contentDescription="@string/swipe_cd_comment"
                     android:src="@drawable/ic_comment" />
 
@@ -325,20 +325,20 @@
                     android:shadowRadius="3"
                     android:text="@string/swipe_comment"
                     android:textColor="#FFFFFFFF"
-                    android:textSize="9sp" />
+                    android:textSize="@dimen/swipe_rail_label_size" />
             </LinearLayout>
             <LinearLayout
                 android:id="@+id/swipeHeatBox"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:gravity="center_horizontal"
-                android:minHeight="42dp"
+                android:minHeight="@dimen/swipe_rail_item_min"
                 android:orientation="vertical"
-                android:paddingVertical="3dp">
+                android:paddingVertical="@dimen/swipe_rail_item_pad">
 
                 <ImageView
-                    android:layout_width="23dp"
-                    android:layout_height="23dp"
+                    android:layout_width="@dimen/swipe_rail_icon"
+                    android:layout_height="@dimen/swipe_rail_icon"
                     android:contentDescription="@string/swipe_cd_heat"
                     android:src="@drawable/ic_swipe_heat" />
 
@@ -353,7 +353,7 @@
                     android:shadowColor="#99000000"
                     android:shadowRadius="3"
                     android:textColor="#E6FFFFFF"
-                    android:textSize="9sp" />
+                    android:textSize="@dimen/swipe_rail_label_size" />
             </LinearLayout>
             <LinearLayout
                 android:id="@+id/swipeRefreshButton"
@@ -362,13 +362,13 @@
                 android:clickable="true"
                 android:focusable="true"
                 android:gravity="center_horizontal"
-                android:minHeight="42dp"
+                android:minHeight="@dimen/swipe_rail_item_min"
                 android:orientation="vertical"
-                android:paddingVertical="3dp">
+                android:paddingVertical="@dimen/swipe_rail_item_pad">
 
                 <ImageView
-                    android:layout_width="23dp"
-                    android:layout_height="23dp"
+                    android:layout_width="@dimen/swipe_rail_icon"
+                    android:layout_height="@dimen/swipe_rail_icon"
                     android:contentDescription="@string/swipe_cd_refresh"
                     android:src="@drawable/ic_swipe_refresh" />
 
@@ -382,9 +382,40 @@
                     android:shadowRadius="3"
                     android:text="@string/swipe_refresh"
                     android:textColor="#E6FFFFFF"
-                    android:textSize="9sp" />
+                    android:textSize="@dimen/swipe_rail_label_size" />
             </LinearLayout>
 
+
+            <LinearLayout
+                android:id="@+id/swipeDislikeButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_horizontal"
+                android:minHeight="@dimen/swipe_rail_item_min"
+                android:orientation="vertical"
+                android:paddingVertical="@dimen/swipe_rail_item_pad">
+
+                <ImageView
+                    android:layout_width="@dimen/swipe_rail_icon"
+                    android:layout_height="@dimen/swipe_rail_icon"
+                    android:contentDescription="@string/swipe_cd_dislike"
+                    android:src="@drawable/ic_swipe_dislike" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:ellipsize="end"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:shadowColor="#99000000"
+                    android:shadowRadius="3"
+                    android:text="@string/swipe_dislike"
+                    android:textColor="#E6FFFFFF"
+                    android:textSize="@dimen/swipe_rail_label_size" />
+            </LinearLayout>
         </LinearLayout>
 
         <LinearLayout

@@ -13,6 +13,8 @@ data class SwipeTasteProfile(
     val liked: Set<String> = emptySet(),
     /** 点过赞的剧：比收藏轻，但仍是明确的「喜欢」。 */
     val digged: Set<String> = emptySet(),
+    /** 点过「不感兴趣」的剧：整部从流里剔除，以后不再出现。 */
+    val hidden: Set<String> = emptySet(),
 )
 
 /**
@@ -35,6 +37,12 @@ object SwipeTaste {
 
     /** 点赞：显式喜欢，但比收藏轻一档（收藏代表「要追」，点赞只是「好看」）。 */
     const val WEIGHT_LIKE = 1.2f
+
+    /**
+     * 不感兴趣：用户明确点掉的，比点赞重一档，同类题材直接往下压。
+     * 只对「点按钮」生效——快速划走仍然不扣分。
+     */
+    const val WEIGHT_DISLIKE = 2.2f
 
     /** 单次权重上限，防止连点把某一题材刷爆。 */
     private const val TAG_SCORE_CAP = 12f
@@ -88,6 +96,8 @@ object SwipeTaste {
      * 防止越刷越窄。最后再做一次题材打散，最多连排 [MAX_SAME_GENRE_RUN] 部。
      * 条数、去重都不变。
      *
+     * 点过「不感兴趣」的剧先整部剔除——这是用户的明确指令，优先于任何排序口径。
+     *
      * [trustServerOrder] 用于已登录账号：红果服务端拿账号画像排过一次了，
      * 本机只做题材打散，不再按本地权重覆盖官方顺序。
      */
@@ -97,15 +107,16 @@ object SwipeTaste {
         exploreEvery: Int = 6,
         trustServerOrder: Boolean = false,
     ): List<SwipeCard> {
-        if (trustServerOrder) return diversify(cards)
-        if (cards.size <= 1 ||
+        val pool = if (profile.hidden.isEmpty()) cards else cards.filter { it.id !in profile.hidden }
+        if (trustServerOrder) return diversify(pool)
+        if (pool.size <= 1 ||
             (profile.tagScores.isEmpty() && profile.liked.isEmpty() &&
                 profile.seen.isEmpty() && profile.digged.isEmpty())
         ) {
             // 冷启动：一点口味数据都没有时保留服务端顺序，不瞎排
-            return cards
+            return pool
         }
-        val sorted = cards.withIndex()
+        val sorted = pool.withIndex()
             .sortedWith(
                 compareByDescending<IndexedValue<SwipeCard>> { score(it.value, profile) }
                     .thenBy { it.index },
@@ -210,6 +221,7 @@ object SwipeTaste {
     /**
      * 学会一次反馈：把 [tags] 的权重各加 [weight]，并记录看过的剧。
      * [liked] 非空时同步收藏集合（收藏 +，取消收藏 -）。
+     * [hidden] 为 true 时把这部剧拉进「不感兴趣」名单，从此不再出现在流里。
      */
     fun learned(
         profile: SwipeTasteProfile,
@@ -218,8 +230,13 @@ object SwipeTaste {
         weight: Float,
         liked: Boolean? = null,
         digged: Boolean? = null,
+        hidden: Boolean? = null,
     ): SwipeTasteProfile {
-        if (weight == 0f && liked == null && digged == null && seriesId.isBlank()) return profile
+        if (weight == 0f && liked == null && digged == null && hidden == null &&
+            seriesId.isBlank()
+        ) {
+            return profile
+        }
         val scores = profile.tagScores.toMutableMap()
         if (weight != 0f) {
             // 热度文案不进口味模型，只学真题材
@@ -239,11 +256,17 @@ object SwipeTaste {
             false -> profile.digged - seriesId
             null -> profile.digged
         }
+        val hiddenSet = when (hidden) {
+            true -> if (seriesId.isBlank()) profile.hidden else profile.hidden + seriesId
+            false -> profile.hidden - seriesId
+            null -> profile.hidden
+        }
         return profile.copy(
             tagScores = scores,
             seen = seen,
             liked = likedSet,
             digged = diggedSet,
+            hidden = hiddenSet,
         )
     }
 }

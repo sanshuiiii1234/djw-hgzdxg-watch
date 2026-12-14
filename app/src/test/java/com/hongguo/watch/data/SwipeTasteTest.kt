@@ -211,4 +211,71 @@ class SwipeTasteTest {
         assertTrue("a" !in undone.digged)
         assertEquals(0f, undone.tagScores["甜宠"]!!, 0.001f)
     }
+    @Test
+    fun `disliked series disappears from the stream`() {
+        val cards = listOf(
+            card("boom", listOf("悬疑")),
+            card("sweet", listOf("甜宠")),
+            card("other", listOf("古装")),
+        )
+        val profile = SwipeTasteProfile(hidden = setOf("boom"))
+        // 冷启动也照样剔除；登录态保持服务端顺序时同样剔除
+        assertEquals(
+            listOf("sweet", "other"),
+            SwipeTaste.rank(cards, profile).map { it.id },
+        )
+        assertEquals(
+            listOf("sweet", "other"),
+            SwipeTaste.rank(cards, profile, trustServerOrder = true).map { it.id },
+        )
+    }
+
+    @Test
+    fun `dislike hides the series and pushes its genre down`() {
+        val liked = SwipeTaste.learned(
+            SwipeTasteProfile(),
+            "boom",
+            listOf("悬疑"),
+            SwipeTaste.WEIGHT_LIKE,
+            digged = true,
+        )
+        val disliked = SwipeTaste.learned(
+            liked,
+            "boom",
+            listOf("悬疑"),
+            -SwipeTaste.WEIGHT_DISLIKE,
+            liked = false,
+            digged = false,
+            hidden = true,
+        )
+        assertTrue("boom" in disliked.hidden)
+        assertTrue("boom" !in disliked.digged)
+        assertTrue("boom" !in disliked.liked)
+        // 之前在赞过（+1.2），这次不感兴趣再扣 2.2，净剩 -1.0
+        assertEquals(
+            SwipeTaste.WEIGHT_LIKE - SwipeTaste.WEIGHT_DISLIKE,
+            disliked.tagScores["悬疑"]!!,
+            0.001f,
+        )
+
+        val cards = listOf(card("boom", listOf("悬疑")), card("sweet", listOf("甜宠")))
+        assertEquals(listOf("sweet"), SwipeTaste.rank(cards, disliked).map { it.id })
+    }
+
+    @Test
+    fun `hiding is enough even without a taste weight`() {
+        // 个性化关掉时只拉黑不记分：weight 0，但名单照样生效
+        val profile = SwipeTaste.learned(
+            SwipeTasteProfile(),
+            "a",
+            emptyList(),
+            0f,
+            liked = false,
+            digged = false,
+            hidden = true,
+        )
+        assertTrue("a" in profile.hidden)
+        assertTrue(profile.tagScores.isEmpty())
+        assertTrue(SwipeTaste.rank(listOf(card("a", emptyList())), profile).isEmpty())
+    }
 }

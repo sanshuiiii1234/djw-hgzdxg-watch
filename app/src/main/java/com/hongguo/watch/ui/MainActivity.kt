@@ -3183,7 +3183,9 @@ class MainActivity : WatchDisplayActivity() {
             }
             val cachedCards = cached
                 ?.let {
+                    // 「不感兴趣」是明确指令：不管个性化开没开，这些都别带进播放器
                     val raw = SwipeFeed.fromSeries(it.items)
+                        .filter { card -> card.id !in taste.hidden }
                     if (tasteOn) {
                         SwipeTaste.rank(raw, taste, trustServerOrder = personalized)
                     } else {
@@ -3207,10 +3209,11 @@ class MainActivity : WatchDisplayActivity() {
             Toast.makeText(this@MainActivity, R.string.swipe_loading, Toast.LENGTH_SHORT).show()
             // 只拉第一页：10 来部够先刷起来，剩下的播放器后台续
             val batch = SwipeFeedLoader.firstPage(repo, personalized = personalized)
+            val visible = batch.cards.filter { card -> card.id !in taste.hidden }
             val cards = if (tasteOn) {
-                SwipeTaste.rank(batch.cards, taste, trustServerOrder = personalized)
+                SwipeTaste.rank(visible, taste, trustServerOrder = personalized)
             } else {
-                batch.cards
+                visible
             }
             if (cards.isEmpty()) {
                 Toast.makeText(this@MainActivity, R.string.swipe_empty, Toast.LENGTH_SHORT).show()

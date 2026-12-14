@@ -460,9 +460,12 @@
     <string name="swipe_change">换一部</string>
     <string name="swipe_comment">评论</string>
     <string name="swipe_refresh">换一批</string>
+    <string name="swipe_dislike">不感兴趣</string>
+    <string name="swipe_disliked">不感兴趣，少推这类</string>
     <string name="swipe_refreshed">已换一批</string>
     <string name="swipe_refresh_same">暂时没有新剧，稍后再试</string>
     <string name="swipe_cd_refresh">换一批：重新拉当前频道的剧</string>
+    <string name="swipe_cd_dislike">不感兴趣：不再出现这部剧</string>
     <string name="swipe_tab_recommend">推荐</string>
     <string name="swipe_tab_hot">热榜</string>
     <string name="swipe_tab_comic">漫剧</string>

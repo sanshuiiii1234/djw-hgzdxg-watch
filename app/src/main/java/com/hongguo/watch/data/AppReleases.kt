@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.19.6-beta",
+            date = "2026-12-14",
+            headline = "刷剧右栏新增「不感兴趣」",
+            notes = listOf(
+                "刷剧右栏最下面加了「不感兴趣」：按一下当前这部立刻消失，直接换下一部",
+                "点过不感兴趣的剧整部拉黑，之后从推荐、热榜、漫剧、同题材回来都不再出现",
+                "个性化开着时，同时给它的题材记一笔负分，同类剧往后排；关了个性化只拉黑、不记口味",
+                "顺带按屏幕高度收了右栏间距：矮屏上六颗按钮不会顶到顶部频道栏",
+            ),
+        ),
+        AppRelease(
             versionName = "2.19.5-beta",
             date = "2026-12-14",
             headline = "设置里能关掉个性化推荐，换一批图标修真机碎线",
