@@ -14,7 +14,9 @@ import android.graphics.drawable.Drawable
 import android.os.Handler
 import android.os.Looper
 import android.view.View
+import android.view.ViewGroup
 import android.view.ViewTreeObserver
+import java.util.WeakHashMap
 
 /**
  * 把个性化照片背景铺到 Activity 的 window，并在布局完成后给前景文字施加玻璃描边。
@@ -26,16 +28,35 @@ object PersonalBackgroundLayer {
     /** 惰性创建，避免 JVM 单测（无 Looper）加载本 object 时初始化失败。 */
     private val mainHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
 
+    /** 内容容器与页面根布局的原始背景，用于还原（关闭照片背景时原样恢复）。 */
+    private val originalBackgrounds = WeakHashMap<View, Drawable?>()
+
     /**
-     * 把照片设为 window 背景。传 null 恢复默认（由主题 windowBackground 提供）。
+     * 把照片铺到内容容器（`android.R.id.content`）上。传 null 恢复默认纯黑。
+     *
+     * 为什么不是 window 背景：`PageAnim.ensureOpaque` 会给 content 容器填 `@color/bg`，
+     * 各页面根布局也自带不透明 `@color/bg`，两层都会把 window 背景盖住（照片看不见）。
+     * content 容器本身是全宽、且页面转场位移的就是它——照片铺这一层既不被遮挡，转场也自然。
      */
     fun install(activity: Activity, bitmap: Bitmap?) {
-        if (bitmap == null) {
-            activity.window.setBackgroundDrawable(null)
-            return
+        val content = activity.findViewById<View>(android.R.id.content) as? ViewGroup ?: return
+        if (!originalBackgrounds.containsKey(content)) {
+            originalBackgrounds[content] = content.background
         }
-        @Suppress("DEPRECATION")
-        activity.window.setBackgroundDrawable(PhotoBackdropDrawable(bitmap))
+        content.background = if (bitmap == null) {
+            originalBackgrounds[content]
+        } else {
+            PhotoBackdropDrawable(bitmap)
+        }
+
+        // 页面根布局自带不透明 @color/bg：有照片时置透明让照片透出来，无照片时还原。
+        val root = if (content.childCount > 0) content.getChildAt(0) else null
+        if (root != null) {
+            if (!originalBackgrounds.containsKey(root)) {
+                originalBackgrounds[root] = root.background
+            }
+            root.background = if (bitmap == null) originalBackgrounds[root] else null
+        }
     }
 
     /**

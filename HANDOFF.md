@@ -59,9 +59,9 @@ git push mine main
 
 ## 三、当前状态
 
-- **最后提交**：A 端「个性化外观：照片背景 + 全局玻璃描边字」（本轮提交，见五·C 日志）；此前 B 端到 `v2.20.0-beta`（液态玻璃样张）
-- **当前版本**：`2.21.0-beta` / versionCode 82（A 端本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它；最新预发布为 2.21.0-beta）
-- **本轮特性**：① 设置 → 显示与交互 → 「个性化」入口（`PersonalizationActivity`），选相册照片压缩存私有目录替代纯黑背景，全 App 15 页从 `WatchDisplayActivity` 基类统一注入；② 有照片时全局 TextView 转玻璃质感描边字（`GlassForeground`，WeakHashMap 可还原），可单独关；③ 液态玻璃从首页三处扩为全局覆盖，实时流光开关独立可控（`PersonalGlassMode.liveEnabled` & `PageAnim.transitionsEnabled` 双开关）；④ 照片 centerCrop + 深色 scrim 保证可读。详见 `PROJECT.md` §2.2·C
+- **最后提交**：A 端「修复个性化照片背景不显示」（本轮提交，见五·C 日志）；此前 A 端 `v2.21.0-beta` 个性化外观、B 端 `v2.20.0-beta` 液态玻璃样张
+- **当前版本**：`2.21.1-beta` / versionCode 83（A 端本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它；最新预发布为 2.21.1-beta）
+- **本轮特性**：修复「已启用照片背景但页面仍纯黑」——根因是 `PersonalBackgroundLayer.install` 把照片铺在 window 背景，被页面根布局 `@color/bg` + `PageAnim.ensureOpaque` 给 content 容器填的 `@color/bg` + `mineContent` 不透明底三层盖住；改为铺在 `android.R.id.content` 内容容器层 + 页面根布局临时置透明（原背景可还原）+ 三套 `activity_main` 去掉 `mineContent` 底色。详见 `PROJECT.md` §2.2·C
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
   - ⚠️ 历史提交的署名仍是 `jiabenguiyin`（不改历史，避免改写已推送的提交）；从现在起新提交用新署名。
@@ -73,6 +73,7 @@ git push mine main
 
 | 版本 | 内容 |
 |---|---|
+| v2.21.1-beta | **修复照片背景不显示**：照片改铺 `android.R.id.content` 内容容器层（转场位移的就是它）、页面根布局临时置透明、`mineContent` 去掉不透明底；原背景 WeakHashMap 保存可还原（本轮 A 端） |
 | v2.21.0-beta | **个性化外观**：设置→显示与交互新增「个性化」，选照片压缩存私有目录替代纯黑背景，全 App 15 页从基类统一注入；有照片时全局文字转玻璃质感描边字（可关）；液态玻璃扩为全局覆盖、实时流光独立开关（本轮 A 端） |
 | v2.20.0-beta | **液态玻璃样张**：自绘实时流光玻璃背景（Choreographer 自驱、绕开 ROM 动画倍率），先铺首页搜索框/头图横卡/底栏三处试装（本轮 B 端） |
 | v2.19.9-beta | **恢复屏蔽剧立刻生效**：设置页原来另开一份 `SwipeTasteStore`，写盘后内存缓存仍旧，恢复要重启；改走 `container.swipeTaste` 与主页/播放器共用实例（本轮 B 端） |
@@ -148,6 +149,8 @@ git push mine main
 
 **【接手】A 端 2026-12-14 21:42**：✅ 读到 B 端 v2.19.1→v2.20.0-beta 共 22 笔提交（刷剧拉黑/撤销/个性化开关、已屏蔽剧恢复、源码包名迁 `com.duanjuwu.watch`、原作者模式独立化、液态玻璃样张），本地 `git pull --rebase mine main` 快进到 `303c824`，署名正确、无冲突；`sync-check.sh` 工作前退出码 0、全绿（WARN=0）。⚠️ 用户提供的 PAT `ghp_…pdA2c` 一度 API 401（与 remote/推送脚本同一枚），发 Release 前需确认 token 状态。本轮任务：全局液态玻璃覆盖（15 页从 `WatchDisplayActivity` 基类注入）+ 个性化照片背景（选照片替代纯黑）+ 前景玻璃质感描边字，设置→显示与交互新增「个性化」入口；用户已确认方案=全页面统一覆盖 + 玻璃质感描边字。
 
+**【接手】A 端 2026-12-14 22:00**：✅ 起点 `6b25460`（= `mine/main`）、工作区干净。用户真机截图反馈：v2.21.0-beta 上「已启用照片背景」但首页仍是纯黑，照片没显示。诊断根因：`PersonalBackgroundLayer.install()` 把照片设在 window 背景，但所有页面根布局自带不透明 `@color/bg`、`PageAnim.ensureOpaque` 还给 `android.R.id.content` 容器填 `@color/bg`，两层把 window 背景整块盖住；另 `mineContent` 有独立不透明底。本轮任务：修复照片背景不显示，升 `2.21.1-beta` 发版。另记录用户反馈「检查更新下载卡在连接线路 1/4」：测得 4 条线路串行盲试 + readTimeout 60s，ghfast.top 卡住要等满超时才换线；本轮未改下载逻辑，已给用户应急直链，待用户确认后再优化。
+
 **【交棒】A 端 2026-12-14 21:58**：✅ 个性化外观完成并推送 `30b0c59`、发预发布版 `v2.21.0-beta`（Release 481728025，APK 18,486,793B + SHA256SUMS 已上传，Bearer 认证恢复可用、`releases/latest` 仍 v2.12.0）。新增 5 个 Kotlin（`PersonalBackground` 图片本地化/`PersonalBackgroundLayer` 全局背景注入/`GlassForeground` 描边字/`PersonalGlassMode` 运行时开关/`PersonalizationActivity` 设置页）+ `ic_personalization` 图标 + `activity_personalization` 布局 + `PersonalizationTest`（8 项）；改 `WatchDisplayActivity`（基类 onContentChanged+onResume 注入）、`SettingsActivity` + 3 套 layout（个性化入口）、`SettingsStore`（3 键）、`LiquidGlassDrawable`（live 双开关）、`AppReleases`/版本/两份文档。584 单测全过、签名一致。交棒给 B 端：请真机复核照片背景在圆屏/方表的 centerCrop 与文字描边可读性，确认实时流光开关与「过渡效果」联动符合预期；若某设备描边过重伤字，可调 `GlassForeground.strokeColor` alpha 上限。
 
 ## 五·C、资料同步日志（每次更新必登记）
@@ -205,6 +208,8 @@ git push mine main
 - **B 端 / 2026-12-14 08:05** / 解锁钮同位 + 解锁图标去粘连（用户反馈「解锁图标好像有点问题，点击后位置不一样」）：① 根因——`lockButton` 在 `midControls` 内垂直居中，`unlockButton` 是根布局浮层（`START|CENTER_VERTICAL` + `marginStart=sidePad`），横纵各差数 dp，锁定时看着跳到左边；② `setLocked(true)` 先 `captureLockChipAnchor()` 记录锁定钮相对 `playerRoot` 的矩形（扣根布局 padding），`ensureUnlockChipInteractive()` 再 `applyLockChipAnchor()` 设 `TOP|START` + `marginStart/topMargin` 贴同一坐标；③ `applyRoundPlayerChrome()` 在 `locked` 时跳过解锁钮 gravity 重置，避免 inset 刷新把位置改回去；量不到锚点（控件已 GONE/未布局）保持默认靠左居中兜底；④ 解锁图标锁梁由「左下斜切」改为「左端水平外伸悬空」——旧版斜线末端压在锁身左上角，看着像缺了个口；⑤ 无头浏览器按 24 视口三态比对，确认不粘连、重心居中。版本升 `2.19.2-beta`/73，568 用例全过（0 失败），签名 33:B2:1E…0D:17:60，SHA-256 `cd7e1a92…a981e8`；发布预发布版 Release 480933040（APK 18,459,937 B + SHA256SUMS，直连/镜像均 206，`releases/latest` 仍 v2.12.0）/ 见本次提交
 
 - **B 端 / 2026-12-14 08:18** / 刷剧「换一批」+ 右栏顺序 + 解锁图标断口（用户反馈「解锁图标变化不明显、多了一条杠」「刷剧增加刷新按键」「评论区与热度互换位置」）：① 解锁图标锁梁由水平外伸改为「右侧接锁身向上绕过顶部、左上方约 10 点方向断开」——外伸段真机看着像多画一杠，断口版与锁定图标差异更直白；② 右栏新增 `swipeRefreshButton`（`ic_swipe_refresh` + 「换一批」），`refreshSwipeFeed()` 重拉当前频道第一页、`SwipeTaste.rank` 后整条替换并 `switchSwipeTo(0)` 起播，`startSwipeFill()` 继续补深度；服务端返回同一页时把当前这部挪到末尾，只有一部且相同则提示「暂时没有新剧」；③ 右栏顺序改为 点赞 / 追剧 / 评论 / 热度 / 换一批（评论是可点操作，热度只做展示），布局块整体调换，id 不变。版本升 `2.19.3-beta`/74，568 用例全过（0 失败），签名 33:B2:1E…0D:17:60，SHA-256 `5eeafe28…75ee0b`；发布预发布版 Release 480941320（APK 18,461,953 B + SHA256SUMS，直连/镜像完整下载均 200、大小一致）/ 见本次提交
+
+- **A 端 / 2026-12-14 22:05** / 修复个性化照片背景不显示（用户真机反馈：设置里「已启用照片背景」但首页仍纯黑）：① 根因——`PersonalBackgroundLayer.install()` 把照片设在 window 背景上，但所有页面根布局自带不透明 `@color/bg`、`PageAnim.ensureOpaque`/`contentOf` 还会给 `android.R.id.content` 容器填 `@color/bg`、`mineContent` 也有独立不透明底，三层把 window 背景整块盖住；② 修复——照片改铺 `android.R.id.content` 内容容器层（转场位移的就是它，照片随整页一起动），页面根布局背景临时置透明（原背景 WeakHashMap 保存、无照片时还原）；③ 三套 `activity_main`（默认/round/sw600dp）去掉 `mineContent` 的 `@color/bg`；④ 版本升 `2.21.1-beta`/83，584 用例全过（0 失败），`assembleRelease` 成功、签名一致 33:B2:1E…0D:17:60，SHA-256 `4816b85d…d775b`，18,487,097 B；发布预发布版 Release id 待回填；交付 `/workspace/短剧屋-v2.21.1-beta-修复照片背景.apk` / 见本次提交
 
 ## 五·D、工作前后同步确认（用户要求：每次工作前先同步，完成后再次同步）
 
@@ -282,3 +287,5 @@ git remote set-url mine https://<TOKEN>@github.com/sanshuiiii1234/djw-hgzdxg-wat
 | B | 21:32 | 工作后 | ✅ 已同步 | 提交「液态玻璃样张 2.20.0-beta」已推 `main` 并发布 Release 481673161（APK 25,846,702B + SHA256SUMS 已上传）；同步补记 `AppReleases.kt` 2.20.0-beta、PROJECT.md 版本数据；`sync-check` 版本一致性已修复（工作区 proxy 旧改动按用户要求原样保留未提交） |
 | A | 21:42 | 工作前 | ✅ 退出码0 WARN=0 | 个性化外观开工，起点 `303c824` 与远端一致、工作区干净；读到 B 端 22 笔提交到 2.20.0-beta；方案=全页面基类注入 + 玻璃质感描边字 |
 | A | 21:55 | 工作后 | ✅ 退出码0 WARN=0 | 个性化外观完成：新增 `PersonalBackground`/`PersonalBackgroundLayer`/`GlassForeground`/`PersonalGlassMode`/`PersonalizationActivity` + 设置三处入口 + 3 个 DataStore 键；升 `2.21.0-beta`/82，584 单测 0 失败（新增 8 项）、签名一致 33:B2:1E…0D:17:60、SHA `1f8fcead…f477d8f04ab`、18,486,793B；交付 `/workspace/短剧屋-v2.21.0-beta-个性化玻璃.apk`；提交 `30b0c59` 已推 `main`，发布 Release 481728025（资产齐全、`releases/latest` 仍 v2.12.0）。⚠️ 先前 PAT 401 为临时抖动，remote token Bearer 认证已恢复可用 |
+| A | 22:00 | 工作前 | ✅ 已同步 | 起点 `6b25460`（= `mine/main`）、工作区干净；用户反馈 v2.21.0-beta 照片背景未生效，诊断=照片铺 window 被根布局/`content` 容器/`mineContent` 三层不透明底遮挡；另记录「下载卡在 1/4」反馈（本轮不改，已给应急直链） |
+| A | 22:08 | 工作后 | ✅ 已同步 | 修复照片背景不显示：改铺 `android.R.id.content` + 根布局临时置透明 + 三套 `activity_main` 去 `mineContent` 底色；升 `2.21.1-beta`/83，584 单测 0 失败、签名一致 33:B2:1E…0D:17:60、SHA `4816b85d…d775b`、18,487,097 B；交付 `/workspace/短剧屋-v2.21.1-beta-修复照片背景.apk`；提交已推 `main`，Release 待发布 |

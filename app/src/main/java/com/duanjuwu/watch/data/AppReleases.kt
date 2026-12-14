@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.21.1-beta",
+            date = "2026-12-14",
+            headline = "修复照片背景不显示：个性化照片现在真正铺满全局",
+            notes = listOf(
+                "修复「已启用照片背景」但页面仍是纯黑：各页面根布局自带不透明底色，把照片整块盖住了",
+                "照片改为铺在内容容器层并避开转场遮罩，15 个页面都能透出照片，切页转场时照片跟着整页移动",
+                "「我的」页去掉了多余的不透明底，照片可正常透出；关闭照片后原背景完整还原",
+                "含 2.21.0-beta 个性化外观与之前全部修复",
+            ),
+        ),
+        AppRelease(
             versionName = "2.21.0-beta",
             date = "2026-12-14",
             headline = "个性化外观：照片背景 + 全局玻璃描边字",
