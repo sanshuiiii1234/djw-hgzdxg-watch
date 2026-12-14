@@ -299,6 +299,35 @@
             </LinearLayout>
 
             <LinearLayout
+                android:id="@+id/swipeCommentButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:clickable="true"
+                android:focusable="true"
+                android:gravity="center_horizontal"
+                android:minHeight="42dp"
+                android:orientation="vertical"
+                android:paddingVertical="3dp">
+
+                <ImageView
+                    android:layout_width="23dp"
+                    android:layout_height="23dp"
+                    android:contentDescription="@string/swipe_cd_comment"
+                    android:src="@drawable/ic_comment" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="1dp"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:shadowColor="#99000000"
+                    android:shadowRadius="3"
+                    android:text="@string/swipe_comment"
+                    android:textColor="#FFFFFFFF"
+                    android:textSize="9sp" />
+            </LinearLayout>
+            <LinearLayout
                 android:id="@+id/swipeHeatBox"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -326,9 +355,8 @@
                     android:textColor="#E6FFFFFF"
                     android:textSize="9sp" />
             </LinearLayout>
-
             <LinearLayout
-                android:id="@+id/swipeCommentButton"
+                android:id="@+id/swipeRefreshButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:clickable="true"
@@ -341,8 +369,8 @@
                 <ImageView
                     android:layout_width="23dp"
                     android:layout_height="23dp"
-                    android:contentDescription="@string/swipe_cd_comment"
-                    android:src="@drawable/ic_comment" />
+                    android:contentDescription="@string/swipe_cd_refresh"
+                    android:src="@drawable/ic_swipe_refresh" />
 
                 <TextView
                     android:layout_width="match_parent"
@@ -352,8 +380,8 @@
                     android:maxLines="1"
                     android:shadowColor="#99000000"
                     android:shadowRadius="3"
-                    android:text="@string/swipe_comment"
-                    android:textColor="#FFFFFFFF"
+                    android:text="@string/swipe_refresh"
+                    android:textColor="#E6FFFFFF"
                     android:textSize="9sp" />
             </LinearLayout>
 

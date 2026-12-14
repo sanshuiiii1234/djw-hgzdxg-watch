@@ -4044,6 +4044,7 @@ class PlayerActivity : WatchDisplayActivity() {
         binding.swipeFavButton.attachPressFeedback()
         binding.swipeLikeButton.attachPressFeedback()
         binding.swipeCommentButton.attachPressFeedback()
+        binding.swipeRefreshButton.attachPressFeedback()
         binding.swipeFullButton.attachPressFeedback()
         binding.swipeChangeButton.attachPressFeedback()
         binding.swipeBack.attachPressFeedback()
@@ -4062,6 +4063,7 @@ class PlayerActivity : WatchDisplayActivity() {
         binding.swipeCommentButton.setOnClickListener {
             if (!locked) binding.commentsButton.performClick()
         }
+        binding.swipeRefreshButton.setOnClickListener { refreshSwipeFeed() }
         binding.swipeExpand.setOnClickListener { toggleSwipeDescription() }
         binding.swipeTabRecommend.setOnClickListener { selectSwipeTab(SwipeFeedTab.RECOMMEND) }
         binding.swipeTabHot.setOnClickListener { selectSwipeTab(SwipeFeedTab.HOT) }
@@ -4600,6 +4602,77 @@ class PlayerActivity : WatchDisplayActivity() {
     private fun toggleSwipeDescription() {
         swipeDescExpanded = !swipeDescExpanded
         renderSwipeChrome(swipeCards.getOrNull(swipeIndex), seriesTitle)
+    }
+
+    /**
+     * 「换一批」：重拉当前频道第一页，整条流换掉并从第一部起播。
+     *
+     * 未登录按本机口味重排（已看过的会降权，顺序通常会变）；登录态保持官方顺序。
+     * 服务端偶尔对同一账号返回同一页，此时把「当前这部」挪到末尾，
+     * 保证按下去一定能看到不同的剧，而不是原地重播。
+     */
+    private fun refreshSwipeFeed() {
+        if (!swipeMode || swipeTransitioning || swipeSettling) return
+        if (swipeFeedJob?.isActive == true || swipeLoadingMore) return
+        val tab = swipeFeedTab
+        swipeTransitioning = true
+        swipeFillJob?.cancel()
+        swipeFeedJob = lifecycleScope.launch {
+            val batch = SwipeFeedLoader.firstPage(repo, tab)
+            if (!isAlive(tab)) {
+                swipeTransitioning = false
+                return@launch
+            }
+            var cards = SwipeTaste.rank(
+                batch.cards,
+                swipeTaste.profile(),
+                trustServerOrder = keepServerOrder(tab),
+            )
+            val current = seriesId
+            if (cards.size > 1 && cards.first().id == current) {
+                cards = cards.drop(1) + cards.first()
+            }
+            if (cards.isEmpty()) {
+                swipeTransitioning = false
+                Toast.makeText(
+                    this@PlayerActivity, R.string.swipe_feed_empty, Toast.LENGTH_SHORT,
+                ).show()
+                return@launch
+            }
+            // 只有一部且还是当前这部：服务端确实没给新的，别装作换过
+            if (cards.size == 1 && cards.first().id == current) {
+                swipeTransitioning = false
+                Toast.makeText(
+                    this@PlayerActivity, R.string.swipe_refresh_same, Toast.LENGTH_SHORT,
+                ).show()
+                return@launch
+            }
+            saveProgress(force = true)
+            swipeFeedFromCache = false
+            swipeCards = cards
+            swipeSeriesIds = cards.map { it.id }
+            swipeFeedPage = batch.page
+            swipeFeedOffset = batch.offset
+            swipeFeedSession = batch.sessionId
+            swipeHasMore = batch.hasMore
+            swipeIndex = 0
+            showSwipeCover(cards.first())
+            seasonGeneration++
+            seasonJob?.cancel()
+            val ok = switchSwipeTo(0)
+            swipeTransitioning = false
+            if (!ok) {
+                hideSwipeCover()
+                Toast.makeText(
+                    this@PlayerActivity, R.string.swipe_load_failed, Toast.LENGTH_SHORT,
+                ).show()
+            } else {
+                startSwipeFill()
+                Toast.makeText(
+                    this@PlayerActivity, R.string.swipe_refreshed, Toast.LENGTH_SHORT,
+                ).show()
+            }
+        }
     }
 
     /** 顶部频道切换：先拉一页立刻起播，剩下的深度交给后台补。 */

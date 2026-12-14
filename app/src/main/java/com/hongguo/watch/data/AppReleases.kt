@@ -26,6 +26,16 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.19.3-beta",
+            date = "2026-12-14",
+            headline = "刷剧可以「换一批」，评论挪到热度上面",
+            notes = listOf(
+                "刷剧右栏新增「换一批」：重拉当前频道第一页，整条流换掉并从第一部重新起播；服务端给回同一批时，把当前这部挪到末尾，保证按了就换",
+                "右栏顺序调整：评论移到热度上方，与点赞、追剧连成一片操作区，热度只做展示沉在下面",
+                "解锁图标的锁梁改在左上方断开，去掉那条像多余横杠的线，锁定/解锁差异更明显",
+            ),
+        ),
+        AppRelease(
             versionName = "2.19.2-beta",
             date = "2026-12-14",
             headline = "解锁钮移到锁定钮的位置，图标也不再粘连",
