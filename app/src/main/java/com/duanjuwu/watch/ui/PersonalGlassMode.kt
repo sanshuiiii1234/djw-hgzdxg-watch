@@ -28,6 +28,9 @@ object PersonalGlassMode {
     /** 是否启用玻璃观感（风格 1/2 才启用；原生风格恒 false）。 */
     val glassEnabled: Boolean get() = style == STYLE_GLASS || style == STYLE_BLUR
 
+    /** 给定风格是否启用玻璃观感（缓存预热时用，避免先写全局再判断）。 */
+    fun glassEnabledFor(value: Int): Boolean = value == STYLE_GLASS || value == STYLE_BLUR
+
     /** 是否为高斯模糊风格（当前只占位，渲染先复用玻璃态）。 */
     val blurEnabled: Boolean get() = style == STYLE_BLUR
 }

@@ -718,17 +718,24 @@ class PlayerActivity : WatchDisplayActivity() {
      */
     private fun applyGlassLetterbox() {
         if (!::binding.isInitialized) return
-        lifecycleScope.launch {
-            PersonalGlassMode.style = settings.visualStyleNow()
-            val on = PersonalGlassMode.glassEnabled
-            binding.glassLetterbox.visibility = if (on) View.VISIBLE else View.GONE
-            if (on) {
-                binding.glassLetterbox.applyLiquidGlass(0f)
-                binding.playerView.setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
-            } else {
-                binding.glassLetterbox.background = null
-                binding.playerView.setShutterBackgroundColor(android.graphics.Color.BLACK)
+        // 同步读缓存：起播/返回时玻璃留白要首帧就位，不能等协程读盘。
+        val snapshot = PersonalLookCache.snapshot()
+        if (snapshot == null) {
+            lifecycleScope.launch {
+                PersonalLookCache.warm(this@PlayerActivity, settings)
+                applyGlassLetterbox()
             }
+            return
+        }
+        PersonalGlassMode.style = snapshot.style
+        val on = snapshot.glassEnabled
+        binding.glassLetterbox.visibility = if (on) View.VISIBLE else View.GONE
+        if (on) {
+            binding.glassLetterbox.applyLiquidGlass(0f)
+            binding.playerView.setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+        } else {
+            binding.glassLetterbox.background = null
+            binding.playerView.setShutterBackgroundColor(android.graphics.Color.BLACK)
         }
     }
 

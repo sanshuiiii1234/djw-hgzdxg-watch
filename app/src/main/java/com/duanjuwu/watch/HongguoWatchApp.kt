@@ -46,6 +46,13 @@ class HongguoWatchApp : Application(), ImageLoaderFactory {
         appScope.launch {
             WatchDisplaySettings.migrateShape(this@HongguoWatchApp, container.settings.roundAdaptOverrideNow())
         }
+        // 预热个性化外观缓存：风格 / 照片 / 两个开关只读这一次，之后各页面同步取用。
+        // 不预热的话页面转场动画开始时背景和玻璃还没就位（首帧先黑几帧）。
+        appScope.launch {
+            runCatching {
+                com.duanjuwu.watch.ui.PersonalLookCache.warm(this@HongguoWatchApp, container.settings)
+            }.onFailure { Log.w("PersonalLook", "warm failed: ${it.message}") }
+        }
         // Reflect experimental MetaSec preference without loading the .so until first use.
         appScope.launch(Dispatchers.IO) {
             runCatching {

@@ -76,6 +76,14 @@ class PersonalizationActivity : WatchDisplayActivity() {
             applyCustomizationVisibility()
             refreshStatus()
             refreshPreview()
+            // 回填缓存：返回上一页时无需再读盘/解码。
+            PersonalLookCache.update(
+                style = visualStyle,
+                path = settings.personalBgPath.first(),
+                glassForeground = glassFg,
+                live = liveGlass,
+                bitmap = PersonalLookCache.snapshot()?.bitmap,
+            )
         }
     }
 
@@ -90,6 +98,14 @@ class PersonalizationActivity : WatchDisplayActivity() {
         visualStyle = style
         PersonalGlassMode.style = style
         lifecycleScope.launch { settings.setVisualStyle(style) }
+        // 同步写缓存：返回任意页面时首帧就是新风格。
+        PersonalLookCache.update(
+            style = style,
+            path = PersonalLookCache.snapshot()?.path.orEmpty(),
+            glassForeground = glassFg,
+            live = liveGlass,
+            bitmap = PersonalLookCache.snapshot()?.bitmap,
+        )
         renderStyleChips()
         applyCustomizationVisibility()
         refreshPreview()
@@ -137,7 +153,8 @@ class PersonalizationActivity : WatchDisplayActivity() {
             PersonalBackgroundLayer.applyForegroundWhenReady(this, enabled = false, strength = 1f)
             return
         }
-        val bitmap = PersonalBackground.decode(this)
+        // 复用进程缓存里的照片，避免每次切风格都重新解码 1600px 大图。
+        val bitmap = PersonalLookCache.snapshot()?.bitmap ?: PersonalBackground.decode(this)
         if (bitmap != null) {
             val drawable = BitmapDrawable(resources, bitmap)
             drawable.gravity = android.view.Gravity.CENTER
@@ -165,6 +182,8 @@ class PersonalizationActivity : WatchDisplayActivity() {
             hasPhoto = true
             refreshStatus()
             refreshPreview()
+            // 新照片已落盘：缓存整体失效，返回上一页时重读（保证拿到新图）。
+            PersonalLookCache.invalidate()
             Toast.makeText(this@PersonalizationActivity, R.string.personalization_picked, Toast.LENGTH_SHORT).show()
         }
     }
@@ -178,6 +197,7 @@ class PersonalizationActivity : WatchDisplayActivity() {
             binding.previewArea.background = androidx.core.content.ContextCompat.getDrawable(this@PersonalizationActivity, R.drawable.bg_setting_block)
             PersonalBackgroundLayer.install(this@PersonalizationActivity, null)
             PersonalBackgroundLayer.applyForegroundWhenReady(this@PersonalizationActivity, enabled = false, strength = 1f)
+            PersonalLookCache.invalidate()
             Toast.makeText(this@PersonalizationActivity, R.string.personalization_cleared, Toast.LENGTH_SHORT).show()
         }
     }
@@ -186,6 +206,13 @@ class PersonalizationActivity : WatchDisplayActivity() {
         lifecycleScope.launch {
             settings.setPersonalGlassForeground(glassFg)
             settings.setPersonalLiveGlass(liveGlass)
+            PersonalLookCache.update(
+                style = visualStyle,
+                path = PersonalLookCache.snapshot()?.path.orEmpty(),
+                glassForeground = glassFg,
+                live = liveGlass,
+                bitmap = PersonalLookCache.snapshot()?.bitmap,
+            )
             finish()
         }
     }

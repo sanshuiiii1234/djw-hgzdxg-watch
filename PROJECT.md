@@ -61,6 +61,15 @@
 - **实时渲染开关**：`PersonalGlassMode.liveEnabled` 由 DataStore 注入，`LiquidGlassDrawable.animationsEnabled` 改为 `PageAnim.transitionsEnabled && liveEnabled`——实时流光可独立关闭，仍受「过渡效果」总开关约束。
 - **存储键**（data/SettingsStore.kt）：`personal_bg_path` / `personal_glass_foreground`(默认开) / `personal_live_glass`(默认开)。
 - ⚠️ 性能：照片背景 + 描边遍历对弱手表有成本；实时流光可在个性化页单独关，关掉即静态玻璃。描边只作用于 TextView，不改布局结构。
+- **进程级外观缓存**（`ui/PersonalLookCache.kt`，2.22.2-beta）：Application 启动时 `warm()` 读一次 DataStore（风格 / 照片路径 / 描边 / 流光）并解码照片；各页面 `WatchDisplayActivity.applyPersonalLook()` 改为**同步读缓存**，首帧就带照片背景与玻璃，缓存未就绪才退回异步兜底。个性化页改风格/选图/清除后直接 `update()` / `invalidate()`，返回上一页即时生效。
+  - ⚠️ 修复的问题：旧实现每页 onCreate/onResume 都起协程读盘 + 解码 1600px 照片，转场动画已开始才挂上背景，录屏里表现为「新页面先黑 8~12 帧、卡片是深色不透明，随后照片与玻璃突然出现」。
+- **玻璃性能重做**（`ui/GlassTicker.kt` + `LiquidGlassDrawable` 改造，2.22.2-beta）：
+  - 全局**一个** Choreographer 回调驱动所有玻璃卡片，共享相位，限约 20fps；同屏最多 `MAX_ANIMATED=4` 张参与流光，其余保持静态玻璃。
+  - 静态层（底色渐变 + 顶部柔光 + 边缘描边）在 bounds 变化时画一次存成 Bitmap，逐帧只 `drawBitmap`；只有流光带与漂移光斑逐帧。
+  - **场景闸门**：页面转场（`PageAnim.animate`）、首页列表滑动（`RecyclerView.OnScrollListener`）、应用退后台（`onPause`）期间 `GlassTicker.hold()` 暂停逐帧，结束后自动恢复。
+  - 照片背景同样整块预渲染成 Bitmap（`PhotoBackdropDrawable`），不再逐帧重算 centerCrop 矩阵与 scrim。
+  - 实时流光仍可在个性化页单独关闭；「过渡效果」总开关照旧约束。
+- **首页上下留白收紧**（`WatchUi.applySafePadding` / `applyBarInsets`，2.22.2-beta）：`topScale` / `bottomScale` 现在**同时**作用于 `barVerticalInset` 的自动下限（13% 短边 / 30% 圆角半径）与假想圆角半径；首页传 0.5 / 0.55。旧版只缩放 `preferred.top`，会被自动下限顶回原位，等于没改。仅在系统未上报真实圆角时启用，真实圆角 / 圆屏一律严格按几何来。
 
 ### 2.3 播放与画质
 - 双内核：Media3 / IJK + FFmpeg；软解/硬解可选；双击播停、0.75–2 倍速、长按 2x、进度/亮度/音量手势、双指缩放、防误触锁定。
@@ -132,10 +141,10 @@
 | 项 | 值 |
 |---|---|
 | 最新正式版 | **`v2.12.0`**「正式版：新图标、全局动效、更新通道」，发布 2026-12-13（`releases/latest` 指向它） |
-| 最新预发布 | `v2.22.1-beta`「玻璃覆盖补齐：播放留白/设置页卡片 + 首页留白收紧」，发布 2026-12-14；此前 `v2.22.0-beta` 三档视觉风格、`v2.21.2-beta` 下载提速、`v2.21.0-beta` 个性化外观、`v2.20.0-beta` 液态玻璃样张 |
-| 资产 | `hongguo-watch-2.22.1-beta-universal.apk`，21,615,460 B（含 armeabi-v7a + arm64-v8a） |
-| 本地交付 APK | `/workspace/短剧屋-2.22.1-beta-玻璃覆盖补齐.apk`，21,615,460 B（另有 v2.22.0-beta、v2.21.2-beta、v2.20.0-beta、v2.19.0-beta、v2.12.0 正式版） |
-| SHA-256 | `c2deaa19e3cfb760adf422e737e0a0c45674f69819116b75e9edca2f502d5641`（2.22.1-beta 资产） |
+| 最新预发布 | `v2.22.2-beta`「玻璃不掉帧 + 转场不闪黑 + 首页上下留白真正收紧」，发布 2026-12-14；此前 `v2.22.1-beta` 玻璃覆盖补齐、`v2.22.0-beta` 三档视觉风格、`v2.21.2-beta` 下载提速、`v2.21.0-beta` 个性化外观、`v2.20.0-beta` 液态玻璃样张 |
+| 资产 | `hongguo-watch-2.22.2-beta-universal.apk`，18,496,605 B（含 armeabi-v7a + arm64-v8a） |
+| 本地交付 APK | `/workspace/短剧屋-2.22.2-beta-玻璃性能与留白.apk`，18,496,605 B（另有 v2.22.1-beta、v2.22.0-beta、v2.21.2-beta、v2.20.0-beta、v2.12.0 正式版） |
+| SHA-256 | `150fcbc7124626de4fb913cc42f410ba721a389f7a022169be7445d69bfc0c67`（2.22.2-beta 资产） |
 | 签名指纹 SHA-256 | `33:B2:1E:34:D8:19:88:2B:C0:77:D9:0F:FF:82:5D:0A:59:F7:D7:C5:C2:FE:E4:2B:0F:DB:86:65:73:0D:17:60` |
 | 签名方案 | Releases/debug/无正式钥的 release 统一用 `signing/debug.keystore`（公开，可覆盖安装）；正式钥走 `WATCH_RELEASE_*` |
 | 校验文件 | 见 Release 资产与本文 SHA-256（dist 为本地临时目录，不入库） |

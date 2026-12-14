@@ -61,32 +61,38 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
      * 全局注入个性化外观：照片背景 + 玻璃质感描边字。
      * 所有继承本基类的页面（15 个）都会走这里，一处覆盖全局。
      * 关闭背景时恢复默认主题背景并还原文字描边，做到可逆。
+     *
+     * 2.22.2-beta：改为**先同步应用缓存**（[PersonalLookCache]），首帧就带照片与玻璃；
+     * 缓存未预热（进程刚起）时才退回异步读盘。这样页面转场期间不会「先黑几帧再出玻璃」。
      */
     private fun applyPersonalLook() {
+        val cached = PersonalLookCache.snapshot()
+        if (cached != null) {
+            applyLookSnapshot(cached)
+            return
+        }
         lifecycleScope.launch {
             val settings = (application as? HongguoWatchApp)?.container?.settings ?: return@launch
-            val style = settings.visualStyle.first()
-            val path = settings.personalBgPath.first()
-            val glassOn = settings.personalGlassForeground.first()
-            val liveOn = settings.personalLiveGlass.first()
-            PersonalGlassMode.style = style
-            PersonalGlassMode.liveEnabled = liveOn
-            // 原生风格（0）不铺照片、不描边、不玻璃；只有风格 1/2 才走照片背景。
-            val bitmap = if (style != PersonalGlassMode.STYLE_ORIGINAL && path.isNotBlank()) {
-                PersonalBackground.decode(this@WatchDisplayActivity)
-            } else null
-            PersonalGlassMode.photoBackgroundActive = bitmap != null
-            PersonalBackgroundLayer.install(this@WatchDisplayActivity, bitmap)
-            // 分组卡片（设置类页面统一用 bg_setting_block）跟随风格：玻璃风格挂通透玻璃，原生还原。
-            // 放在 install 之后，避免被背景层覆盖。
-            applyGlassBlocks()
-            // 有照片且开了描边字才把前景转玻璃描边；纯色底保持原样。
-            PersonalBackgroundLayer.applyForegroundWhenReady(
-                this@WatchDisplayActivity,
-                enabled = bitmap != null && glassOn,
-                strength = 1f,
-            )
+            PersonalLookCache.warm(this@WatchDisplayActivity, settings)
+            PersonalLookCache.snapshot()?.let { applyLookSnapshot(it) }
         }
+    }
+
+    /** 按快照落地外观：全局风格 → 照片背景 → 分组卡片玻璃 → 前景描边字。 */
+    private fun applyLookSnapshot(snapshot: PersonalLookCache.Snapshot) {
+        PersonalGlassMode.style = snapshot.style
+        PersonalGlassMode.liveEnabled = snapshot.live
+        PersonalGlassMode.photoBackgroundActive = snapshot.hasPhoto
+        PersonalBackgroundLayer.install(this, snapshot.bitmap)
+        // 分组卡片（设置类页面统一用 bg_setting_block）跟随风格：玻璃风格挂通透玻璃，原生还原。
+        // 放在 install 之后，避免被背景层覆盖。
+        applyGlassBlocks()
+        // 有照片且开了描边字才把前景转玻璃描边；纯色底保持原样。
+        PersonalBackgroundLayer.applyForegroundWhenReady(
+            this,
+            enabled = snapshot.hasPhoto && snapshot.glassForeground,
+            strength = 1f,
+        )
     }
 
     /**
@@ -101,6 +107,7 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        GlassTicker.setForeground(true)
         // 从个性化设置返回时即时刷新背景/描边（onContentChanged 只在首次 setContentView 走）。
         applyPersonalLook()
         tryPrepareEnter()
@@ -111,6 +118,12 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
             // 从下级页面返回：撤销进入下级时施加的压暗
             PageAnim.popIn(this)
         }
+    }
+
+    override fun onPause() {
+        // 退后台：玻璃流光整体停摆，省电也避免后台空跑帧回调。
+        GlassTicker.setForeground(false)
+        super.onPause()
     }
 
     override fun startActivity(intent: Intent) {

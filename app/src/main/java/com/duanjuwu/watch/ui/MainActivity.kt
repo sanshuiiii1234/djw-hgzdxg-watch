@@ -65,6 +65,9 @@ class MainActivity : WatchDisplayActivity() {
     /** 清空重拉后，等首批真实内容提交时做一次入场浮现（追加续页不播）。 */
     private var listEnterPending = false
 
+    /** 列表是否处于「滑动中暂停玻璃流光」状态；保证 hold/release 成对。 */
+    private var listScrollHolding = false
+
     /** 一级页面正在"淡出到黑"的窗口期，用来拦截连点导致的转场打架。 */
     private var pageFading = false
     /** 底栏上次点亮的 Tab（0 首页 / 1 我的），用于只在真正切换时播放弹跳。 */
@@ -220,6 +223,16 @@ class MainActivity : WatchDisplayActivity() {
             }
         })
         binding.seriesList.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                // 列表滑动时暂停玻璃流光：滑动本身要整屏重绘，叠加逐帧玻璃会掉帧。
+                if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                    GlassTicker.release()
+                } else if (!listScrollHolding) {
+                    listScrollHolding = true
+                    GlassTicker.hold()
+                }
+            }
+
             override fun onScrolled(recyclerView: RecyclerView, dx: Int, dy: Int) {
                 if (dy <= 0) return
                 // 禁止在 scroll callback 里直接 notify（RecyclerView IllegalState）
@@ -576,10 +589,12 @@ class MainActivity : WatchDisplayActivity() {
             binding.mainRoot,
             topChrome = binding.brandRow,
             bottomChrome = binding.tabBar,
-            // 首页内容多，上下留白显得空：顶部收到 65%、底部收到 85%（底栏是主交互区，收得保守些）。
-            // 顶/底栏的左右内收会按收紧后的值重算，不会被圆角裁切。
-            topScale = 0.65f,
-            bottomScale = 0.85f,
+            // 首页内容多，上下留白显得空：顶/底栏各收到约一半（2.22.2-beta）。
+            // 旧版的 0.65/0.85 只缩放 preferred.top，会被 barVerticalInset 的自动下限
+            // （13% 短边）顶回原位，等于没改；现在系数同时作用于下限与假想圆角半径，
+            // 顶栏/底栏真正往屏幕边缘靠，左右内收同步收窄，中间内容区变大。
+            topScale = 0.5f,
+            bottomScale = 0.55f,
         )
         val listBottom = when {
             round -> WatchUi.dp(this, 14f)
@@ -615,17 +630,24 @@ class MainActivity : WatchDisplayActivity() {
     /**
      * 按全局视觉风格给首页卡片挂玻璃或还原原背景：
      * 风格 0（原生）用回 bg_search/bg_tab_bar，风格 1/2 用通透液态玻璃。
-     * 风格是异步持久化的，这里读一次并同步到全局，再从设置页返回时由 onResume 刷新。
+     *
+     * 2.22.2-beta：改为同步读 [PersonalLookCache]（Application 已预热），首帧就带玻璃，
+     * 不再等协程读盘——否则首页首帧是原生深色卡片、玻璃晚几帧才补上。
      */
     private fun applyLiquidGlassSample() {
-        lifecycleScope.launch {
-            val style = container.settings.visualStyleNow()
-            PersonalGlassMode.style = style
-            binding.searchInput.applyGlassStyle(8f, R.drawable.bg_search)
-            binding.tabBar.applyGlassStyle(16f, R.drawable.bg_tab_bar)
-            // 头图横卡在 RecyclerView 里，单独刷新它，保持滚动位置不变。
-            if (::adapter.isInitialized) adapter.refreshGlassStyle()
+        val snapshot = PersonalLookCache.snapshot()
+        if (snapshot == null) {
+            lifecycleScope.launch {
+                PersonalLookCache.warm(this@MainActivity, container.settings)
+                applyLiquidGlassSample()
+            }
+            return
         }
+        PersonalGlassMode.style = snapshot.style
+        binding.searchInput.applyGlassStyle(8f, R.drawable.bg_search)
+        binding.tabBar.applyGlassStyle(16f, R.drawable.bg_tab_bar)
+        // 头图横卡在 RecyclerView 里，单独刷新它，保持滚动位置不变。
+        if (::adapter.isInitialized) adapter.refreshGlassStyle()
     }
 
     private fun selectHomeNav(nav: HomeNav) {

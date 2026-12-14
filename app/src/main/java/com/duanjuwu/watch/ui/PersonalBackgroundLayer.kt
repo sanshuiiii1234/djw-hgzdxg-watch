@@ -3,12 +3,12 @@ package com.duanjuwu.watch.ui
 
 import android.app.Activity
 import android.graphics.Bitmap
-import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.Rect
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.os.Handler
@@ -23,6 +23,9 @@ import java.util.WeakHashMap
  *
  * 背景用「照片 centerCrop + 从上到下的深色 scrim」：scrim 保证白字/金色图标在任意照片上都可读，
  * 也让液态玻璃控件（半透明深色）叠上去仍成立。纯 Canvas 绘制，不用系统模糊（minSdk 24）。
+ *
+ * 性能（2.22.2-beta）：照片 + scrim **整块预渲染成一张 Bitmap**，之后每帧只 `drawBitmap`；
+ * 旧实现每帧重算 centerCrop 矩阵 + 两次全屏渐变/贴图着色器，是掉帧的主要来源之一。
  */
 object PersonalBackgroundLayer {
     /** 惰性创建，避免 JVM 单测（无 Looper）加载本 object 时初始化失败。 */
@@ -37,16 +40,19 @@ object PersonalBackgroundLayer {
      * 为什么不是 window 背景：`PageAnim.ensureOpaque` 会给 content 容器填 `@color/bg`，
      * 各页面根布局也自带不透明 `@color/bg`，两层都会把 window 背景盖住（照片看不见）。
      * content 容器本身是全宽、且页面转场位移的就是它——照片铺这一层既不被遮挡，转场也自然。
+     *
+     * 同一张 bitmap 重复调用不会重建 Drawable（避免转场中重复预渲染）。
      */
     fun install(activity: Activity, bitmap: Bitmap?) {
         val content = activity.findViewById<View>(android.R.id.content) as? ViewGroup ?: return
         if (!originalBackgrounds.containsKey(content)) {
             originalBackgrounds[content] = content.background
         }
-        content.background = if (bitmap == null) {
-            originalBackgrounds[content]
-        } else {
-            PhotoBackdropDrawable(bitmap)
+        val existing = content.background as? PhotoBackdropDrawable
+        if (bitmap == null) {
+            content.background = originalBackgrounds[content]
+        } else if (existing == null || existing.source !== bitmap) {
+            content.background = PhotoBackdropDrawable(bitmap)
         }
 
         // 页面根布局自带不透明 @color/bg：有照片时置透明让照片透出来，无照片时还原。
@@ -55,7 +61,8 @@ object PersonalBackgroundLayer {
             if (!originalBackgrounds.containsKey(root)) {
                 originalBackgrounds[root] = root.background
             }
-            root.background = if (bitmap == null) originalBackgrounds[root] else null
+            val want = if (bitmap == null) originalBackgrounds[root] else null
+            if (root.background !== want) root.background = want
         }
     }
 
@@ -91,33 +98,46 @@ object PersonalBackgroundLayer {
         mainHandler.post(apply)
     }
 
-    /** 照片 + 深色渐变的背景 Drawable。 */
-    private class PhotoBackdropDrawable(bitmap: Bitmap) : Drawable() {
-        private val bitmapW = bitmap.width
-        private val bitmapH = bitmap.height
-        private val bitmapShader = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
-        private val bitmapPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = bitmapShader }
-        private val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-        private var scrimShader: android.graphics.LinearGradient? = null
-        private var lastW = -1
-        private var lastH = -1
-        private var lastGlass = false
-        private val matrix = android.graphics.Matrix()
+    /** 照片 + 深色渐变的背景 Drawable（整块预渲染，逐帧只贴图）。 */
+    private class PhotoBackdropDrawable(val source: Bitmap) : Drawable() {
+        private val bitmapW = source.width
+        private val bitmapH = source.height
+        private var prerendered: Bitmap? = null
+        private var prerenderKey: Int = 0
+        private val paint = Paint(Paint.FILTER_BITMAP_FLAG)
+        private var alphaValue = 255
 
         override fun draw(canvas: Canvas) {
             val b = bounds
             if (b.isEmpty || bitmapW <= 0 || bitmapH <= 0) return
             val w = b.width()
             val h = b.height()
+            if (w <= 0 || h <= 0) return
+            val key = keyOf(w, h, PersonalGlassMode.glassEnabled)
+            var layer = prerendered
+            if (layer == null || layer.isRecycled || prerenderKey != key) {
+                layer = prerender(b, w, h)
+                prerendered = layer
+                prerenderKey = key
+            }
+            paint.alpha = alphaValue
+            canvas.drawBitmap(layer, b.left.toFloat(), b.top.toFloat(), paint)
+        }
 
-            // centerCrop：按覆盖屏幕所需的缩放把照片画居中。
+        /** 照片 centerCrop + scrim 一次性合成，尺寸/风格不变就复用。 */
+        private fun prerender(b: Rect, w: Int, h: Int): Bitmap {
+            val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(out)
             val crop = centerCrop(bitmapW, bitmapH, w, h)
+            val matrix = android.graphics.Matrix()
             matrix.setScale(crop[0], crop[0])
-            matrix.postTranslate(b.left + crop[1], b.top + crop[2])
-            bitmapShader.setLocalMatrix(matrix)
-            canvas.save()
-            canvas.clipRect(b)
-            canvas.drawRect(b, bitmapPaint)
+            matrix.postTranslate(crop[1], crop[2])
+            val photoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                shader = android.graphics.BitmapShader(
+                    source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP,
+                ).also { it.setLocalMatrix(matrix) }
+            }
+            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), photoPaint)
 
             // scrim：顶部更暗（状态栏/标题），底部略暗（底栏），中间最亮。
             // 透明玻璃风格下减轻遮罩，让照片更清晰、卡片更通透；文字靠玻璃描边保证可读。
@@ -125,12 +145,10 @@ object PersonalBackgroundLayer {
             val topA = if (glassLook) 0x78 else 0x9A
             val midA = if (glassLook) 0x2E else 0x4D
             val botA = if (glassLook) 0x70 else 0x8F
-            if (lastW != w.toInt() || lastH != h.toInt() || lastGlass != glassLook) {
-                lastW = w.toInt()
-                lastH = h.toInt()
-                lastGlass = glassLook
-                scrimShader = android.graphics.LinearGradient(
-                    0f, b.top.toFloat(), 0f, b.bottom.toFloat(),
+            val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.FILL
+                shader = android.graphics.LinearGradient(
+                    0f, 0f, 0f, h.toFloat(),
                     intArrayOf(
                         Color.argb(topA, 0x00, 0x00, 0x00),
                         Color.argb(midA, 0x00, 0x00, 0x00),
@@ -140,12 +158,22 @@ object PersonalBackgroundLayer {
                     Shader.TileMode.CLAMP,
                 )
             }
-            scrimPaint.shader = scrimShader
-            canvas.drawRect(b, scrimPaint)
-            canvas.restore()
+            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), scrimPaint)
+            return out
         }
 
-        override fun setAlpha(alpha: Int) { bitmapPaint.alpha = alpha; scrimPaint.alpha = alpha; invalidateSelf() }
+        private fun keyOf(w: Int, h: Int, glass: Boolean): Int =
+            (w * 31 + h) * 2 + if (glass) 1 else 0
+
+        override fun onBoundsChange(bounds: Rect) {
+            super.onBoundsChange(bounds)
+            prerendered = null
+        }
+
+        override fun setAlpha(alpha: Int) {
+            alphaValue = alpha.coerceIn(0, 255)
+            invalidateSelf()
+        }
         override fun setColorFilter(colorFilter: ColorFilter?) = Unit
         @Deprecated("Deprecated in Java")
         override fun getOpacity(): Int = PixelFormat.OPAQUE

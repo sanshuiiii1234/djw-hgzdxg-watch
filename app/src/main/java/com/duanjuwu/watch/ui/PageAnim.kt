@@ -215,6 +215,10 @@ object PageAnim {
 
     /**
      * 自驱帧动画：按真实时间推进，不受系统 animator_duration_scale 影响。
+     *
+     * 动画期间用 [GlassTicker.hold] 把玻璃流光暂停：转场本身要整页重绘，
+     * 再叠上同屏玻璃卡片的逐帧重画会让手表掉帧（2.22.2-beta）。成对 release，
+     * 任何结束路径（正常收尾 / 提前 return）都不会漏掉。
      */
     private fun animate(
         durationMs: Long,
@@ -228,16 +232,25 @@ object PageAnim {
         val durationNs = durationMs * 1_000_000f
         var startNs = -1L
         var ended = false
+        var held = false
         val callback = object : Choreographer.FrameCallback {
             override fun doFrame(frameTimeNanos: Long) {
                 if (ended) return
-                if (startNs < 0L) startNs = frameTimeNanos
+                if (startNs < 0L) {
+                    startNs = frameTimeNanos
+                    GlassTicker.hold()
+                    held = true
+                }
                 val raw = ((frameTimeNanos - startNs) / durationNs).coerceIn(0f, 1f)
                 onUpdate(easing(raw))
                 if (raw < 1f) {
                     Choreographer.getInstance().postFrameCallback(this)
                 } else {
                     ended = true
+                    if (held) {
+                        held = false
+                        GlassTicker.release()
+                    }
                     onEnd()
                 }
             }

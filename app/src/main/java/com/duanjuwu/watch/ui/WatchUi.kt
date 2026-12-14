@@ -213,7 +213,9 @@ object WatchUi {
      * 但以 **padding** 内收文字（全宽底色保留，避免 margin 挤成悬浮灰条）。
      * 显示设置保存钮等仍默认 false（整钮 margin 内收）。
      * @param topScale 顶部安全边的收紧系数（0..1）。首页内容多、上下留白显得空，
-     * 传小于 1 的值收紧；顶栏的左右内收会按收紧后的值重算，仍不会被圆角裁切。
+     * 传小于 1 的值收紧。2.22.2-beta 起该系数**同时**作用于顶栏/底栏的自动下限
+     * （`barVerticalInset` 的 13% 短边）与圆角左右内收——旧版只缩放 preferred.top，
+     * 会被自动下限顶回去，结果「改了没效果」。
      * @param bottomScale 底部安全边的收紧系数，含义同 [topScale]。
      */
     fun applySafePadding(
@@ -256,7 +258,12 @@ object WatchUi {
                 if (topChrome != null) {
                     val reported = roundedCornerRadius(insets, RoundedCorner.POSITION_TOP_LEFT, RoundedCorner.POSITION_TOP_RIGHT)
                     val radius = if (round || reported == 0) fallback else reported
-                    top = applyBarInsets(topChrome, top, left, right, shortEdge, radius, settings)
+                    top = applyBarInsets(
+                        topChrome, top, left, right, shortEdge, radius, settings,
+                        scale = topScale,
+                        // 系统真实上报了圆角就必须严格按几何来，不允许为了多显示内容而冒险。
+                        strict = round || reported > 0,
+                    )
                 }
                 if (bottomChrome != null) {
                     val reported = roundedCornerRadius(insets, RoundedCorner.POSITION_BOTTOM_LEFT, RoundedCorner.POSITION_BOTTOM_RIGHT)
@@ -270,6 +277,8 @@ object WatchUi {
                         radius,
                         settings,
                         useContentPadding = bottomChromeContentPadding,
+                        scale = bottomScale,
+                        strict = round || reported > 0,
                     )
                 }
             }
@@ -308,10 +317,23 @@ object WatchUi {
         radius: Int,
         settings: WatchDisplaySettings,
         useContentPadding: Boolean = false,
+        scale: Float = 1f,
+        strict: Boolean = true,
     ): Int {
-        val safeVertical = WatchDisplayGeometry.barVerticalInset(vertical, shortEdge, radius, settings.verticalPercent < 0)
+        val s = scale.coerceIn(0f, 1f)
+        // 自动下限（13% 短边 / 30% 圆角半径）同样吃收紧系数：
+        // 旧版只缩放传入的 vertical，下限会把顶/底栏重新推回原位，等于没改。
+        val base = WatchDisplayGeometry.barVerticalInset(
+            vertical, shortEdge, radius, settings.verticalPercent < 0,
+        )
+        val safeVertical = if (strict) base else (base * s).roundToInt().coerceAtLeast(dp(bar.context, 8f))
         val params = bar.layoutParams as? ViewGroup.MarginLayoutParams ?: return safeVertical
-        val arcInset = WatchDisplayGeometry.cornerSideInset(radius, safeVertical)
+        // 收紧时把「假想圆角半径」按同一系数缩放：cornerSideInset 对 r/v 是齐次的，
+        // 这样顶/底栏在假想圆弧里的相对位置不变，左右内收同步收窄（内容区反而变宽），
+        // 而不会出现「上下收一点、左右被圆角挤成两条窄栏」。
+        // 仅在系统未上报真实圆角（非 strict）时启用，真实圆角一律严格按几何来。
+        val effectiveRadius = if (strict) radius else (radius * s).roundToInt()
+        val arcInset = WatchDisplayGeometry.cornerSideInset(effectiveRadius, safeVertical)
         val side = if (settings.horizontalPercent < 0 && arcInset > 0) arcInset + dp(bar.context, 2f) else 0
         val extra = (side - left).coerceAtLeast(0)
         val extraRight = (side - right).coerceAtLeast(0)

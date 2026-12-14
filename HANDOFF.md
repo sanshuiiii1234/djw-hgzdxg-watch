@@ -60,7 +60,7 @@ git push mine main
 ## 三、当前状态
 
 - **最后提交**：A 端「修复个性化照片背景不显示」（本轮提交，见五·C 日志）；此前 A 端 `v2.21.0-beta` 个性化外观、B 端 `v2.20.0-beta` 液态玻璃样张
-- **当前版本**：`2.21.2-beta` / versionCode 84（A 端本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它；最新预发布为 2.21.2-beta）
+- **当前版本**：`2.22.2-beta` / versionCode 87（本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它）
 - **本轮特性**：修复「已启用照片背景但页面仍纯黑」——根因是 `PersonalBackgroundLayer.install` 把照片铺在 window 背景，被页面根布局 `@color/bg` + `PageAnim.ensureOpaque` 给 content 容器填的 `@color/bg` + `mineContent` 不透明底三层盖住；改为铺在 `android.R.id.content` 内容容器层 + 页面根布局临时置透明（原背景可还原）+ 三套 `activity_main` 去掉 `mineContent` 底色。详见 `PROJECT.md` §2.2·C
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
@@ -302,3 +302,4 @@ git remote set-url mine https://<TOKEN>@github.com/sanshuiiii1234/djw-hgzdxg-wat
 | A | 22:20 | 工作后 | ✅ 已同步 | 下载多线路并发竞速完成：升 `2.21.2-beta`/84、586 单测全过、签名一致、发布预发布版；提交已推 `main` |
 | B | 22:55 | 工作后 | ✅ 待复检 | 三档视觉风格（0原生/1透明玻璃/2高斯模糊占位）完成并升 2.22.0-beta；透明玻璃改低透明度可透出自定义照片，首页搜索框/底栏/头图跟随切换；提交 `10139bd` 已推 `main`，发布 Release 481811058（APK 25,898,819B + SHA256SUMS 已上传、镜像可见、签名指纹 33:B2:1E…0D:17:60 一致）；风格高斯模糊暂未实现，等用户确认玻璃风格后再做 |
 | B | 23:30 | 工作后 | ✅ 待复检 | 按实测反馈修三项并升 2.22.1-beta：播放页留白改通透玻璃（新增 glassLetterbox 层 + shutter 透明）、设置页分组卡片接入玻璃（style 打 tag_glass_block 标记 + applyGlassToBlocks 遍历，基类统一覆盖）、首页上下安全留白收紧（topScale 0.65 / bottomScale 0.85，侧向内收同步重算）；提交 `91e713c` 已推 `main`，发布 Release 481862431（APK 21,615,460B + SHA256SUMS 已上传、镜像可见、签名指纹 33:B2:1E…0D:17:60 一致） |
+| B | 00:20 | 工作后 | ✅ 待复检 | 按用户录屏逐帧定位两项问题并升 2.22.2-beta：① **转场闪黑**——新页面头 8~12 帧无照片背景/玻璃（卡片深色不透明），根因是每页 onCreate 异步读 DataStore + 解码 1600px 照片；新增 `PersonalLookCache` 进程级预热，`WatchDisplayActivity`/`MainActivity`/`PlayerActivity` 改同步读缓存，首帧即带背景与玻璃；② **掉帧**——新增 `GlassTicker` 全局单帧节拍（共享相位、约 20fps、同屏最多 4 张流动），静态层 Bitmap 缓存、照片背景整块预渲染，转场/列表滑动/退后台自动暂停；③ **首页上下留白**——`applyBarInsets` 的自动下限与假想圆角半径同吃 `topScale/bottomScale`（首页 0.5/0.55），旧版只缩 preferred.top 被下限顶回等于没改；590 单测 0 失败、`assembleRelease` 成功、签名 33:B2:1E…0D:17:60、SHA `150fcbc7…fc0c67`、18,496,605 B |

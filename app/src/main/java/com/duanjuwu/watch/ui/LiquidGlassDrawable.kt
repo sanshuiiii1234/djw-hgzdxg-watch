@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.duanjuwu.watch.ui
 
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
@@ -15,7 +16,6 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
-import android.view.Choreographer
 import android.view.View
 import com.duanjuwu.watch.R
 import kotlin.math.cos
@@ -35,25 +35,31 @@ import kotlin.math.sin
  *  4. 斜向扫过的流光带 —— 「实时渲染」的主要动效；
  *  5. 1dp 渐变描边 —— 玻璃边缘的高光。
  *
- * 动效由 [Choreographer] 按真实帧时间自驱（同 [WatchMotion]），绕开手表 ROM
- * 把 animator_duration_scale 置 0 导致 ValueAnimator 瞬间跳终态的问题；
- * 并且遵守「显示与交互 → 过渡效果」开关：关闭后停在静态玻璃，不再逐帧重绘。
+ * ## 性能（2.22.2-beta 重做）
+ * 旧实现每帧重画 5 层（4 个渐变 shader + clipPath + 旋转），且每个实例自驱 Choreographer，
+ * 设置页 6 张卡片同屏时一帧 6 次重画整页 —— 手表上明显掉帧。现在：
+ *  - **静态层缓存**：底色 + 顶部柔光 + 边缘描边只在尺寸变化时画一次，存成 Bitmap，
+ *    之后每帧只 `drawBitmap`；只有流光带与漂移光斑逐帧（各 1 次绘制）。
+ *  - **全局节拍**：[GlassTicker] 一个回调驱动全部实例，共享相位；
+ *    同屏超过 [GlassTicker.MAX_ANIMATED] 张时其余保持静态玻璃。
+ *  - **场景闸门**：转场 / 列表滚动 / 退后台时暂停逐帧，把帧预算让给动画。
  *
- * 通过 [applyLiquidGlass] 直接替换 View 的 background，不需要改布局结构。
+ * 不用 ValueAnimator：手表 ROM 常把 animator_duration_scale 置 0。
+ * 通过 [applyLiquidGlass] / [applyGlassStyle] 直接替换 View 的 background，不改布局结构。
  */
 class LiquidGlassDrawable(
     private val density: Float,
-    private val radiusPx: Float,
-) : Drawable(), Choreographer.FrameCallback {
+    val radiusPx: Float,
+) : Drawable() {
 
-    private val basePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val glossPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val staticPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val bandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 1.2f * density
     }
+    private val buildPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
 
     private val path = Path()
     private val rimPath = Path()
@@ -61,74 +67,46 @@ class LiquidGlassDrawable(
     private val bandMatrix = Matrix()
     private val glowMatrix = Matrix()
 
-    private var baseShader: Shader? = null
-    private var glossShader: Shader? = null
     private var bandShader: Shader? = null
-    private var rimShader: Shader? = null
     private var glowShader: Shader? = null
+
+    /** 静态层（底 + 柔光 + 描边）缓存；尺寸/风格变化才重建。 */
+    private var staticLayer: Bitmap? = null
+    private var staticLayerKey: Int = 0
 
     private var w = 0f
     private var h = 0f
     private var bandW = 0f
+    private var left = 0f
+    private var top = 0f
 
-    private var running = false
     private var visible = false
-    private var startNs = 0L
-    private var lastDrawNs = 0L
-    /** 0..1，流光周期进度；关闭动效时停在 0.34（一段最好看的中段）。 */
-    private var phase = 0.34f
     private var alphaValue = 255
+
+    /** 当前实例是否在 GlassTicker 的动画名单里（超预算时为 false，只画静态层）。 */
+    private var animated = false
 
     override fun onBoundsChange(bounds: Rect) {
         super.onBoundsChange(bounds)
         w = bounds.width().toFloat()
         h = bounds.height().toFloat()
         if (w <= 0f || h <= 0f) return
-
-        val l = bounds.left.toFloat()
-        val t = bounds.top.toFloat()
-        val r = bounds.right.toFloat()
-        val b = bounds.bottom.toFloat()
+        left = bounds.left.toFloat()
+        top = bounds.top.toFloat()
+        val right = bounds.right.toFloat()
+        val bottom = bounds.bottom.toFloat()
         val rad = radiusPx.coerceAtMost(min(w, h) / 2f)
 
         path.reset()
-        rectF.set(l, t, r, b)
+        rectF.set(left, top, right, bottom)
         path.addRoundRect(rectF, rad, rad, Path.Direction.CW)
 
         val inset = rimPaint.strokeWidth / 2f
         rimPath.reset()
-        rectF.set(l + inset, t + inset, r - inset, b - inset)
+        rectF.set(left + inset, top + inset, right - inset, bottom - inset)
         rimPath.addRoundRect(rectF, (rad - inset).coerceAtLeast(0f), (rad - inset).coerceAtLeast(0f), Path.Direction.CW)
 
-        // 风格 1/2 走「通透玻璃」：底色 alpha 大幅降低，让背后的自定义照片透出来。
-        // 风格 0 理论上不会挂本 Drawable（调用点已跳过），这里仍给一个偏不透明的兜底。
-        val blur = PersonalGlassMode.blurEnabled
-        val baseTop = if (blur) 0x4D else 0x54
-        val baseMid = if (blur) 0x38 else 0x30
-        val baseBot = if (blur) 0x59 else 0x46
-        baseShader = LinearGradient(
-            0f, t, 0f, b,
-            intArrayOf(
-                Color.argb(baseTop, 0x24, 0x25, 0x29),
-                Color.argb(baseMid, 0x18, 0x19, 0x1C),
-                Color.argb(baseBot, 0x10, 0x10, 0x12),
-            ),
-            floatArrayOf(0f, 0.45f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        // 顶部柔光：通透态更亮一点，玻璃边缘的折射感更强
-        val glossTop = if (blur) 0x3D else 0x4A
-        glossShader = LinearGradient(
-            0f, t, 0f, t + h * 0.55f,
-            intArrayOf(
-                Color.argb(glossTop, 0xFF, 0xFF, 0xFF),
-                Color.argb(0x10, 0xFF, 0xFF, 0xFF),
-                Color.argb(0x00, 0xFF, 0xFF, 0xFF),
-            ),
-            floatArrayOf(0f, 0.45f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        // 斜向流光带（暖白，宽度约 40% 卡宽）
+        // 斜向流光带（暖白，宽度约 42% 卡宽）
         bandW = max(1f, w * 0.42f)
         bandShader = LinearGradient(
             0f, 0f, bandW, 0f,
@@ -136,17 +114,6 @@ class LiquidGlassDrawable(
                 Color.argb(0x00, 0xFF, 0xFF, 0xFF),
                 Color.argb(0x30, 0xFF, 0xF4, 0xD8),
                 Color.argb(0x00, 0xFF, 0xFF, 0xFF),
-            ),
-            floatArrayOf(0f, 0.5f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        // 边缘描边：左上最亮，右下回一点光
-        rimShader = LinearGradient(
-            l, t, r, b,
-            intArrayOf(
-                Color.argb(0x8C, 0xFF, 0xFF, 0xFF),
-                Color.argb(0x1A, 0xFF, 0xFF, 0xFF),
-                Color.argb(0x38, 0xFF, 0xFF, 0xFF),
             ),
             floatArrayOf(0f, 0.5f, 1f),
             Shader.TileMode.CLAMP,
@@ -161,31 +128,102 @@ class LiquidGlassDrawable(
             floatArrayOf(0f, 1f),
             Shader.TileMode.CLAMP,
         )
+        rebuildStaticLayer()
         invalidateSelf()
     }
+
+    /**
+     * 静态层：玻璃底 + 顶部柔光 + 边缘描边。只在 bounds 或风格变化时跑一次，
+     * 之后每帧只是 `drawBitmap`，把逐帧成本从 3 次渐变绘制降到 1 次贴图。
+     */
+    private fun rebuildStaticLayer() {
+        // 不 recycle：上一张可能仍被 RenderThread 持有，交给 GC 更安全。
+        staticLayer = null
+        if (w <= 0f || h <= 0f) return
+        val key = styleKey()
+        staticLayerKey = key
+        val widthPx = w.toInt().coerceAtLeast(1)
+        val heightPx = h.toInt().coerceAtLeast(1)
+        // 过大卡片不缓存（避免大图占内存），退回逐帧直画。
+        if (widthPx.toLong() * heightPx.toLong() > MAX_STATIC_LAYER_PX) return
+        val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.translate(-left, -top)
+
+        val blur = PersonalGlassMode.blurEnabled
+        // 风格 1/2 走「通透玻璃」：底色 alpha 大幅降低，让背后的自定义照片透出来。
+        val baseTop = if (blur) 0x4D else 0x54
+        val baseMid = if (blur) 0x38 else 0x30
+        val baseBot = if (blur) 0x59 else 0x46
+        buildPaint.shader = LinearGradient(
+            0f, top, 0f, top + h,
+            intArrayOf(
+                Color.argb(baseTop, 0x24, 0x25, 0x29),
+                Color.argb(baseMid, 0x18, 0x19, 0x1C),
+                Color.argb(baseBot, 0x10, 0x10, 0x12),
+            ),
+            floatArrayOf(0f, 0.45f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawPath(path, buildPaint)
+
+        // 顶部柔光：通透态更亮一点，玻璃边缘的折射感更强
+        val glossTop = if (blur) 0x3D else 0x4A
+        buildPaint.shader = LinearGradient(
+            0f, top, 0f, top + h * 0.55f,
+            intArrayOf(
+                Color.argb(glossTop, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x10, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x00, 0xFF, 0xFF, 0xFF),
+            ),
+            floatArrayOf(0f, 0.45f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawPath(path, buildPaint)
+
+        // 边缘描边：左上最亮，右下回一点光
+        rimPaint.shader = LinearGradient(
+            left, top, left + w, top + h,
+            intArrayOf(
+                Color.argb(0x8C, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x1A, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x38, 0xFF, 0xFF, 0xFF),
+            ),
+            floatArrayOf(0f, 0.5f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawPath(rimPath, rimPaint)
+        staticLayer = bitmap
+    }
+
+    private fun styleKey(): Int = PersonalGlassMode.style
 
     override fun draw(canvas: Canvas) {
         val bounds = bounds
         // 原生风格下不该挂本 Drawable；即使残留也直接透出原背景，不画玻璃。
         if (!PersonalGlassMode.glassEnabled) return
         if (w <= 0f || h <= 0f || bounds.isEmpty) return
-        ensureAnimating()
+        if (staticLayerKey != styleKey()) rebuildStaticLayer()
 
-        basePaint.alpha = alphaValue
-        glossPaint.alpha = alphaValue
+        val live = GlassTicker.animationsEnabled() && !GlassTicker.holding && isGlassActive()
+        animated = live
+        if (live) GlassTicker.register(this)
+
+        // 1) 静态层（底 + 柔光 + 描边）：贴图
+        val layer = staticLayer
+        if (layer != null && !layer.isRecycled) {
+            staticPaint.alpha = alphaValue
+            canvas.drawBitmap(layer, left, top, staticPaint)
+        } else {
+            drawStaticFallback(canvas)
+        }
+        if (!live) return
+
         glowPaint.alpha = alphaValue
         bandPaint.alpha = alphaValue
-        rimPaint.alpha = alphaValue
+        val phase = GlassTicker.phase
 
-        // 1) 玻璃底
-        basePaint.shader = baseShader
-        canvas.drawPath(path, basePaint)
-
-        // 2) 顶部柔光
-        glossPaint.shader = glossShader
-        canvas.drawPath(path, glossPaint)
-
-        // 3) 漂移光斑：沿小椭圆缓慢移动，给「液体」的感觉
+        // 2) 漂移光斑：沿小椭圆缓慢移动，给「液体」的感觉
         val ang = phase * TWO_PI
         val gx = bounds.left + w * (0.24f + 0.06f * sin(ang))
         val gy = bounds.top + h * (0.20f + 0.06f * cos(ang))
@@ -194,7 +232,7 @@ class LiquidGlassDrawable(
         glowPaint.shader = glowShader
         canvas.drawPath(path, glowPaint)
 
-        // 4) 斜向扫过的流光带
+        // 3) 斜向扫过的流光带
         canvas.save()
         canvas.clipPath(path)
         canvas.rotate(-18f, bounds.exactCenterX(), bounds.exactCenterY())
@@ -211,53 +249,54 @@ class LiquidGlassDrawable(
             bandPaint,
         )
         canvas.restore()
+    }
 
-        // 5) 边缘高光描边
-        rimPaint.shader = rimShader
+    /** 超大卡片不缓存静态层时的逐帧兜底（仅底 + 柔光 + 描边）。 */
+    private fun drawStaticFallback(canvas: Canvas) {
+        val blur = PersonalGlassMode.blurEnabled
+        val baseTop = if (blur) 0x4D else 0x54
+        val baseMid = if (blur) 0x38 else 0x30
+        val baseBot = if (blur) 0x59 else 0x46
+        buildPaint.alpha = alphaValue
+        buildPaint.shader = LinearGradient(
+            0f, top, 0f, top + h,
+            intArrayOf(
+                Color.argb(baseTop, 0x24, 0x25, 0x29),
+                Color.argb(baseMid, 0x18, 0x19, 0x1C),
+                Color.argb(baseBot, 0x10, 0x10, 0x12),
+            ),
+            floatArrayOf(0f, 0.45f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawPath(path, buildPaint)
+        rimPaint.alpha = alphaValue
+        rimPaint.shader = LinearGradient(
+            left, top, left + w, top + h,
+            intArrayOf(
+                Color.argb(0x8C, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x1A, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x38, 0xFF, 0xFF, 0xFF),
+            ),
+            floatArrayOf(0f, 0.5f, 1f),
+            Shader.TileMode.CLAMP,
+        )
         canvas.drawPath(rimPath, rimPaint)
     }
 
-    // ------------------------------------------------------------ 动效驱动
-
-    private fun animationsEnabled(): Boolean =
-        PersonalGlassMode.glassEnabled && PageAnim.transitionsEnabled && PersonalGlassMode.liveEnabled
-
-    private fun ensureAnimating() {
-        if (running || !visible || !animationsEnabled()) return
+    /** 是否值得继续逐帧：宿主 View 必须挂载且可见。 */
+    fun isGlassActive(): Boolean {
+        if (!visible) return false
         val cb = callback
-        if (cb is View && (!cb.isAttachedToWindow || !cb.isShown)) return
-        running = true
-        startNs = 0L
-        Choreographer.getInstance().postFrameCallback(this)
-    }
-
-    override fun doFrame(frameTimeNanos: Long) {
-        if (!running) return
-        val cb = callback
-        if (!visible || !animationsEnabled() ||
-            (cb is View && (!cb.isAttachedToWindow || !cb.isShown))
-        ) {
-            running = false
-            return
-        }
-        if (startNs == 0L) startNs = frameTimeNanos
-        val elapsedMs = (frameTimeNanos - startNs) / 1_000_000f
-        phase = (elapsedMs % PERIOD_MS) / PERIOD_MS
-        // 手表上限制到约 30fps，省电也够顺滑
-        if (lastDrawNs == 0L || frameTimeNanos - lastDrawNs >= FRAME_NS) {
-            lastDrawNs = frameTimeNanos
-            invalidateSelf()
-        }
-        Choreographer.getInstance().postFrameCallback(this)
+        if (cb is View) return cb.isAttachedToWindow && cb.isShown
+        return cb != null
     }
 
     override fun setVisible(visible: Boolean, restart: Boolean): Boolean {
         val changed = super.setVisible(visible, restart)
         this.visible = visible
-        if (visible) {
-            ensureAnimating()
-        } else {
-            running = false
+        if (!visible) {
+            animated = false
+            GlassTicker.unregister(this)
         }
         return changed
     }
@@ -285,9 +324,9 @@ class LiquidGlassDrawable(
     }
 
     private companion object {
-        const val PERIOD_MS = 3600f
-        const val FRAME_NS = 33_000_000L
         const val TWO_PI = 6.2831855f
+        /** 静态层缓存上限（px）：约 720x720，超出不缓存。 */
+        const val MAX_STATIC_LAYER_PX = 520_000L
     }
 }
 
@@ -306,17 +345,21 @@ fun View.applyLiquidGlass(radiusDp: Float) {
  * - 风格 1/2（玻璃）：挂上液态玻璃 Drawable。
  *
  * 用 View tag 记住原始背景的初始状态，避免重复调用时把「玻璃」当成原背景保存下来。
+ * 已经是玻璃且圆角一致时不重复 new，避免每次 onResume 都重建静态层。
  */
 fun View.applyGlassStyle(radiusDp: Float, originalResId: Int) {
     val tagKey = R.id.tag_original_background
     if (getTag(tagKey) == null) {
         setTag(tagKey, androidx.core.content.ContextCompat.getDrawable(context, originalResId))
     }
-    background = if (PersonalGlassMode.glassEnabled) {
+    if (PersonalGlassMode.glassEnabled) {
         val d = resources.displayMetrics.density
-        LiquidGlassDrawable(d, radiusDp * d)
+        val existing = background as? LiquidGlassDrawable
+        if (existing != null && kotlin.math.abs(existing.radiusPx - radiusDp * d) < 0.5f) return
+        background = LiquidGlassDrawable(d, radiusDp * d)
     } else {
-        getTag(tagKey) as? android.graphics.drawable.Drawable
+        val original = getTag(tagKey) as? android.graphics.drawable.Drawable
+        if (original != null && background !== original) background = original
     }
 }
 

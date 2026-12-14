@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.duanjuwu.watch.ui
+
+import android.content.Context
+import android.graphics.Bitmap
+import com.duanjuwu.watch.data.SettingsStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import java.io.File
+
+/**
+ * 个性化外观的进程级缓存：风格 / 照片 / 两个开关只读一次，之后各页面**同步**取用。
+ *
+ * 为什么需要（2.22.2-beta）：旧实现每个页面 onCreate / onResume 都起协程读 DataStore、
+ * 再解码一次 1600px 的照片，然后才把背景与玻璃挂上去。结果是页面转场动画已经开始播放，
+ * 背景和玻璃才姗姗来迟——录屏里表现为「新页面先黑几帧、卡片是深色不透明，随后照片和玻璃
+ * 才突然出现」，也就是用户说的「开启透明玻璃后过渡动画/交互有 bug」。
+ *
+ * 现在：
+ *  - [warm] 在 Application 启动时预热一次（读 DataStore + 解码照片）；
+ *  - 页面进入时 [snapshot] 同步读缓存，背景与玻璃在首帧就位；
+ *  - 个性化页改设置后调用 [invalidate] / [update]，返回上一页即时生效。
+ */
+object PersonalLookCache {
+
+    /** 一次完整的外观快照。 */
+    data class Snapshot(
+        val style: Int,
+        val path: String,
+        val glassForeground: Boolean,
+        val live: Boolean,
+        val bitmap: Bitmap?,
+    ) {
+        val glassEnabled: Boolean
+            get() = style == PersonalGlassMode.STYLE_GLASS || style == PersonalGlassMode.STYLE_BLUR
+
+        /** 是否需要铺照片：只有玻璃风格且选过照片。 */
+        val hasPhoto: Boolean get() = bitmap != null
+    }
+
+    @Volatile
+    private var style: Int = PersonalGlassMode.STYLE_ORIGINAL
+
+    @Volatile
+    private var path: String = ""
+
+    @Volatile
+    private var glassForeground: Boolean = true
+
+    @Volatile
+    private var live: Boolean = true
+
+    @Volatile
+    private var bitmap: Bitmap? = null
+
+    /** 缓存是否已填充；未填充时页面仍走异步兜底。 */
+    @Volatile
+    var ready: Boolean = false
+        private set
+
+    /** 同步快照；未预热时返回 null（调用方走异步兜底）。 */
+    fun snapshot(): Snapshot? {
+        if (!ready) return null
+        val s = style
+        return Snapshot(
+            style = s,
+            path = path,
+            glassForeground = glassForeground,
+            live = live,
+            bitmap = if (PersonalGlassMode.glassEnabled) bitmap else null,
+        )
+    }
+
+    /**
+     * 读一次 DataStore 并（必要时）解码照片，刷新缓存。
+     * 照片解码放 IO 线程；重复调用时若文件未变则复用已解码的 Bitmap。
+     */
+    suspend fun warm(context: Context, settings: SettingsStore) {
+        val s = settings.visualStyle.first()
+        val p = settings.personalBgPath.first()
+        val fg = settings.personalGlassForeground.first()
+        val lv = settings.personalLiveGlass.first()
+        val decoded = if (PersonalGlassMode.glassEnabledFor(s) && p.isNotBlank()) {
+            withContext(Dispatchers.IO) { PersonalBackground.decode(context) }
+        } else {
+            null
+        }
+        style = s
+        path = p
+        glassForeground = fg
+        live = lv
+        bitmap = decoded
+        ready = true
+    }
+
+    /** 个性化页改了设置后直接写缓存，返回上一页无需再读盘。 */
+    fun update(style: Int, path: String, glassForeground: Boolean, live: Boolean, bitmap: Bitmap?) {
+        this.style = style
+        this.path = path
+        this.glassForeground = glassForeground
+        this.live = live
+        this.bitmap = bitmap
+        ready = true
+    }
+
+    /** 只换照片（选图 / 清除后）。 */
+    fun updatePhoto(path: String, bitmap: Bitmap?) {
+        this.path = path
+        this.bitmap = bitmap
+        ready = true
+    }
+
+    /** 清空缓存，下次 [warm] 重读。 */
+    fun invalidate() {
+        ready = false
+    }
+
+    /** 照片文件是否存在（个性化页状态展示用）。 */
+    fun photoFile(context: Context): File = PersonalBackground.file(context)
+}
