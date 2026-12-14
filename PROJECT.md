@@ -2,7 +2,7 @@
 
 > **这是两个 WorkBuddy 共享的唯一权威资料源。** 任何资料/方案/数据的变更，都必须 commit + push 到 `main`，对方 pull 后生效。**禁止把改动只留在本地**（详见 `HANDOFF.md` 的同步铁律）。
 >
-> 最后整理：2026-12-14 · 对应版本 v2.19.9-beta · 整理方：B 端（已屏蔽剧管理 + 热度项修复）
+> 最后整理：2026-12-14 · 对应版本 v2.21.0-beta · 整理方：A 端（个性化照片背景 + 全局玻璃覆盖）
 
 ---
 
@@ -15,7 +15,7 @@
 | 应用名 / 定位 | 短剧屋（红果短剧手表版，非官方开源客户端） |
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.duanjuwu.watch`（2026-12-14 由 `com.hongguo.watch` 迁移，`namespace` 与 `applicationId` 已统一） |
-| 当前版本 | v2.19.9-beta / versionCode 80（**预发布**；线上正式版 v2.12.0 / code 56，`releases/latest` 仍指向它） |
+| 当前版本 | v2.21.0-beta / versionCode 82（**预发布**；线上正式版 v2.12.0 / code 56，`releases/latest` 仍指向它） |
 | 上游项目 | `jiabenguiyin/hongguo-watch`（原作者 张の梦想，GPL-3.0）；独立化计划见 `docs/independence/README.md` |
 | 短剧屋更新群 | QQ 1139828358（本分支安装包只在此 + GitHub Releases 发布） |
 | 上游交流群 | QQ 1130845653（原作者维护，与短剧屋无关） |
@@ -51,6 +51,15 @@
 - **列数自适应**：首页海报 `homePosterSpan`、瀑布 `waterfallSpan` 按档位取值（大屏 4/3，标准 3/2，手表·圆屏 2/2），替换原硬编码常量。
 - **关键修复**：`WatchDisplaySettings.withDisplayResources` 原来用空 `Configuration()`，手动缩放后会丢失 round/uiMode/orientation，导致档位与资源选择错乱；改为从当前 configuration 派生。
 - ⚠️ 资源限定符优先级：`sw`/`w` 高于 `round` 高于 `uiMode`。圆形 WearOS 表会被 `layout-round` 承接（`round` > `uiMode`），方形 WearOS 走默认布局。
+
+### 2.2·C 个性化外观与全局玻璃（v2.21.0-beta 起）
+- **入口**：设置 → 显示与交互 → 「个性化」（`PersonalizationActivity`），选相册照片 / 恢复纯黑 / 前景玻璃开关 / 实时渲染开关。三套设置页 layout（默认、round、sw600dp）均已加该入口。
+- **照片本地化**（`ui/PersonalBackground.kt`）：`OpenDocument("image/*")` 选图 → 按最长边 1600px 算 `inSampleSize`（纯函数 `sampleSize`）→ 压缩 JPEG(82) 原子写入 `filesDir/personal_bg.jpg`，避免 content URI 重启失效；存本地绝对路径于 DataStore（`personal_bg_path`，空串=未启用）。
+- **全局注入**（`WatchDisplayActivity.onContentChanged` + `onResume`）：15 个页面全继承该基类，一处覆盖全局。`PersonalBackgroundLayer.install` 把照片铺到 window 背景（`PhotoBackdropDrawable`：centerCrop + 上/下深中间浅的暗色 scrim，保证白字/金标可读）；从个性化页返回时 `onResume` 即时刷新。
+- **玻璃前景描边字**（`ui/GlassForeground.kt`）：有照片且开关开时，递归视图树给 TextView 叠 `setShadowLayer` 暗描边（跳过 EditText），原始 shadow 记 WeakHashMap 可幂等还原/关闭；半径/颜色为纯函数（`strokeRadiusPx`/`strokeColor`）并单测。纯黑背景自动停用。
+- **实时渲染开关**：`PersonalGlassMode.liveEnabled` 由 DataStore 注入，`LiquidGlassDrawable.animationsEnabled` 改为 `PageAnim.transitionsEnabled && liveEnabled`——实时流光可独立关闭，仍受「过渡效果」总开关约束。
+- **存储键**（data/SettingsStore.kt）：`personal_bg_path` / `personal_glass_foreground`(默认开) / `personal_live_glass`(默认开)。
+- ⚠️ 性能：照片背景 + 描边遍历对弱手表有成本；实时流光可在个性化页单独关，关掉即静态玻璃。描边只作用于 TextView，不改布局结构。
 
 ### 2.3 播放与画质
 - 双内核：Media3 / IJK + FFmpeg；软解/硬解可选；双击播停、0.75–2 倍速、长按 2x、进度/亮度/音量手势、双指缩放、防误触锁定。
@@ -122,10 +131,10 @@
 | 项 | 值 |
 |---|---|
 | 最新正式版 | **`v2.12.0`**「正式版：新图标、全局动效、更新通道」，发布 2026-12-13（`releases/latest` 指向它） |
-| 最新预发布 | `v2.20.0-beta`「液态玻璃样张」，发布 2026-12-14（Release id 481673161）；此前 `v2.19.9-beta` 恢复屏蔽剧立刻生效、`v2.19.8-beta` 已屏蔽管理、`v2.19.7-beta` 撤销、`v2.19.6-beta` 不感兴趣 |
-| 资产 | `hongguo-watch-2.20.0-beta-universal.apk`，25,846,702 B（含 armeabi-v7a + arm64-v8a） |
-| 本地交付 APK | `/workspace/短剧屋-2.20.0-beta-液态玻璃样张.apk`，25,846,702 B（另有 v2.19.0-beta、v2.18.0-beta、v2.12.0 正式版） |
-| SHA-256 | `762508645303751de96decc605b7975ff13bae23f2d300b29d250b11ddade7b0`（2.20.0-beta 资产） |
+| 最新预发布 | `v2.21.0-beta`「个性化外观：照片背景 + 全局玻璃描边字」，发布 2026-12-14（A 端；Release id 待回填）；此前 `v2.20.0-beta` 液态玻璃样张、`v2.19.9-beta` 恢复屏蔽剧立刻生效 |
+| 资产 | `hongguo-watch-2.21.0-beta-universal.apk`，18,486,793 B（含 armeabi-v7a + arm64-v8a） |
+| 本地交付 APK | `/workspace/短剧屋-v2.21.0-beta-个性化玻璃.apk`，18,486,793 B（另有 v2.20.0-beta、v2.19.0-beta、v2.12.0 正式版） |
+| SHA-256 | `1f8fcead1552fff3c93d8f8c05211ab410744bf30610bdc6049e5f477d8f04ab`（2.21.0-beta 资产） |
 | 签名指纹 SHA-256 | `33:B2:1E:34:D8:19:88:2B:C0:77:D9:0F:FF:82:5D:0A:59:F7:D7:C5:C2:FE:E4:2B:0F:DB:86:65:73:0D:17:60` |
 | 签名方案 | Releases/debug/无正式钥的 release 统一用 `signing/debug.keystore`（公开，可覆盖安装）；正式钥走 `WATCH_RELEASE_*` |
 | 校验文件 | 见 Release 资产与本文 SHA-256（dist 为本地临时目录，不入库） |

@@ -109,6 +109,11 @@ class SettingsActivity : WatchDisplayActivity() {
         binding.displaySettingsButton.setOnClickListener {
             startActivity(Intent(this, DisplaySettingsActivity::class.java))
         }
+        binding.personalizationButton.attachPressFeedback()
+        binding.personalizationButton.setOnClickListener {
+            startActivity(Intent(this, PersonalizationActivity::class.java))
+        }
+        refreshPersonalizationStatus()
         binding.timeLockButton.setOnClickListener {
             startActivity(Intent(this, TimeLockActivity::class.java))
         }
@@ -286,6 +291,7 @@ class SettingsActivity : WatchDisplayActivity() {
         binding.displaySettingsStatus.setText(
             if (isDefault) R.string.display_shape_auto else R.string.settings_display_custom,
         )
+        refreshPersonalizationStatus()
         // 设备与屏幕形状入口：显示自动识别的设备/系统结论
         val report = DeviceInfo.collect(this)
         binding.deviceShapeStatus.text = getString(
@@ -349,6 +355,17 @@ class SettingsActivity : WatchDisplayActivity() {
             getString(R.string.settings_hidden_series_none)
         } else {
             getString(R.string.settings_hidden_series_count, count)
+        }
+    }
+
+    /** 个性化背景状态：读 DataStore 里的本地路径，有路径即显示「已启用」。 */
+    private fun refreshPersonalizationStatus() {
+        lifecycleScope.launch {
+            val path = container.settings.personalBgPath.first()
+            binding.personalizationStatus.text = getString(
+                if (path.isNotBlank()) R.string.settings_personalization_on
+                else R.string.settings_personalization_none,
+            )
         }
     }
 

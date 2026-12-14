@@ -4,6 +4,10 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import com.duanjuwu.watch.HongguoWatchApp
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 abstract class WatchDisplayActivity : AppCompatActivity() {
     private lateinit var appliedDisplay: WatchDisplaySettings
@@ -49,11 +53,38 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
             ?.getChildAt(0)?.let { root ->
             WatchUi.applyContentWidth(this, root)
         }
+        applyPersonalLook()
         tryPrepareEnter()
+    }
+
+    /**
+     * 全局注入个性化外观：照片背景 + 玻璃质感描边字。
+     * 所有继承本基类的页面（15 个）都会走这里，一处覆盖全局。
+     * 关闭背景时恢复默认主题背景并还原文字描边，做到可逆。
+     */
+    private fun applyPersonalLook() {
+        lifecycleScope.launch {
+            val settings = (application as? HongguoWatchApp)?.container?.settings ?: return@launch
+            val path = settings.personalBgPath.first()
+            val glassOn = settings.personalGlassForeground.first()
+            val liveOn = settings.personalLiveGlass.first()
+            val bitmap = if (path.isNotBlank()) PersonalBackground.decode(this@WatchDisplayActivity) else null
+            PersonalGlassMode.liveEnabled = liveOn
+            PersonalGlassMode.photoBackgroundActive = bitmap != null
+            PersonalBackgroundLayer.install(this@WatchDisplayActivity, bitmap)
+            // 有照片才把前景转玻璃描边；无照片保持原样，避免纯黑底上多一圈描边。
+            PersonalBackgroundLayer.applyForegroundWhenReady(
+                this@WatchDisplayActivity,
+                enabled = bitmap != null && glassOn,
+                strength = 1f,
+            )
+        }
     }
 
     override fun onResume() {
         super.onResume()
+        // 从个性化设置返回时即时刷新背景/描边（onContentChanged 只在首次 setContentView 走）。
+        applyPersonalLook()
         tryPrepareEnter()
         if (!enterPlayed) {
             enterPlayed = true

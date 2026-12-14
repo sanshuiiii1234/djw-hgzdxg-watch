@@ -26,6 +26,19 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.21.0-beta",
+            date = "2026-12-14",
+            headline = "个性化外观：照片背景 + 全局玻璃描边字",
+            notes = listOf(
+                "设置 → 显示与交互 新增「个性化」：选一张相册照片替代纯黑背景，全 App 15 个页面统一生效",
+                "照片压缩后存进应用私有目录，不上传、重启不失效；可随时一键恢复纯黑",
+                "有照片时全局文字自动转玻璃质感描边（浮在照片上依然清晰），可单独关闭",
+                "液态玻璃从首页三处扩展为全局覆盖；实时流光开关独立可控，仍遵循「过渡效果」总开关",
+                "照片按屏幕 centerCrop 并叠深色渐变，保证白字/金色图标在任意照片上都可读",
+                "含 2.20.0-beta 液态玻璃与之前全部修复",
+            ),
+        ),
+        AppRelease(
             versionName = "2.20.0-beta",
             date = "2026-12-14",
             headline = "液态玻璃样张：实时流光玻璃背景",

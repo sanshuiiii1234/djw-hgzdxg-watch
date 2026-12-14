@@ -648,4 +648,22 @@
     <string name="device_field_buildid">构建编号：%1$s</string>
     <string name="device_yes">是</string>
     <string name="device_no">否</string>
+
+    <!-- 个性化背景 / 液态玻璃 -->
+    <string name="personalization_title">个性化外观</string>
+    <string name="settings_personalization">个性化</string>
+    <string name="settings_personalization_none">未设置</string>
+    <string name="settings_personalization_on">已启用照片背景</string>
+    <string name="personalization_preview_hint">预览：文字将浮在照片上</string>
+    <string name="personalization_pick">选择照片作为背景</string>
+    <string name="personalization_clear">恢复纯黑背景</string>
+    <string name="personalization_glass_fg">前景玻璃描边字</string>
+    <string name="personalization_glass_fg_hint">照片背景上给文字加玻璃质感描边，更清晰；纯黑背景时自动停用</string>
+    <string name="personalization_live">实时渲染流光</string>
+    <string name="personalization_live_hint">玻璃背景逐帧流动，更生动但更耗电；关闭则用静态玻璃，且遵循「过渡效果」总开关</string>
+    <string name="personalization_note">照片会被压缩后保存在应用内部，不会上传。选图后返回任意页面即可看到效果。</string>
+    <string name="personalization_picked">背景已更新</string>
+    <string name="personalization_pick_failed">读取照片失败，请换一张</string>
+    <string name="personalization_cleared">已恢复纯黑背景</string>
+    <string name="personalization_apply">完成</string>
 </resources>

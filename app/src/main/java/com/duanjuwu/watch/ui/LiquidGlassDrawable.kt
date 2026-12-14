@@ -210,7 +210,8 @@ class LiquidGlassDrawable(
 
     // ------------------------------------------------------------ 动效驱动
 
-    private fun animationsEnabled(): Boolean = PageAnim.transitionsEnabled
+    private fun animationsEnabled(): Boolean =
+        PageAnim.transitionsEnabled && PersonalGlassMode.liveEnabled
 
     private fun ensureAnimating() {
         if (running || !visible || !animationsEnabled()) return

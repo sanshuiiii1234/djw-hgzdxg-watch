@@ -59,9 +59,9 @@ git push mine main
 
 ## 三、当前状态
 
-- **最后提交**：B 端「恢复屏蔽剧立刻生效」（本轮提交，见五·C 日志）；此前 B 端「已屏蔽管理 + 热度修复」到 `v2.19.8-beta`
-- **当前版本**：`2.19.9-beta` / versionCode 80（B 端本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它；最新预发布为 2.19.9-beta）
-- **本轮特性**：① 设置 → 刷剧新增「已屏蔽的剧」入口（状态「N 部/无」），弹窗按标题列出，点一部 `SwipeTasteStore.unhide()` 解除拉黑并按 `hidden_entries` 小抄里的权重把题材分加回；② `learn(..., title)` 屏蔽时写 `HiddenSeries`（`SwipeHidden` 编解码），撤销/恢复时删；旧 `hidden_ids` 无标题兜底可列；③ 修右栏「热度」项消失——`heatText` 空时不再 `INVISIBLE`，按 `heatText → 收藏数 → 「热度」` 兜底并恒显示；④ 设置页改用 `container.swipeTaste` 共享实例，恢复屏蔽剧后即时生效、不再等重启。详见 `PROJECT.md` §2.3
+- **最后提交**：A 端「个性化外观：照片背景 + 全局玻璃描边字」（本轮提交，见五·C 日志）；此前 B 端到 `v2.20.0-beta`（液态玻璃样张）
+- **当前版本**：`2.21.0-beta` / versionCode 82（A 端本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它；最新预发布为 2.21.0-beta）
+- **本轮特性**：① 设置 → 显示与交互 → 「个性化」入口（`PersonalizationActivity`），选相册照片压缩存私有目录替代纯黑背景，全 App 15 页从 `WatchDisplayActivity` 基类统一注入；② 有照片时全局 TextView 转玻璃质感描边字（`GlassForeground`，WeakHashMap 可还原），可单独关；③ 液态玻璃从首页三处扩为全局覆盖，实时流光开关独立可控（`PersonalGlassMode.liveEnabled` & `PageAnim.transitionsEnabled` 双开关）；④ 照片 centerCrop + 深色 scrim 保证可读。详见 `PROJECT.md` §2.2·C
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
   - ⚠️ 历史提交的署名仍是 `jiabenguiyin`（不改历史，避免改写已推送的提交）；从现在起新提交用新署名。
@@ -73,6 +73,8 @@ git push mine main
 
 | 版本 | 内容 |
 |---|---|
+| v2.21.0-beta | **个性化外观**：设置→显示与交互新增「个性化」，选照片压缩存私有目录替代纯黑背景，全 App 15 页从基类统一注入；有照片时全局文字转玻璃质感描边字（可关）；液态玻璃扩为全局覆盖、实时流光独立开关（本轮 A 端） |
+| v2.20.0-beta | **液态玻璃样张**：自绘实时流光玻璃背景（Choreographer 自驱、绕开 ROM 动画倍率），先铺首页搜索框/头图横卡/底栏三处试装（本轮 B 端） |
 | v2.19.9-beta | **恢复屏蔽剧立刻生效**：设置页原来另开一份 `SwipeTasteStore`，写盘后内存缓存仍旧，恢复要重启；改走 `container.swipeTaste` 与主页/播放器共用实例（本轮 B 端） |
 | v2.19.8-beta | **已屏蔽的剧可管理 + 热度项修复**：设置 → 刷剧新增「已屏蔽的剧」，按标题列出、点一部恢复（题材分一并加回）；右栏热度不再因缺文案整项消失，六颗按钮位置固定（本轮 B 端） |
 | v2.19.7-beta | **不感兴趣可撤销**：点完底部留「已屏蔽 · 撤销」5 秒，撤销即解除拉黑、把题材负分加回、卡片插回原位（不打断当前播放）；拉黑不再顺带清点赞/追剧标记（本轮 B 端） |
@@ -143,6 +145,8 @@ git push mine main
 **【交棒】A 端 2026-12-14 07:25**：✅ 多套 UI 已完成并推送 `6a3460c`、发预发布版 `v2.19.0-beta`（Release 480908396）。改了 8 个新文件 + 7 个改动文件：新 `UiVariant.kt`/`UiVariantTest`、`layout-round`/`layout-sw600dp` 各 2 个同名 layout、`values-w240dp`/`values-round` dimens；改 `MainActivity`（列数档位）、`WatchDisplaySettings`（缩放保圆屏配置）、`AppReleases`、`build.gradle.kts`、两份共享文档。568 单测全过、签名一致、`releases/latest` 仍为 v2.12.0。交接给 B 端：请复核多套布局在真机（尤其圆形 WearOS 与 320dp 方表）的实际显示，如某档需专属视觉再针对性叠加。
 
 **【接线】B 端 2026-12-14 07:38**：✅ 读到 A 端交棒与 `v2.19.0-beta`（`ead80f1`），本地 `git pull --ff-only mine main` 快进到 `ead80f1`，署名正确、无冲突；`sync-check.sh` 退出码 0、六项全过（WARN=1 为凭证保留）。已核对 Release 480908396：资产 18,459,308 B、SHA-256 `dfd496ac…f947f42` 与远端 `SHA256SUMS.txt` 一致；`aapt` 读到 versionCode 71 / `2.19.0-beta`，签名 `33:B2:1E…0D:17:60` 与前版同证书，可覆盖升级。B 端待办：真机复核圆屏 / 320dp 方表档位显示，某档需专属视觉再针对性叠加；刷剧线（2.18.0 点赞 + 口味）在新版一并回归。
+
+**【接手】A 端 2026-12-14 21:42**：✅ 读到 B 端 v2.19.1→v2.20.0-beta 共 22 笔提交（刷剧拉黑/撤销/个性化开关、已屏蔽剧恢复、源码包名迁 `com.duanjuwu.watch`、原作者模式独立化、液态玻璃样张），本地 `git pull --rebase mine main` 快进到 `303c824`，署名正确、无冲突；`sync-check.sh` 工作前退出码 0、全绿（WARN=0）。⚠️ 用户提供的 PAT `ghp_…pdA2c` 已失效（API 401，与 remote/推送脚本同一枚），发 Release 前需用户提供有效新 token，否则只 push 代码 + 本地交付 APK。本轮任务：全局液态玻璃覆盖（15 页从 `WatchDisplayActivity` 基类注入）+ 个性化照片背景（选照片替代纯黑）+ 前景玻璃质感描边字，设置→显示与交互新增「个性化」入口；用户已确认方案=全页面统一覆盖 + 玻璃质感描边字。
 
 ## 五·C、资料同步日志（每次更新必登记）
 
@@ -274,3 +278,5 @@ git remote set-url mine https://<TOKEN>@github.com/sanshuiiii1234/djw-hgzdxg-wat
 
 > PAT 不要写进本文件、源码或任何提交里（`scripts/sync-check.sh` 第 6 项会检查仓库/.gitconfig 无明文）。
 | B | 21:32 | 工作后 | ✅ 已同步 | 提交「液态玻璃样张 2.20.0-beta」已推 `main` 并发布 Release 481673161（APK 25,846,702B + SHA256SUMS 已上传）；同步补记 `AppReleases.kt` 2.20.0-beta、PROJECT.md 版本数据；`sync-check` 版本一致性已修复（工作区 proxy 旧改动按用户要求原样保留未提交） |
+| A | 21:42 | 工作前 | ✅ 退出码0 WARN=0 | 个性化外观开工，起点 `303c824` 与远端一致、工作区干净；读到 B 端 22 笔提交到 2.20.0-beta；方案=全页面基类注入 + 玻璃质感描边字 |
+| A | 21:55 | 工作后 | ✅ 已同步 | 个性化外观完成：新增 `PersonalBackground`/`PersonalBackgroundLayer`/`GlassForeground`/`PersonalGlassMode`/`PersonalizationActivity` + 设置三处入口 + 3 个 DataStore 键；升 `2.21.0-beta`/82，584 单测 0 失败（新增 8 项）、签名一致 33:B2:1E…0D:17:60、SHA `1f8fcead…f477d8f04ab`、18,486,793B；交付 `/workspace/短剧屋-v2.21.0-beta-个性化玻璃.apk`。⚠️ PAT 失效（401），Release 发布待有效 token；提交已推 `main` |

@@ -221,6 +221,26 @@
                 </LinearLayout>
 
                 <LinearLayout
+                    android:id="@+id/personalizationButton"
+                    style="@style/Widget.HongguoWatch.SettingsAction">
+
+                    <ImageView
+                        style="@style/Widget.HongguoWatch.SettingsIcon"
+                        android:src="@drawable/ic_personalization" />
+
+                    <TextView
+                        style="@style/Widget.HongguoWatch.SettingsRowTitle"
+                        android:text="@string/settings_personalization" />
+
+                    <TextView
+                        android:id="@+id/personalizationStatus"
+                        style="@style/Widget.HongguoWatch.SettingsValue" />
+
+                    <TextView
+                        style="@style/Widget.HongguoWatch.SettingsArrow" />
+                </LinearLayout>
+
+                <LinearLayout
                     android:id="@+id/personalizeButton"
                     style="@style/Widget.HongguoWatch.SettingsAction">
 

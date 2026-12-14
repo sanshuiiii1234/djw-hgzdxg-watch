@@ -113,6 +113,12 @@
             android:screenOrientation="portrait" />
 
         <activity
+            android:name=".ui.PersonalizationActivity"
+            android:theme="@style/Theme.HongguoWatch.Settings"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <activity
             android:name=".ui.DeviceActivity"
             android:theme="@style/Theme.HongguoWatch.Settings"
             android:exported="false"

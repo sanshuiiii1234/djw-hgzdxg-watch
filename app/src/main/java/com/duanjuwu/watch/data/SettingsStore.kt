@@ -52,6 +52,15 @@ class SettingsStore(private val context: Context) {
      */
     private val swipePersonalizeKey = booleanPreferencesKey("swipe_personalize")
     /**
+     * 个性化背景：用户选的照片（已复制进应用私有目录的绝对路径），空串=用纯黑背景。
+     * 只要非空就自动启用照片背景，前景随之转玻璃质感描边字。
+     */
+    private val personalBgPathKey = stringPreferencesKey("personal_bg_path")
+    /** 前景玻璃质感描边字开关；有照片背景时默认开，用户可手动关。 */
+    private val personalGlassForegroundKey = booleanPreferencesKey("personal_glass_foreground")
+    /** 实时渲染开关（流光/漂移光斑逐帧），关闭时用静态玻璃。跟随「过渡效果」默认开。 */
+    private val personalLiveGlassKey = booleanPreferencesKey("personal_live_glass")
+    /**
      * 首页与库共用布局模式（推荐/榜单/分类 + 收藏/历史/离线）：
      * false=三列海报（默认）；true=列表（原列表 UI）。
      * 偏好键沿用 library_layout_classic，避免已有设置丢失。
@@ -87,6 +96,18 @@ class SettingsStore(private val context: Context) {
     /** 刷剧个性化推荐；默认开。 */
     val swipePersonalize: Flow<Boolean> = context.dataStore.data.map {
         it[swipePersonalizeKey] ?: true
+    }
+    /** 个性化背景照片的本地绝对路径；空串表示未设置。 */
+    val personalBgPath: Flow<String> = context.dataStore.data.map {
+        it[personalBgPathKey] ?: ""
+    }
+    /** 前景玻璃质感描边字，默认开。 */
+    val personalGlassForeground: Flow<Boolean> = context.dataStore.data.map {
+        it[personalGlassForegroundKey] ?: true
+    }
+    /** 实时渲染玻璃流光，默认开（仍受「过渡效果」总开关约束）。 */
+    val personalLiveGlass: Flow<Boolean> = context.dataStore.data.map {
+        it[personalLiveGlassKey] ?: true
     }
     /** 默认 480；可选 720 / 1080（手动高清，低配表可能发热/卡顿）。 */
     val maxQuality: Flow<Int> = context.dataStore.data.map {
@@ -160,6 +181,19 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setSwipePersonalize(enabled: Boolean) {
         context.dataStore.edit { it[swipePersonalizeKey] = enabled }
+    }
+
+    /** 设置个性化背景照片路径；传空串即清除背景。 */
+    suspend fun setPersonalBgPath(path: String) {
+        context.dataStore.edit { it[personalBgPathKey] = path }
+    }
+
+    suspend fun setPersonalGlassForeground(enabled: Boolean) {
+        context.dataStore.edit { it[personalGlassForegroundKey] = enabled }
+    }
+
+    suspend fun setPersonalLiveGlass(enabled: Boolean) {
+        context.dataStore.edit { it[personalLiveGlassKey] = enabled }
     }
 
     suspend fun setLibraryLayoutList(listMode: Boolean) {
