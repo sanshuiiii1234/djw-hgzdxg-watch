@@ -21,10 +21,10 @@
 
 | 路径 | 体积 | 判定 | 处置 |
 | --- | --- | --- | --- |
-| `jniLibs/arm64-v8a/libmetasec_ml.so`、`libc++_shared.so` | 4.9 MB | 借用（字节） | S2 删除 |
-| `assets/metasec/` | — | 借用（字节 license/bin） | S2 删除 |
-| `com/bytedance/mobsec/**` | 4 文件 | 借用（反编译残留） | S2 删除 |
-| `ms/bd/c/**` | 同上 | 借用（反编译残留） | S2 删除 |
+| `jniLibs/arm64-v8a/libmetasec_ml.so`、`libc++_shared.so` | 4.9 MB | 借用（字节） | **保留**（S2 可选，按原作者模式） |
+| `assets/metasec/` | — | 借用（字节 license/bin） | **保留**（S2 可选，按原作者模式） |
+| `com/bytedance/mobsec/**` | 4 文件 | 借用（反编译残留） | **保留**（S2 可选，按原作者模式） |
+| `ms/bd/c/**` | 同上 | 借用（反编译残留） | **保留**（S2 可选，按原作者模式） |
 | `assets/comment_emoji/` | 244 KB | 借用（官方贴图） | 换自有表情或回退纯文字 |
 
 ## 第三方依赖（保留，登记许可）

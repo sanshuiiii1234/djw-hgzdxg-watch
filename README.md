@@ -20,13 +20,14 @@ Lightweight short-drama player for Android watches and small-screen devices.
 
 ---
 
-> **关于本分支**
+> **关于本项目**
 >
-> 本仓库是面向紫光展锐 W527 手表的 **短剧屋** 定制分支，基于上游
-> [hongguo-watch](https://github.com/jiabenguiyin/hongguo-watch)（原作者：张の梦想，GPL-3.0）修改，
-> 遵循 GPL-3.0 并保留上游署名与许可声明。
+> 短剧屋是面向紫光展锐 W527 手表与同类小屏设备的红果短剧客户端，由本项目独立维护与发行。
+> 客户端基于上游 [hongguo-watch](https://github.com/jiabenguiyin/hongguo-watch)（原作者：张の梦想，GPL-3.0）二次开发，
+> 遵循 GPL-3.0，保留上游署名与许可声明；播放协议与签名实现参考 `hongguoTV` 等开源项目，来源逐条登记在
+> [`third_party/`](third_party/)。
 >
-> - **短剧屋更新群：QQ 群 1139828358**（本分支的安装包只在这里发布）
+> - **短剧屋更新群：QQ 群 1139828358**（本项目的安装包只在这里和 GitHub Releases 发布）
 > - 上游项目交流群：QQ 群 1130845653（由原作者维护）
 >
 > 两个群互相独立。短剧屋版本的问题请反馈到短剧屋群，不要向上游作者索要本版本。
