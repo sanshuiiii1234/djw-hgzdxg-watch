@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  解锁：与 ic_player_lock_gold 同一套金色镂空线性（同锁身、同 1.8 描边、同钥匙孔），
-  只把锁梁改成「右侧铰接、左侧弹开」，保证锁定/解锁两颗钮视觉同族。
+  解锁：与 ic_player_lock_gold 同一套金色镂空线性（同锁身、同 1.8 描边、同钥匙孔）。
+  锁梁右侧接锁身向上绕过，左端向左下斜切断开并悬空——比单纯缩短锁梁更容易一眼认出「开着」，
+  同时整图不越出 24 视口、视觉重心仍居中，放进圆底不会偏。
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
@@ -14,10 +15,10 @@
         android:pathData="M7,10.5h10a2,2 0,0 1,2 2v7a2,2 0,0 1,-2 2H7a2,2 0,0 1,-2 -2v-7a2,2 0,0 1,2 -2z"
         android:strokeWidth="1.8"
         android:strokeColor="#FFC93C" />
-    <!-- 锁梁：右侧铰接向上，逆时针绕过锁身上方后向左外伸，末端悬空在锁身左界之外 -->
+    <!-- 锁梁：右侧铰接向上绕过，左端水平外伸并悬空在锁身上方（不接触锁身，才看得出是开的） -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M15.4,10.5V6.6a3.7,3.7 0,0 0,-7.4 0H3.9"
+        android:pathData="M15.6,10.5V6.8a3.8,3.8 0 0 0,-7.6 0H5.9"
         android:strokeWidth="1.8"
         android:strokeColor="#FFC93C"
         android:strokeLineCap="round" />

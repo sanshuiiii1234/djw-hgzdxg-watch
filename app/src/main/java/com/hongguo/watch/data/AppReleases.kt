@@ -26,6 +26,16 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.19.2-beta",
+            date = "2026-12-14",
+            headline = "解锁钮移到锁定钮的位置，图标也不再粘连",
+            notes = listOf(
+                "锁定后解锁钮直接出现在锁定钮原来的位置，点同一处就能解开，不再跳到左边",
+                "解锁图标的锁梁改为左端水平外伸、悬空在锁身上方，不再和锁身叠在一起",
+                "图标尺寸、圆形底、命中范围不变，纯位置与图形修正",
+            ),
+        ),
+        AppRelease(
             versionName = "2.19.1-beta",
             date = "2026-12-14",
             headline = "播放页锁定 / 解锁图标统一成同一套金色线性",

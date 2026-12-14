@@ -169,6 +169,9 @@ class PlayerActivity : WatchDisplayActivity() {
     private var chromeSafePad: PlayerChromeInsets.Padding? = null
     /** 锁定且解锁钮可见（可被点按；隐藏后点空白再唤出）。 */
     private var unlockChipVisible = false
+    /** 锁定钮在画面里的矩形（相对 playerRoot）：解锁钮要出现在同一处，避免跳位。 */
+    private val lockChipAnchor = android.graphics.Rect()
+    private var lockChipAnchorValid = false
     /** 递增以作废过期的取流结果（快速切集 / 退后台）。 */
     private var playGeneration = 0
     private var playerForeground = false
@@ -1100,12 +1103,15 @@ class PlayerActivity : WatchDisplayActivity() {
             binding.topBar.paddingBottom,
         )
         applyTopChromeFit(topSidePad)
-        // 解锁芯片靠左：与 midControls 左 padding 对齐
-        (binding.unlockButton.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { lp ->
-            lp.gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
-            lp.marginStart = sidePad
-            lp.marginEnd = 0
-            binding.unlockButton.layoutParams = lp
+        // 解锁芯片的落点：锁定态已按锁定钮实测位置对齐（applyLockChipAnchor），别在这里改回去；
+        // 未锁定时先给默认靠左，作为量不到锚点时的兜底。
+        if (!locked) {
+            (binding.unlockButton.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { lp ->
+                lp.gravity = android.view.Gravity.START or android.view.Gravity.CENTER_VERTICAL
+                lp.marginStart = sidePad
+                lp.marginEnd = 0
+                binding.unlockButton.layoutParams = lp
+            }
         }
         // 状态条只在 chrome 应显示时拉回 VISIBLE；隐藏交给 overlay，避免单独 GONE 卡住。
         syncStatusHudWithChrome()
@@ -1249,6 +1255,8 @@ class PlayerActivity : WatchDisplayActivity() {
         cancelGesture()
         locked = value
         if (locked) {
+            // 先记住锁定钮的位置：解锁钮要长在同一个坑里，点一下同一处才能解开
+            captureLockChipAnchor()
             closeSheets()
             hideControls()
             // 防误触：藏控件、吞手势；画面保持可见；小解锁钮可自动隐藏
@@ -1329,6 +1337,36 @@ class PlayerActivity : WatchDisplayActivity() {
         lm.spanCount = WatchUi.episodeColumns(this)
     }
 
+    /**
+     * 记录锁定钮当前的真实矩形（相对 playerRoot，像素）。
+     * 锁定钮在中区里居中，解锁钮是根布局的浮层，两者默认的「靠左 + 垂直居中」不是同一个点，
+     * 所以锁定时先量一次，解锁钮之后贴到同一位置。
+     */
+    private fun captureLockChipAnchor() {
+        lockChipAnchorValid = false
+        val chip = binding.lockButton
+        if (chip.width <= 0 || chip.height <= 0 || chip.visibility != View.VISIBLE) return
+        val rootLoc = IntArray(2)
+        val chipLoc = IntArray(2)
+        binding.playerRoot.getLocationOnScreen(rootLoc)
+        chip.getLocationOnScreen(chipLoc)
+        val dx = chipLoc[0] - rootLoc[0] - binding.playerRoot.paddingLeft
+        val dy = chipLoc[1] - rootLoc[1] - binding.playerRoot.paddingTop
+        lockChipAnchor.set(dx, dy, dx + chip.width, dy + chip.height)
+        lockChipAnchorValid = dx >= 0 && dy >= 0
+    }
+
+    /** 解锁钮贴到锁定钮原来的位置；量不到（控件已隐藏/未布局）就保持默认靠左居中。 */
+    private fun applyLockChipAnchor() {
+        val lp = binding.unlockButton.layoutParams as? android.widget.FrameLayout.LayoutParams ?: return
+        if (!lockChipAnchorValid) return
+        lp.gravity = android.view.Gravity.TOP or android.view.Gravity.START
+        lp.marginStart = lockChipAnchor.left
+        lp.topMargin = lockChipAnchor.top
+        lp.marginEnd = 0
+        binding.unlockButton.layoutParams = lp
+    }
+
     /** 锁定态小解锁钮：数秒后或点空白隐藏；再点任意处唤出。非全屏遮罩。 */
     private fun showUnlockChip(autoHide: Boolean) {
         if (!locked) return
@@ -1353,6 +1391,7 @@ class PlayerActivity : WatchDisplayActivity() {
         if (!::binding.isInitialized || !locked) return
         val chip = binding.unlockButton
         chip.visibility = View.VISIBLE
+        applyLockChipAnchor()
         chip.isEnabled = true
         chip.isClickable = true
         chip.isFocusable = true
