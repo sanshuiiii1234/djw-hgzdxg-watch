@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.hongguo.watch"
+    namespace = "com.duanjuwu.watch"
     compileSdk = 34
 
     defaultConfig {

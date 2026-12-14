@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: GPL-3.0-only
+package com.duanjuwu.watch.upstream
+
+import java.io.IOException
+
+/** 播放模型的候选域名与临时故障分类；路径顺序和总预算由会话健康度决定。 */
+internal object PlayRetryPlan {
+    /**
+     * 官方 v1 POST 现行主 host 为 a（hongguoTV 0.33.1）；b/hl/lf 作备选。
+     * video_tab 仍优先打 b（见 MobilePlayback）。
+     * 代理可通过 `PROXY_MODEL_HOSTS` 覆盖（见 [UpstreamEndpoints]）。
+     */
+    val hosts: List<String>
+        get() = UpstreamEndpoints.modelHosts()
+
+    fun host(attempt: Int) = hosts[attempt % hosts.size]
+
+    /** 诊断行用的短代号；不暴露完整域名以外的任何信息。 */
+    fun tag(host: String) =
+        when (host) {
+            "api5-normal-sinfonlineb.fqnovel.com" -> "b"
+            "api5-normal-sinfonlinea.fqnovel.com" -> "a"
+            "api5-normal-sinfonlinec.fqnovel.com" -> "c"
+            "api5-normal-hl.fqnovel.com" -> "hl"
+            "api5-normal-lf.fqnovel.com" -> "lf"
+            "reading.snssdk.com" -> "reading"
+            else -> host.substringBefore('.').takeLast(8)
+        }
+
+    /** 与 ContentRepository.text() 相同的临时故障判定：连接类故障与 5xx 值得换路重试。 */
+    fun temporary(problem: IOException) =
+        problem is EmptyPlaybackResponseException ||
+            problem is java.net.SocketTimeoutException ||
+            problem is java.net.SocketException ||
+            problem is java.net.UnknownHostException ||
+            (problem is ContentHttpException && retryableStatus(problem.statusCode)) ||
+            (problem is PlaybackSourceException &&
+                problem.reason == PlaybackSourceException.Reason.TEMPORARY_UNAVAILABLE)
+
+    /** Do not rotate hosts for auth failures or rate limits; those amplify a deliberate rejection. */
+    internal fun retryableStatus(status: Int) =
+        status == 408 || status == 425 || status in setOf(500, 502, 503, 504)
+}

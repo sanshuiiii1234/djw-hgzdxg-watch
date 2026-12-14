@@ -159,7 +159,7 @@
         android:visibility="gone" />
 
     <!-- 弹幕层：视频面与手势层之间；不可点击，避免抢手势 -->
-    <com.hongguo.watch.player.DanmakuOverlayView
+    <com.duanjuwu.watch.player.DanmakuOverlayView
         android:id="@+id/danmakuOverlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"

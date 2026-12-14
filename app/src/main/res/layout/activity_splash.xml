@@ -15,7 +15,7 @@
         android:orientation="vertical"
         android:paddingHorizontal="@dimen/splash_content_pad_h">
 
-        <com.hongguo.watch.ui.SplashMarkView
+        <com.duanjuwu.watch.ui.SplashMarkView
             android:id="@+id/splashMark"
             android:layout_width="@dimen/splash_mark_max_size"
             android:layout_height="@dimen/splash_mark_max_size"

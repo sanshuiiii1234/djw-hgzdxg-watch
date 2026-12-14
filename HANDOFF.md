@@ -22,11 +22,11 @@
 | 协作仓库 | `sanshuiiii1234/djw-hgzdxg-watch`（Git 远端名 `mine`） |
 | 分支 | `main`（唯一协作分支） |
 | 应用包名 | `com.duanjuwu.watch` |
-| 源码包 | `com.hongguo.watch` |
+| 源码包 | `com.duanjuwu.watch`（同 `applicationId`；2026-12-14 迁移，286 文件，576 单测通过） |
 | 当前版本 | v2.12.0 / versionCode 56（正式版） |
 | GitHub 账号 | `sanshuiiii1234` |
 
-⚠️ **陷阱**：本仓库还有一个远端 `origin` = `jiabenguiyin/hongguo-watch`（v0.7.1，包名 `com.hongguo.watch`），那是**另一条不同的版本线，不是本项目的基线**。所有推送一律用 `mine`，**永远不要 `git push origin`**，也不要把两条线合并。
+⚠️ **陷阱**：本仓库还有一个远端 `origin` = `jiabenguiyin/hongguo-watch`（v0.7.1，旧包名 `com.hongguo.watch`），那是**另一条不同的版本线，不是本项目的基线**。所有推送一律用 `mine`，**永远不要 `git push origin`**，也不要把两条线合并。
 
 ## 一·B、同步闭环登记格式（双方必须遵守）
 

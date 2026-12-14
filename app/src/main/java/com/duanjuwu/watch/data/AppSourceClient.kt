@@ -1,0 +1,1646 @@
+package com.duanjuwu.watch.data
+
+import android.content.Context
+import android.os.SystemClock
+import com.duanjuwu.watch.data.model.CatalogPage
+import com.duanjuwu.watch.data.model.HomeCategory
+import com.duanjuwu.watch.data.model.RelatedWork
+import com.duanjuwu.watch.data.model.SearchPage
+import com.duanjuwu.watch.data.model.Series
+import com.duanjuwu.watch.data.model.SeriesDetail
+import com.duanjuwu.watch.data.model.SeriesSource
+import com.duanjuwu.watch.data.model.StreamInfo
+import com.duanjuwu.watch.player.PlayerDiagLog
+import android.os.Process
+import com.duanjuwu.watch.upstream.DanmakuIdentityException
+import com.duanjuwu.watch.upstream.DanmakuWindow
+import com.duanjuwu.watch.upstream.DeviceRegister
+import com.duanjuwu.watch.upstream.EmptyPlaybackResponseException
+import com.duanjuwu.watch.upstream.EpisodeCommentPage
+import com.duanjuwu.watch.upstream.EpisodeComments
+import com.duanjuwu.watch.upstream.SeriesReviewPage
+import com.duanjuwu.watch.upstream.SeriesReviews
+import com.duanjuwu.watch.upstream.LadderParseResult
+import com.duanjuwu.watch.upstream.MetaSecPlayback
+import com.duanjuwu.watch.upstream.MobilePlayback
+import com.duanjuwu.watch.upstream.PlaybackProxyClient
+import com.duanjuwu.watch.upstream.PlaybackSourceException
+import com.duanjuwu.watch.upstream.RegisteredCommentIdentity
+import com.duanjuwu.watch.upstream.Rendition
+import com.duanjuwu.watch.upstream.RequestScope
+import com.duanjuwu.watch.upstream.Signer
+import com.duanjuwu.watch.upstream.StreamFailover
+import com.duanjuwu.watch.upstream.StreamLadder
+import com.duanjuwu.watch.upstream.TimedComments
+import com.duanjuwu.watch.upstream.VendorConstants
+import com.duanjuwu.watch.upstream.objects
+import com.duanjuwu.watch.upstream.str
+import okhttp3.CookieJar
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.util.UUID
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * 默认片源：开源 App 族上游（对照 N3urda/hongguoTV Signer / DeviceRegister / MobilePlayback，
+ * 以及 jackotom/hongguo-drama 的 App 分集 preload）。
+ *
+ * 不依赖本地 Node 桥。
+ */
+class AppSourceClient(
+    context: Context,
+    private val client: OkHttpClient = defaultClient(),
+    /**
+     * 登录后的账号 Cookie/Token。
+     * 评论列表用它带回 `user_digged`；推荐流用它让服务端按账号画像个性化。
+     * 返回 `cookieHeader` to `token`；游客为 null。
+     */
+    private val accountAuthProvider: () -> Pair<String, String>? = { null },
+) {
+    private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val signer = Signer()
+    private val clock: () -> Long = System::currentTimeMillis
+    private val relatedCache = ConcurrentHashMap<String, List<RelatedWork>>()
+    private val sameIpCache = ConcurrentHashMap<String, List<RelatedWork>>()
+    private val playbackIdentityRefreshLock = Any()
+    private var lastPlaybackIdentityRefreshAtMs: Long? = null
+    private val timedComments by lazy {
+        TimedComments(
+            identityProvider = ::requireCommentIdentity,
+            transport = { episodeId, payload, identity ->
+                postCommentList(
+                    episodeId = episodeId,
+                    payload = payload,
+                    identity = identity,
+                    commentSource = TimedComments.COMMENT_SOURCE,
+                    serverChannel = TimedComments.SERVER_CHANNEL,
+                )
+            },
+        )
+    }
+    private val episodeComments by lazy {
+        EpisodeComments(
+            identityProvider = ::requireCommentIdentity,
+            transport = { episodeId, payload, identity ->
+                postCommentList(
+                    episodeId = episodeId,
+                    payload = payload,
+                    identity = identity,
+                    commentSource = EpisodeComments.COMMENT_SOURCE,
+                    serverChannel = EpisodeComments.SERVER_CHANNEL,
+                )
+            },
+        )
+    }
+    private val seriesReviews by lazy {
+        SeriesReviews(
+            identityProvider = ::requireCommentIdentity,
+            transport = { seriesId, payload, identity ->
+                postCommentList(
+                    episodeId = seriesId,
+                    payload = payload,
+                    identity = identity,
+                    commentSource = SeriesReviews.COMMENT_SOURCE,
+                    serverChannel = SeriesReviews.SERVER_CHANNEL,
+                )
+            },
+            episodeComments = episodeComments,
+        )
+    }
+
+    fun search(query: String, page: Int = 1): SearchPage {
+        val keyword = query.trim()
+        require(keyword.isNotEmpty()) { "请输入搜索词" }
+        ensureDevice()
+
+        val values = VendorConstants.device.toMutableMap()
+        for (k in listOf("version_code", "manifest_version_code", "update_version_code", "pv_player")) {
+            values[k] = "72232"
+        }
+        values["version_name"] = "7.2.2.32"
+        values["device_id"] = prefs.getString(KEY_DEVICE_ID, "").orEmpty()
+        values["iid"] = prefs.getString(KEY_IID, "").orEmpty()
+        values["cdid"] = prefs.getString(KEY_CDID, "").orEmpty()
+        values.putAll(
+            linkedMapOf(
+                "query" to keyword,
+                "count" to "20",
+                "offset" to ((page - 1) * 20).toString(),
+                "tab_type" to "11",
+                "bookshelf_search_plan" to "4",
+                "use_correct" to "true",
+                "user_is_login" to "0",
+            ),
+        )
+
+        val signed = signer.sign(
+            "https://api5-normal-sinfonlinea.fqnovel.com/reading/bookapi/search/tab/v",
+            values,
+        )
+        val data = JSONObject(execute(signed))
+        if (data.optInt("code", -1) != 0) throw IllegalStateException("App 搜索暂不可用")
+        val tabs = data.optJSONArray("search_tabs")
+            ?: data.optJSONObject("data")?.optJSONArray("search_tabs")
+            ?: throw IllegalStateException("搜索格式异常")
+        val tab = tabs.objects().firstOrNull { it.optInt("tab_type") == 11 }
+            ?: throw IllegalStateException("短剧搜索暂不可用")
+
+        val items = mutableListOf<Series>()
+        val seen = HashSet<String>()
+        for (cell in (tab.optJSONArray("data") ?: JSONArray()).objects()) {
+            val cells = mutableListOf(cell)
+            runCatching { JSONObject(cell.str("lynx_data")).optJSONArray("cell_data")?.objects() }
+                .getOrNull()
+                ?.let { cells.addAll(it) }
+            for (row in cells) {
+                val video = row.optJSONArray("video_data")?.objects()?.firstOrNull() ?: continue
+                val id = video.str("series_id").ifEmpty {
+                    row.str("book_id").ifEmpty { row.str("search_result_id") }
+                }
+                if (!SERIES_ID.matches(id) || !seen.add(id)) continue
+                val title = row.optJSONObject("search_high_light")
+                    ?.optJSONObject("title")
+                    ?.str("text")
+                    .orEmpty()
+                    .ifEmpty { video.str("title").ifEmpty { row.str("cell_name") } }
+                if (title.isBlank()) continue
+                val count = video.optInt("episode_cnt")
+                items += Series(
+                    id = id,
+                    title = title,
+                    cover = safeCover(video.str("cover").ifEmpty { video.str("cover_url") }),
+                    description = video.str("video_desc"),
+                    episodeCount = count,
+                    tags = emptyList(),
+                    source = SeriesSource.APP,
+                )
+            }
+        }
+        return SearchPage(
+            items = items,
+            page = page.coerceAtLeast(1),
+            hasMore = tab.optBoolean("has_more", false) && page < 100,
+        )
+    }
+
+    /**
+     * 书城推荐流。对照 hongguoTV `RecommendationFeed`：
+     * `GET .../reading/bookapi/bookmall/tab/v1/`，`tab_type=16`。
+     * 用服务端 offset + session_id 续页（has_more 常不可信，有新片就继续）。
+     */
+    /**
+     * @param personalized 设置里「个性化推荐」开关。关掉时不带账号 Cookie，
+     *     让服务端回到公共口径（否则账号画像还在生效，开关等于半残）。
+     */
+    fun fetchRecommend(
+        page: Int = 1,
+        offset: Int = 0,
+        sessionId: String = "",
+        personalized: Boolean = true,
+    ): CatalogPage {
+        require(page in 1..50)
+        require(offset in 0..1_000_000)
+        ensureDevice()
+        val values = feedIdentity().toMutableMap()
+        values.putAll(
+            linkedMapOf(
+                "tab_type" to "16",
+                "bottom_tab_type" to "7",
+                "landing_bottom_tab_type" to "7",
+                "offset" to offset.toString(),
+                "client_req_type" to if (offset == 0) "1" else "2",
+            ),
+        )
+        if (sessionId.isNotBlank()) values["session_id"] = sessionId
+        // 登录态先带账号 Cookie：红果服务端会按这个账号的观看/收藏画像推荐，
+        // 和官方 App 的「猜你喜欢」同一套。失败或未登录再退回游客身份。
+        val account = if (personalized) accountCookies() else null
+        val cookieAttempts = if (account != null) listOf(account, emptyMap()) else listOf(emptyMap())
+        var last: Exception? = null
+        for (cookies in cookieAttempts) {
+            for (host in FEED_HOSTS) {
+                try {
+                    val signed = signer.sign("https://$host/reading/bookapi/bookmall/tab/v1/", values)
+                    val root = JSONObject(execute(signed, cookies))
+                    if (root.optInt("code", -1) != 0) {
+                        throw IllegalStateException("推荐暂不可用（code=${root.optInt("code")}）")
+                    }
+                    val tab = root.optJSONObject("data")?.optJSONArray("tab_item")?.objects()
+                        ?.firstOrNull { it.str("tab_type") == "16" || it.optInt("tab_type") == 16 }
+                        ?: throw IllegalStateException("推荐数据格式已变化")
+                    val items = parseBookmallTab(root)
+                    if (items.isEmpty()) throw IllegalStateException("推荐未返回可播放剧集")
+                    val rawCount = rawBookmallVideoCount(root).coerceAtLeast(items.size)
+                    val nextOffset = offset + maxOf(1, rawCount)
+                    val nextSession = tab.str("session_id").ifBlank { sessionId }
+                    // 官方 feed 的 has_more 常为 false 仍有新片；有内容且未触顶就允许续页
+                    val hasMore = page < 50 && items.isNotEmpty()
+                    return CatalogPage(
+                        items = items,
+                        page = page,
+                        hasMore = hasMore,
+                        nextOffset = nextOffset,
+                        sessionId = nextSession,
+                    )
+                } catch (e: Exception) {
+                    last = e
+                }
+            }
+        }
+        throw IllegalStateException(last?.message ?: "推荐暂时无法加载", last)
+    }
+
+    /**
+     * 账号态 Cookie：设备登记 + 登录会话。
+     * 推荐流带上它，服务端才能按账号画像个性化；游客返回 null。
+     */
+    private fun accountCookies(): Map<String, String>? {
+        val auth = accountAuthProvider() ?: return null
+        val cookies = registerCookies().toMutableMap()
+        for (part in auth.first.split(';')) {
+            val piece = part.trim()
+            val eq = piece.indexOf('=')
+            if (eq <= 0) continue
+            val name = piece.substring(0, eq).trim()
+            val value = piece.substring(eq + 1).trim()
+            if (name.isNotEmpty() && value.isNotEmpty()) cookies[name] = value
+        }
+        return cookies.ifEmpty { null }
+    }
+
+    /**
+     * App 热播榜。对照 jackotom/hongguo-drama `hongguo-app-catalog.js`：
+     * `GET .../reading/bookapi/bookmall/cell/change/v`，
+     * 支持 offset / session_id 续页。
+     */
+    fun fetchRank(
+        rankKey: String,
+        page: Int = 1,
+        offset: Int = 0,
+        sessionId: String = "",
+    ): CatalogPage {
+        require(page in 1..50)
+        require(offset in 0..1_000_000)
+        val selectors = RANK_SELECTORS[rankKey]
+            ?: throw IllegalArgumentException("未知榜单：$rankKey")
+        ensureDevice()
+        val values = feedIdentity().toMutableMap()
+        values.putAll(
+            linkedMapOf(
+                "tab_type" to if (offset == 0) "26" else "18",
+                "client_req_type" to "2",
+                "client_template" to "2",
+                "background_selected_items" to "",
+                "category_id" to "0",
+                "limit" to "20",
+                "cell_sub_id" to "0",
+                "gender" to "2",
+                "cell_id" to RANK_CELL_ID,
+                "selected_items" to selectors.first,
+                "sub_selected_items" to selectors.second,
+                "panel_selected_items" to "",
+                "offset" to offset.toString(),
+                "session_id" to sessionId,
+                "filter_ids" to "",
+                "unlimited_selector_change_type" to "0",
+            ),
+        )
+        var last: Exception? = null
+        for (host in FEED_HOSTS) {
+            for (path in RANK_PATHS) {
+                try {
+                    val signed = signer.sign("https://$host$path", values)
+                    val root = JSONObject(execute(signed))
+                    if (root.optInt("code", -1) != 0) {
+                        throw IllegalStateException("榜单暂不可用（code=${root.optInt("code")}）")
+                    }
+                    val data = root.optJSONObject("data")
+                        ?: throw IllegalStateException("榜单数据缺失")
+                    val items = parseRankCellView(data, selectors)
+                    if (items.isEmpty()) throw IllegalStateException("榜单未返回可播放剧集")
+                    val view = data.optJSONObject("cell_view")
+                    val nextOffset = when {
+                        data.has("next_offset") -> data.optInt("next_offset", offset + items.size)
+                        view != null && view.has("next_offset") ->
+                            view.optInt("next_offset", offset + items.size)
+                        else -> offset + items.size
+                    }
+                    val nextSession = data.str("session_id")
+                        .ifBlank { view?.str("session_id").orEmpty() }
+                        .ifBlank { sessionId }
+                    val moreFlag = data.optBoolean("has_more", view?.optBoolean("has_more", false) ?: false)
+                    val hasMore = page < 50 && items.isNotEmpty() &&
+                        (moreFlag || nextOffset > offset)
+                    return CatalogPage(
+                        items = items,
+                        page = page,
+                        hasMore = hasMore,
+                        nextOffset = nextOffset.coerceAtLeast(offset + 1),
+                        sessionId = nextSession,
+                    )
+                } catch (e: Exception) {
+                    last = e
+                }
+            }
+        }
+        throw IllegalStateException(last?.message ?: "榜单暂时无法加载", last)
+    }
+
+    /**
+     * 分类落地页。对照 hongguoTV `DiscoverySelection` / `filteredDiscovery`：
+     * `POST .../reading/distribution/category/landpage/v/`。
+     * `need_selector_panel=true` 时解析 `selector_rows` 作为首页分类 Tab。
+     */
+    fun fetchCategory(
+        filters: Map<String, String> = emptyMap(),
+        offset: Int = 0,
+        sessionId: String = "",
+        withSelector: Boolean = offset == 0,
+    ): CatalogPage {
+        require(offset in 0..200_000)
+        ensureDevice()
+        val selected = JSONObject()
+        for (key in SELECTOR_KEYS) {
+            selected.put(key, JSONArray().apply {
+                filters[key]?.takeIf { it.isNotBlank() }?.let { put(it) }
+            })
+        }
+        val bodyObj = JSONObject()
+            .put("offset", offset)
+            .put("limit", 24)
+            .put("need_selector_panel", withSelector)
+            .put("select_items", selected)
+            .put("session_id", sessionId)
+            .put("req_type", if (offset == 0) "default" else "only_content")
+            .put("client_req_type", 3)
+            .put("filter_ids", "")
+            .put(
+                "req_scene",
+                when (filters["genre"]) {
+                    "comic_series", "ai_series" -> filters.getValue("genre")
+                    else -> "default"
+                },
+            )
+        val body = bodyObj.toString().toByteArray(Charsets.UTF_8)
+        val values = feedIdentity()
+        var last: Exception? = null
+        for (host in FEED_HOSTS) {
+            try {
+                val signed = signer.sign(
+                    "https://$host/reading/distribution/category/landpage/v/",
+                    values,
+                    body = body,
+                )
+                val root = JSONObject(execute(signed))
+                if (root.optInt("code", -1) != 0) {
+                    throw IllegalStateException("分类暂不可用（code=${root.optInt("code")}）")
+                }
+                val data = root.optJSONObject("data")
+                    ?: throw IllegalStateException("分类数据缺失")
+                val items = parseLandpageVideos(data)
+                val categories = if (withSelector) parseSelectorCategories(data) else emptyList()
+                if (items.isEmpty() && categories.isEmpty()) {
+                    throw IllegalStateException("分类未返回内容")
+                }
+                val nextOffset = data.optInt("next_offset", offset + items.size)
+                val nextSession = data.str("session_id").ifBlank { sessionId }
+                return CatalogPage(
+                    items = items,
+                    page = if (offset == 0) 1 else (offset / 24) + 1,
+                    hasMore = data.optBoolean("has_more", false) && items.isNotEmpty(),
+                    categories = categories,
+                    nextOffset = nextOffset.coerceAtLeast(offset + items.size.coerceAtLeast(1)),
+                    sessionId = nextSession,
+                )
+            } catch (e: Exception) {
+                last = e
+            }
+        }
+        throw IllegalStateException(last?.message ?: "分类暂时无法加载", last)
+    }
+
+    fun fetchDetail(seriesId: String): SeriesDetail {
+        val id = seriesId.trim()
+        require(SERIES_ID.matches(id)) { "无效剧集 ID" }
+        ensureDevice()
+        // 主路径：video_detail/v1（2026-12-07 探针同身份下稳定有分集体；preload 全空）
+        val detail = try {
+            fetchDetailFromVideoDetail(id)
+        } catch (primary: Exception) {
+            if (!BookapiDirectoryDetailParser.shouldUseDirectoryFallback(primary)) throw primary
+            PlayerDiagLog.w("video_detail unavailable → bookapi directory (${primary.message})")
+            return try {
+                // 目录兜底同样可能整体偏移（143 起）：这里必须一并重排，
+                // 否则主接口一失败，选集就直接回到「共 142 集却从 143 开始」。
+                normalizeEpisodeNumbers(fetchDetailFromBookapiDirectory(id), "directory-fallback")
+            } catch (directory: Exception) {
+                // 末位廉价再试旧 preload；不作为主路径
+                PlayerDiagLog.w(
+                    "bookapi directory failed → multi_video_detail/preload last try (${directory.message})",
+                )
+                try {
+                    normalizeEpisodeNumbers(fetchDetailFromMultiVideo(id), "preload-fallback")
+                } catch (preload: Exception) {
+                    directory.addSuppressed(primary)
+                    directory.addSuppressed(preload)
+                    throw directory
+                }
+            }
+        }
+        if (!BookapiDirectoryDetailParser.needsFullDirectory(detail)) return detail
+
+        val directory = try {
+            // 低性能手表 / 弱网下 4s 容易超时导致补查失败、退回残缺列表；
+            // 延长到 12s 以提高拿到完整目录的概率。
+            RequestScope.withDeadline(System.nanoTime() + TimeUnit.SECONDS.toNanos(12)) {
+                fetchDetailFromBookapiDirectory(id, knownSeries = detail.series)
+            }
+        } catch (error: Exception) {
+            if (error is java.util.concurrent.CancellationException) throw error
+            PlayerDiagLog.w(
+                "episode directory unavailable seriesId=$id " +
+                    "episodes=${detail.episodes.size} expected=${detail.series.episodeCount}",
+            )
+            // 保底：目录接口这次拿不到完整列表时，把错位集号平移回 1..N，
+            // 避免「共 142 集却从 143 开始」的选集错乱（续播按 episodeId 匹配，不受影响）。
+            return normalizeEpisodeNumbers(detail, "directory-timeout")
+        }
+        val result = BookapiDirectoryDetailParser.preferFullDirectory(detail, directory)
+        PlayerDiagLog.i(
+            "episode directory check seriesId=$id primary=${detail.episodes.size} " +
+                "first=${detail.episodes.firstOrNull()?.number} " +
+                "directory=${directory.episodes.size} adopted=${result !== detail}",
+        )
+        // 目录被拒（残缺/编号不符）但主列表仍错位时，保底重排集号，保证选集显示自洽。
+        return normalizeEpisodeNumbers(result, "primary")
+    }
+
+    /** 所有详情出口统一收口：首集号 > 1 视为整体偏移，平移回 1 起并记诊断。 */
+    private fun normalizeEpisodeNumbers(detail: SeriesDetail, source: String): SeriesDetail {
+        val first = detail.episodes.firstOrNull()?.number ?: return detail
+        if (first <= 1) return detail
+        val fixed = BookapiDirectoryDetailParser.normalizeEpisodeNumbers(detail)
+        PlayerDiagLog.w(
+            "episode numbers renumbered source=$source seriesId=${detail.series.id} " +
+                "first=$first count=${detail.episodes.size} " +
+                "→ 1..${fixed.episodes.maxOfOrNull { it.number } ?: 0}",
+        )
+        return fixed
+    }
+
+    /**
+     * 详情主路径：`POST …/novel/player/video_detail/v1/`。
+     * Body 对齐 openhongguo `SeriesBody`（series_id + biz_param.source=4）；沿用现有 Signer，不嵌 AAR。
+     */
+    private fun fetchDetailFromVideoDetail(id: String): SeriesDetail {
+        val body = JSONObject()
+            .put("series_id", id)
+            .put(
+                "biz_param",
+                JSONObject()
+                    .put("caller_scene", "single_col")
+                    .put("detail_page_version", 0)
+                    .put("from_video_id", "")
+                    .put("need_all_video_definition", false)
+                    .put("need_mp4_align", false)
+                    .put("source", 4)
+                    .put("video_id_type", 1),
+            )
+            .toString()
+            .toByteArray(Charsets.UTF_8)
+
+        var last: Exception? = null
+        for (host in FEED_HOSTS) {
+            try {
+                val signed = signer.sign(
+                    "https://$host/novel/player/video_detail/v1/",
+                    identityQuery(),
+                    body = body,
+                )
+                val text = execute(signed)
+                val root = JSONObject(text)
+                val detail = VideoDetailParser.parseSingle(root, id)
+                PlayerDiagLog.i(
+                    "video_detail ok host=$host seriesId=$id bodyLen=${text.length} " +
+                        "episodes=${detail.episodes.size}",
+                )
+                return detail
+            } catch (e: Exception) {
+                last = e
+                PlayerDiagLog.w(
+                    "video_detail failed host=$host seriesId=$id " +
+                        "store-region=${storeRegionLabel()} err=${e.message}",
+                )
+            }
+        }
+        throw IllegalStateException(last?.message ?: "分集暂时无法加载", last)
+    }
+
+    /**
+     * 末位兜底：`POST …/novel/player/multi_video_detail/preload/v1`。
+     * 2026-12-03 起上游常对匿名客户端整端点 HTTP 200 / 0B；不再作主路径。
+     */
+    private fun fetchDetailFromMultiVideo(id: String): SeriesDetail {
+        val body = JSONObject()
+            .put(
+                "biz_param",
+                JSONObject()
+                    .put("detail_page_version", 0)
+                    .put("disable_digg_stat", false)
+                    .put("need_all_video_definition", false)
+                    .put("need_mp4_align", false)
+                    .put("source", 7)
+                    .put("use_os_player", false)
+                    .put("use_server_dns", false),
+            )
+            .put("dr_scene", "preload")
+            .put("series_id", id)
+            .toString()
+            .toByteArray(Charsets.UTF_8)
+
+        val values = identityQuery()
+        val signed = signer.sign(
+            "https://api5-normal-sinfonlineb.fqnovel.com/novel/player/multi_video_detail/preload/v1",
+            values,
+            body = body,
+        )
+        return VideoDetailParser.parseKeyed(JSONObject(execute(signed)), id)
+    }
+
+    /**
+     * bookapi 目录次兜底：multi-detail 元数据 + directory/all_items 选集。
+     * live：`item_data_list[].item_id` 可直接取模播放。
+     */
+    private fun fetchDetailFromBookapiDirectory(id: String, knownSeries: Series? = null): SeriesDetail {
+        val cookies = registerCookies()
+        val meta = if (knownSeries == null) {
+            runCatching { fetchBookapiMultiDetailMeta(id, cookies) }.getOrNull()
+        } else {
+            null
+        }
+        var last: Exception? = null
+        for (host in FEED_HOSTS) {
+            RequestScope.ensureWithinDeadline()
+            try {
+                val values = identityQuery().toMutableMap()
+                values["book_id"] = id
+                values["series_id"] = id
+                val signed = signer.sign(
+                    "https://$host/reading/bookapi/directory/all_items/v/",
+                    values,
+                )
+                val root = JSONObject(execute(signed, cookies))
+                val code = root.optInt("code", -1)
+                val message = root.str("message").ifBlank { root.str("msg") }
+                if (code != 0) {
+                    PlayerDiagLog.w(
+                        "bookapi directory failed code=$code message=${message.ifBlank { "-" }} " +
+                            "host=$host seriesId=$id store-region=${storeRegionLabel(cookies)}",
+                    )
+                    throw IllegalStateException(
+                        "目录接口暂不可用（code=$code message=${message.ifBlank { "-" }}）",
+                    )
+                }
+                val title = knownSeries?.title ?: meta?.title ?: "未命名短剧"
+                val cover = knownSeries?.cover ?: meta?.cover.orEmpty()
+                val episodes = BookapiDirectoryDetailParser.parseEpisodes(
+                    root = root,
+                    seriesId = id,
+                    seriesTitle = title,
+                    cover = cover,
+                )
+                if (episodes.isEmpty()) {
+                    PlayerDiagLog.w(
+                        "bookapi directory failed code=$code message=分集列表为空 " +
+                            "host=$host seriesId=$id store-region=${storeRegionLabel(cookies)}",
+                    )
+                    throw IllegalStateException("分集列表为空")
+                }
+                return if (knownSeries == null) {
+                    BookapiDirectoryDetailParser.toSeriesDetail(id, meta, episodes)
+                } else {
+                    SeriesDetail(knownSeries, episodes)
+                }
+            } catch (e: Exception) {
+                if (e.message?.startsWith("目录接口暂不可用") != true &&
+                    e.message != "分集列表为空"
+                ) {
+                    PlayerDiagLog.w(
+                        "bookapi directory failed code=- message=${e.message ?: "-"} " +
+                            "host=$host seriesId=$id store-region=${storeRegionLabel(cookies)}",
+                    )
+                }
+                last = e
+            }
+        }
+        throw IllegalStateException(last?.message ?: "分集目录暂时无法加载", last)
+    }
+
+    /** 登记游客 Cookie 中的 store-region，便于对照空包 / 101104。 */
+    private fun storeRegionLabel(cookies: Map<String, String> = registerCookies()): String {
+        return cookies["store-region"].orEmpty().ifBlank { "-" }
+    }
+
+    private fun fetchBookapiMultiDetailMeta(
+        id: String,
+        cookies: Map<String, String>,
+    ): BookapiDirectoryDetailParser.Meta? {
+        var last: Exception? = null
+        for (host in FEED_HOSTS) {
+            try {
+                val values = identityQuery().toMutableMap()
+                values["book_id"] = id
+                val signed = signer.sign(
+                    "https://$host/reading/bookapi/multi-detail/v1/",
+                    values,
+                )
+                val root = JSONObject(execute(signed, cookies))
+                if (root.optInt("code", -1) != 0) {
+                    throw IllegalStateException("multi-detail code=${root.optInt("code")}")
+                }
+                return BookapiDirectoryDetailParser.parseMeta(root, id)
+                    ?: throw IllegalStateException("multi-detail 无匹配剧集")
+            } catch (e: Exception) {
+                last = e
+            }
+        }
+        if (last != null) {
+            PlayerDiagLog.w("bookapi multi-detail meta skipped (${last.message})")
+        }
+        return null
+    }
+
+    /**
+     * 相关作品（详情展示）。对照 hongguoTV：
+     * `GET .../reading/bookapi/plan/v:version/` + `scene=10` + `from=detail_page_more_related`。
+     * **不要**单独用它做自动续季：会混入跨工作室同题材推荐。
+     */
+    fun fetchRelated(seriesId: String, force: Boolean = false): List<RelatedWork> {
+        val id = seriesId.trim()
+        require(SERIES_ID.matches(id)) { "无效剧集 ID" }
+        if (!force) relatedCache[id]?.let { return it }
+        ensureDevice()
+        val values = planQuery(id, from = "detail_page_more_related")
+        var lastError: Exception? = null
+        for (host in RELATED_HOSTS) {
+            try {
+                val signed = signer.sign("https://$host/reading/bookapi/plan/v:version/", values)
+                val raw = execute(signed)
+                if (raw.isBlank()) {
+                    lastError = IllegalStateException("相关作品接口暂无响应")
+                    continue
+                }
+                val rows = RelatedWorks.parse(raw, id)
+                relatedCache[id] = rows
+                return rows
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        throw IllegalStateException(
+            lastError?.message ?: "相关作品暂时无法加载",
+            lastError,
+        )
+    }
+
+    /**
+     * 官方同 IP 完整季表（含当前季）。对照 aston314 `SeriesSeasons`：
+     * `from=single_col_same_ip_series` + `filter_ids=<book_id>`。
+     * 自动续季只认这条通路的 `season_index + 1`。
+     */
+    fun fetchSameIpSeries(seriesId: String, force: Boolean = false): List<RelatedWork> {
+        val id = seriesId.trim()
+        require(SERIES_ID.matches(id)) { "无效剧集 ID" }
+        if (!force) sameIpCache[id]?.let { return it }
+        ensureDevice()
+        val values = planQuery(id, from = "single_col_same_ip_series").toMutableMap()
+        values["filter_ids"] = id
+        values["total_chapter_num"] = "0"
+        values["current_chapter_num"] = "0"
+        values["post_id"] = "0"
+        var lastError: Exception? = null
+        for (host in RELATED_HOSTS) {
+            try {
+                val signed = signer.sign("https://$host/reading/bookapi/plan/v:version/", values)
+                val raw = execute(signed)
+                if (raw.isBlank()) {
+                    lastError = IllegalStateException("同系列季表接口暂无响应")
+                    continue
+                }
+                val rows = RelatedWorks.parseSameIpSeries(raw, id)
+                if (rows.isNotEmpty()) {
+                    sameIpCache[id] = rows
+                    return rows
+                }
+                lastError = IllegalStateException("同系列季表为空")
+            } catch (e: Exception) {
+                lastError = e
+            }
+        }
+        throw IllegalStateException(
+            lastError?.message ?: "同系列季表暂时无法加载",
+            lastError,
+        )
+    }
+
+    private fun planQuery(bookId: String, from: String): MutableMap<String, String> {
+        val values = identityQuery().toMutableMap()
+        for (k in listOf("version_code", "manifest_version_code", "update_version_code", "pv_player")) {
+            values[k] = "72232"
+        }
+        values["version_name"] = "7.2.2.32"
+        values.putAll(
+            mapOf(
+                "scene" to "10",
+                "from" to from,
+                "book_id" to bookId,
+                "new_search_middle_page" to "false",
+                "bookstore_tab_type" to "0",
+                "query_history_removed" to "false",
+                "user_is_login" to "0",
+                "bookstore_tab" to "0",
+                "search_middle_page_version" to "0",
+                "pad_column_detail" to "0",
+                "hot_word_exchange" to "false",
+                "device_level" to "3",
+                "limit" to "0",
+                "offset" to "0",
+                "is_horizontal_screen" to "false",
+                "reader_single_col_from_ip_strategy" to "false",
+            ),
+        )
+        return values
+    }
+
+    /**
+     * 时间轴弹幕窗口（只读，`comment_source=601`）。
+     * 复用已登记 `device_id`/`iid`/register cookies + Signer；登记失败直接抛错，不退回占位身份。
+     */
+    fun readDanmakuWindow(
+        seriesId: String,
+        episodeId: String,
+        startMs: Long,
+        durationMs: Long,
+        cursor: String = "",
+    ): DanmakuWindow = timedComments.read(
+        seriesId = seriesId.trim(),
+        episodeId = episodeId.trim(),
+        startMs = startMs,
+        durationMs = durationMs,
+        cursor = cursor,
+    )
+
+    fun clearDanmakuCache() = timedComments.clearCache()
+
+    /**
+     * 分集普通评论分页（只读，`comment_source=4`）。
+     * 低优先级 IO；禁止与起播抢线程。调用方须在用户打开评论 sheet 后再请求。
+     */
+    fun readEpisodeComments(
+        seriesId: String,
+        episodeId: String,
+        cursor: String = "",
+    ): EpisodeCommentPage {
+        val previous = Process.getThreadPriority(Process.myTid())
+        Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+        return try {
+            episodeComments.read(
+                seriesId = seriesId.trim(),
+                episodeId = episodeId.trim(),
+                cursor = cursor,
+            )
+        } finally {
+            Process.setThreadPriority(previous)
+        }
+    }
+
+    fun clearEpisodeCommentsCache() = episodeComments.clearCache()
+
+    fun clearEpisodeCommentsFor(seriesId: String, episodeId: String) =
+        episodeComments.clearEpisode(seriesId, episodeId)
+
+    /**
+     * 整剧剧评分页（只读）。用户打开详情「剧评」后再请求；可带首集 id 作空页兜底。
+     */
+    fun readSeriesReviews(
+        seriesId: String,
+        cursor: String = "",
+        fallbackEpisodeId: String = "",
+    ): SeriesReviewPage {
+        val previous = Process.getThreadPriority(Process.myTid())
+        Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+        return try {
+            seriesReviews.read(
+                seriesId = seriesId.trim(),
+                cursor = cursor,
+                fallbackEpisodeId = fallbackEpisodeId,
+            )
+        } finally {
+            Process.setThreadPriority(previous)
+        }
+    }
+
+    fun clearSeriesReviewsCache() = seriesReviews.clearCache()
+
+    fun clearSeriesReviewsFor(seriesId: String) = seriesReviews.clearSeries(seriesId)
+
+    /**
+     * 取流 + 完整阶梯（供播放失败自动切流复用，避免每次重拉）。
+     */
+    fun fetchStreamSelection(
+        seriesId: String,
+        episodeId: String,
+        maxHeight: Int,
+        preferAvc: Boolean = true,
+        avcOnly: Boolean = false,
+        excludeKeys: Set<String> = emptySet(),
+        routePreference: PlaybackRoutePreference = PlaybackRoutePreference.AUTO,
+        playbackProxyBaseUrl: String? = null,
+        playbackProxyToken: String? = null,
+        metasecExperimental: Boolean = false,
+        allowAboveCap: Boolean = false,
+    ): StreamSelection {
+        require(SERIES_ID.matches(seriesId.trim())) { "无效剧集 ID" }
+        val vid = episodeId.trim()
+        require(SERIES_ID.matches(vid)) { "无效分集 ID" }
+
+        // Optional experimental signing proxy: stream URL only; video plays direct from CDN.
+        PlaybackProxyClient.fromConfigOrNull(
+            baseUrl = playbackProxyBaseUrl,
+            token = playbackProxyToken,
+            client = client,
+        )?.let { proxy ->
+            PlayerDiagLog.i("playback via experimental proxy")
+            return fetchViaPlaybackProxy(
+                proxy, vid, maxHeight, preferAvc, avcOnly, excludeKeys, allowAboveCap,
+            )
+        }
+
+        val capped = maxHeight.coerceIn(240, 1080)
+        // 有 cap 时：某源低清全 DROP、只剩更高 rung → MobilePlayback 继续换线路要 ≤cap
+        val ladder = RequestScope.withDeadline(
+            System.nanoTime() + TimeUnit.SECONDS.toNanos(12),
+        ) {
+            fetchMobileLadder(
+                vid,
+                routePreference,
+                preferMaxQuality = capped,
+                metasecExperimental = metasecExperimental,
+            )
+        }
+        val parse = ladder.parseResult().let {
+            if (it.diag.isEmpty() && ladder.renditions.isNotEmpty()) {
+                LadderParseResult(ladder.renditions, emptyList())
+            } else {
+                it
+            }
+        }
+        PlayerDiagLog.logLadder(parse, capped, preferAvc = preferAvc, avcOnly = avcOnly)
+        if (!ladder.hasPreferredPlayable(capped) && ladder.hasPlayableAtOrBelow(capped)) {
+            PlayerDiagLog.w(
+                "preferred ${capped}p not exact; bestSelectable=" +
+                    "${ladder.bestSelectableQuality(capped)}p after route hunt",
+            )
+        }
+        if (!ladder.hasPlayableAtOrBelow(capped)) {
+            PlayerDiagLog.w(
+                "all routes exhausted without ≤${capped}p playable " +
+                    "(keep=${ladder.renditions.size} allowAboveCap=$allowAboveCap)",
+            )
+        }
+        return selectFromLadder(
+            renditions = ladder.renditions,
+            maxHeight = capped,
+            preferAvc = preferAvc,
+            avcOnly = avcOnly,
+            excludeKeys = excludeKeys,
+            allowAboveCap = allowAboveCap,
+            offeredQualities = ladder.offeredQualities().sorted(),
+        )
+    }
+
+    private fun fetchViaPlaybackProxy(
+        proxy: PlaybackProxyClient,
+        episodeId: String,
+        maxHeight: Int,
+        preferAvc: Boolean,
+        avcOnly: Boolean,
+        excludeKeys: Set<String>,
+        allowAboveCap: Boolean,
+    ): StreamSelection {
+        val qualityHint = when {
+            maxHeight >= 1080 -> "1080p"
+            maxHeight >= 720 -> "720p"
+            maxHeight >= 480 -> "480p"
+            else -> "auto"
+        }
+        val proxied = proxy.fetchStream(episodeId, qualityHint)
+        val renditions = proxied.renditions.map { r ->
+            val height = r.quality.lowercase().removeSuffix("p").toIntOrNull() ?: 0
+            Rendition(
+                quality = height,
+                codec = r.codec.orEmpty(),
+                width = null,
+                height = height.takeIf { it > 0 },
+                url = r.url,
+                key = null,
+            )
+        }
+        if (renditions.isEmpty()) {
+            throw EmptyPlaybackResponseException("stage=playback-proxy empty renditions")
+        }
+        return selectFromLadder(
+            renditions = renditions,
+            maxHeight = maxHeight.coerceIn(240, 1080),
+            preferAvc = preferAvc,
+            avcOnly = avcOnly,
+            excludeKeys = excludeKeys,
+            allowAboveCap = allowAboveCap,
+        )
+    }
+
+    fun fetchStream(
+        seriesId: String,
+        episodeId: String,
+        maxHeight: Int,
+        preferAvc: Boolean = true,
+        avcOnly: Boolean = false,
+        routePreference: PlaybackRoutePreference = PlaybackRoutePreference.AUTO,
+        allowAboveCap: Boolean = false,
+    ): StreamInfo = fetchStreamSelection(
+        seriesId = seriesId,
+        episodeId = episodeId,
+        maxHeight = maxHeight,
+        preferAvc = preferAvc,
+        avcOnly = avcOnly,
+        routePreference = routePreference,
+        allowAboveCap = allowAboveCap,
+    ).stream
+
+    /** 已有阶梯时本地再选一档（失败切流，不重新请求）。 */
+    fun selectFromLadder(
+        renditions: List<Rendition>,
+        maxHeight: Int,
+        preferAvc: Boolean = true,
+        avcOnly: Boolean = false,
+        excludeKeys: Set<String> = emptySet(),
+        allowAboveCap: Boolean = false,
+        offeredQualities: List<Int> = emptyList(),
+    ): StreamSelection {
+        val capped = maxHeight.coerceIn(240, 1080)
+        val selected = StreamFailover.pick(
+            renditions = renditions,
+            maxQuality = capped,
+            excludeKeys = excludeKeys,
+            preferAvc = preferAvc,
+            avcOnly = avcOnly,
+            allowAboveCap = allowAboveCap,
+        ) ?: run {
+            val hasOverCap = renditions.any { it.quality > capped }
+            val msg = when {
+                avcOnly ->
+                    "没有可用的 AVC/H.264 清晰度（上限 ${capped}p，已拒绝 HEVC/bytevc1）"
+                !allowAboveCap && hasOverCap ->
+                    "没有可用的 ≤${capped}p 片源（低清档编码不支持，已拒绝越级软解）"
+                else ->
+                    "没有可播放清晰度（上限 ${capped}p）"
+            }
+            PlayerDiagLog.e("fetchStream select failed: $msg")
+            throw NoPlayableRenditionException(
+                msg,
+                renditions,
+                offeredQualities.ifEmpty {
+                    renditions.map { it.quality }.filter { it > 0 }.distinct().sorted()
+                },
+            )
+        }
+
+        if (avcOnly && !selected.isAvc) {
+            PlayerDiagLog.e(
+                "avcOnly 选流异常：codec=${selected.codec.ifBlank { "?" }} q=${selected.quality}",
+            )
+            throw IllegalStateException(
+                "avcOnly 选流异常：codec=${selected.codec.ifBlank { "?" }} q=${selected.quality}",
+            )
+        }
+
+        // 标签只跟实播清晰度；禁止再贴「（兼容）」——越级只能靠用户知情抬 cap 后落在上限内
+        val qualityLabel = if (selected.quality > 0) {
+            "${selected.quality}p"
+        } else {
+            "auto"
+        }
+        if (selected.quality > capped) {
+            PlayerDiagLog.w(
+                "stream pick over cap q=${selected.quality}p capped=${capped}p " +
+                    "allowAboveCap=$allowAboveCap (label stays ${selected.quality}p, no 兼容)",
+            )
+        }
+        val offered = offeredQualities.ifEmpty {
+            renditions.map { it.quality }.filter { it > 0 }.distinct().sorted()
+        }
+        PlayerDiagLog.i(
+            "stream pick codec=${selected.codec.ifBlank { "?" }} " +
+                "q=${qualityLabel} avcOnly=$avcOnly preferAvc=$preferAvc " +
+                "allowAboveCap=$allowAboveCap ladder=${renditions.size} " +
+                "cdnBackups=${selected.backupUrls.size} " +
+                "avcRungs=${renditions.count { it.isAvc }} " +
+                "offered=${offered.joinToString(",")} " +
+                "excluded=${excludeKeys.size}",
+        )
+        return StreamSelection(
+            stream = StreamInfo(
+                url = selected.url,
+                quality = qualityLabel,
+                isPreview = false,
+                referer = VIDEO_REFERER,
+                userAgent = VendorConstants.PLAYER_UA,
+                decryptionKey = selected.key,
+                codec = selected.codec,
+                isCdnBackup = selected.isCdnBackup,
+            ),
+            renditions = renditions,
+            selectedKey = StreamFailover.key(selected),
+            offeredQualities = offered,
+        )
+    }
+
+    /**
+     * 取流：优先实验 MetaSec（若开启），否则 Medusa V5 mobile-model。
+     * MetaSec 整轮空响应时回落 V5（包名/证书不匹配时服务端常 200/0B）；
+     * V5 仍空则有界刷新一次匿名设备身份后再试。
+     */
+    private fun fetchMobileLadder(
+        vid: String,
+        preference: PlaybackRoutePreference,
+        preferMaxQuality: Int = 0,
+        metasecExperimental: Boolean = false,
+    ): StreamLadder {
+        ensureDevice()
+        MetaSecPlayback.setExperimentalEnabled(metasecExperimental)
+        var usingMetaSec = false
+        var signer = if (metasecExperimental) {
+            MetaSecPlayback.signerOrNull(identityQuery())?.also {
+                usingMetaSec = true
+                PlayerDiagLog.i("playback signer=metasec-experimental")
+            } ?: MobilePlayback.signer.also {
+                PlayerDiagLog.w(
+                    "metasec experimental unavailable (${MetaSecPlayback.lastError() ?: "unknown"}); fallback V5",
+                )
+            }
+        } else {
+            MobilePlayback.signer
+        }
+        fun requestLadder(round: Int) =
+            MobilePlayback.ladder(
+                vid,
+                identityQuery(),
+                client,
+                signer,
+                clock(),
+                preference,
+                registerCookies = registerCookies(),
+                preferMaxQuality = preferMaxQuality,
+                onAttempt = { attempt ->
+                    PlayerDiagLog.i(
+                        "playback attempt round=$round preference=${preference.name} route=${attempt.route} " +
+                            "result=${attempt.outcome} ms=${attempt.elapsedMs} leftMs=${attempt.remainingMs ?: "-"} " +
+                            "code=${attempt.code ?: "-"}" +
+                            (attempt.modelIssue?.let { " modelIssue=${it.name}" } ?: ""),
+                    )
+                },
+            ) { route ->
+                val label = if (preference == PlaybackRoutePreference.AUTO && route != "primary-b") "fallback" else "route"
+                PlayerDiagLog.i("playback model $label=$route preference=${preference.name}")
+            }
+        return try {
+            requestLadder(1)
+        } catch (empty: EmptyPlaybackResponseException) {
+            if (!empty.allCompatibilityModelsEmpty) throw empty
+            var failure = empty
+            // MetaSec 已出签但仍整阶梯空包 → 包名/证书被拒的预期结果；切回默认 Medusa V5。
+            if (MetaSecPlayback.shouldFallbackToV5OnEmpty(usingMetaSec, empty)) {
+                PlayerDiagLog.w(
+                    "metasec experimental empty → fallback Medusa V5 (${empty.detail})",
+                )
+                signer = MobilePlayback.signer
+                PlayerDiagLog.i("playback signer=medusa-v5-fallback")
+                try {
+                    return requestLadder(1)
+                } catch (v5Empty: EmptyPlaybackResponseException) {
+                    if (!v5Empty.allCompatibilityModelsEmpty) throw v5Empty
+                    v5Empty.addSuppressed(empty)
+                    failure = v5Empty
+                }
+            }
+            RequestScope.ensureWithinDeadline()
+            if (RequestScope.remainingNanos() < TimeUnit.SECONDS.toNanos(5)) {
+                PlayerDiagLog.w("playback identity refresh skipped (budget)")
+                throw failure
+            }
+            if (!claimPlaybackIdentityRefresh()) {
+                PlayerDiagLog.w("playback identity refresh skipped (cooldown)")
+                throw failure
+            }
+            // ladder() 已扫完候选 host；再换发一次匿名身份后重试整轮（此时已是 V5）。
+            PlayerDiagLog.w("mobile-model empty → refresh device once (${failure.detail})")
+            try {
+                RequestScope.withDeadline(System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(1500)) {
+                    refreshDevice()
+                }
+            } catch (registration: Exception) {
+                RequestScope.ensureActive()
+                failure.addSuppressed(registration)
+                throw failure
+            }
+            RequestScope.ensureActive()
+            try {
+                requestLadder(2)
+            } catch (again: IOException) {
+                RequestScope.ensureActive()
+                again.addSuppressed(failure)
+                throw again
+            }
+        }
+    }
+
+    private fun claimPlaybackIdentityRefresh(): Boolean = synchronized(playbackIdentityRefreshLock) {
+        val now = SystemClock.elapsedRealtime()
+        val previous = lastPlaybackIdentityRefreshAtMs
+        if (previous != null && now - previous < PLAYBACK_IDENTITY_REFRESH_COOLDOWN_MS) {
+            false
+        } else {
+            lastPlaybackIdentityRefreshAtMs = now
+            true
+        }
+    }
+
+    @Synchronized
+    private fun ensureDevice() {
+        val existingId = prefs.getString(KEY_DEVICE_ID, "").orEmpty()
+        val existingIid = prefs.getString(KEY_IID, "").orEmpty()
+        if (DEVICE_ID.matches(existingId) && DEVICE_ID.matches(existingIid)) {
+            if (prefs.getString(KEY_CDID, "").isNullOrBlank()) {
+                prefs.edit().putString(KEY_CDID, UUID.randomUUID().toString()).apply()
+            }
+            // Official play flow needs register cookies on video_tab / multi_video_model.
+            // Refresh once when upgraded installs lack store-region / install_id / ttreq.
+            if (registerCookies().isEmpty()) {
+                runCatching { registerDeviceLocked() }
+            }
+            return
+        }
+        registerDeviceLocked()
+    }
+
+    /** 只有登记成功才覆盖旧身份；失败时保留原身份供后续请求。 */
+    @Synchronized
+    private fun refreshDevice() {
+        registerDeviceLocked()
+        PlayerDiagLog.i("playback device refreshed")
+    }
+
+    @Synchronized
+    private fun registerDeviceLocked() {
+        val body = DeviceRegister.payload(VendorConstants.device)
+        val request = Request.Builder().url(DeviceRegister.url())
+        DeviceRegister.headers(body, VendorConstants.device).forEach { (k, v) -> request.header(k, v) }
+        request.post(body.toRequestBody("application/octet-stream".toMediaType()))
+        val transport = client.newBuilder().cookieJar(CookieJar.NO_COOKIES).build()
+        val registered = RequestScope.execute(transport.newCall(request.build())) { response ->
+            if (!response.isSuccessful) {
+                throw IllegalStateException("设备登记失败（HTTP ${response.code}）")
+            }
+            val text = response.body?.string().orEmpty()
+            DeviceRegister.parse(text, response.headers("Set-Cookie"))
+                ?: throw IllegalStateException("设备登记响应无效")
+        }
+        RequestScope.ensureActive()
+        val cookieJson = JSONObject().apply {
+            registered.cookies.forEach { (name, value) ->
+                if (name.isNotBlank() && value.isNotBlank()) put(name, value)
+            }
+        }.toString()
+        prefs.edit()
+            .putString(KEY_DEVICE_ID, registered.deviceId)
+            .putString(KEY_IID, registered.installId)
+            .putString(KEY_CDID, UUID.randomUUID().toString())
+            .putString(KEY_REGISTER_COOKIES, cookieJson)
+            .apply()
+    }
+
+    private fun identityQuery(): Map<String, String> {
+        ensureDevice()
+        return VendorConstants.device + mapOf(
+            "device_id" to prefs.getString(KEY_DEVICE_ID, "").orEmpty(),
+            "iid" to prefs.getString(KEY_IID, "").orEmpty(),
+            "cdid" to prefs.getString(KEY_CDID, "").orEmpty(),
+        )
+    }
+
+    /** 弹幕：必须已登记；失败抛 [DanmakuIdentityException]，禁止占位身份。 */
+    private fun requireCommentIdentity(): RegisteredCommentIdentity {
+        try {
+            ensureDevice()
+        } catch (e: Exception) {
+            throw DanmakuIdentityException(e.message ?: "设备登记失败")
+        }
+        val deviceId = prefs.getString(KEY_DEVICE_ID, "").orEmpty()
+        val iid = prefs.getString(KEY_IID, "").orEmpty()
+        if (!DEVICE_ID.matches(deviceId) || !DEVICE_ID.matches(iid)) {
+            throw DanmakuIdentityException("设备未登记，无法读取弹幕")
+        }
+        val cookies = registerCookies().toMutableMap()
+        val accountAuth = accountAuthProvider()
+        if (accountAuth != null) {
+            // 账号 sessionid=… 等；覆盖同名设备 cookie，保证列表带回 user_digged。
+            for (part in accountAuth.first.split(';')) {
+                val piece = part.trim()
+                val eq = piece.indexOf('=')
+                if (eq <= 0) continue
+                val name = piece.substring(0, eq).trim()
+                val value = piece.substring(eq + 1).trim()
+                if (name.isNotEmpty() && value.isNotEmpty()) cookies[name] = value
+            }
+        }
+        return RegisteredCommentIdentity(
+            deviceId = deviceId,
+            installId = iid,
+            cookies = cookies,
+        )
+    }
+
+    private fun postCommentList(
+        episodeId: String,
+        payload: JSONObject,
+        identity: RegisteredCommentIdentity,
+        commentSource: Int,
+        serverChannel: Int,
+    ): JSONObject {
+        val body = payload.toString().toByteArray(Charsets.UTF_8)
+        val values = VendorConstants.device.toMutableMap()
+        for (k in listOf("version_code", "manifest_version_code", "update_version_code", "pv_player")) {
+            values[k] = identity.versionCode
+        }
+        values["version_name"] = identity.versionName
+        values["device_id"] = identity.deviceId
+        values["iid"] = identity.installId
+        values["cdid"] = prefs.getString(KEY_CDID, "").orEmpty().ifBlank {
+            UUID.randomUUID().toString()
+        }
+        val base =
+            "https://api5-normal-sinfonlineb.fqnovel.com/novel/commentapi/comment/list/$episodeId/v1/"
+        val signed = signer.sign(base, values, body = body, identity = values)
+        val builder = Request.Builder()
+            .url(signed.url)
+            .header("Accept", "application/json")
+            .header("Accept-Language", "zh-CN,zh;q=0.9")
+            .header("Comment-Source", commentSource.toString())
+            .header("Server-Channel", serverChannel.toString())
+        signed.headers.forEach { (k, v) -> builder.header(k, v) }
+        // 对齐 TV：评论/弹幕 UA 带登记版本码
+        builder.header(
+            "User-Agent",
+            "com.phoenix.read/${identity.versionCode} (Linux; U; Android 16; zh_CN; 25053RT47C; Build/BP2A.250605.031.A3)",
+        )
+        if (identity.cookies.isNotEmpty()) {
+            builder.header(
+                "Cookie",
+                identity.cookies.entries.joinToString("; ") { "${it.key}=${it.value}" },
+            )
+        }
+        val accountToken = accountAuthProvider()?.second.orEmpty()
+        if (accountToken.isNotBlank()) {
+            builder.header("X-Tt-Token", accountToken)
+        }
+        builder.post(body.toRequestBody("application/json; charset=utf-8".toMediaType()))
+        val text = RequestScope.execute(client.newCall(builder.build())) { response ->
+            if (!response.isSuccessful) {
+                throw IOException("评论读取失败（HTTP ${response.code}）")
+            }
+            response.body?.string().orEmpty().ifBlank {
+                throw IOException("评论响应为空")
+            }
+        }
+        return JSONObject(text)
+    }
+
+    /** Anonymous device-register cookies only (never account session cookies). */
+    private fun registerCookies(): Map<String, String> {
+        val raw = prefs.getString(KEY_REGISTER_COOKIES, null) ?: return emptyMap()
+        return try {
+            val json = JSONObject(raw)
+            json.keys().asSequence()
+                .map { it to json.optString(it) }
+                .filter { (name, value) -> name.isNotBlank() && value.isNotBlank() }
+                .toMap()
+        } catch (_: Exception) {
+            emptyMap()
+        }
+    }
+
+    /** 推荐 / 分类用 73532 版本组合（对照 hongguoTV RecommendationFeed 游客态）。 */
+    private fun feedIdentity(): Map<String, String> {
+        val base = identityQuery().toMutableMap()
+        for (k in listOf("version_code", "manifest_version_code", "update_version_code", "pv_player")) {
+            base[k] = "73532"
+        }
+        base["version_name"] = "7.3.5.32"
+        return base
+    }
+
+    private fun parseBookmallTab(root: JSONObject): List<Series> {
+        val tab = root.optJSONObject("data")?.optJSONArray("tab_item")?.objects()
+            ?.firstOrNull { it.str("tab_type") == "16" || it.optInt("tab_type") == 16 }
+            ?: throw IllegalStateException("推荐数据格式已变化")
+        val rows = tab.optJSONArray("cell_data")?.objects().orEmpty().flatMap { cell ->
+            cell.optJSONArray("cell_data")?.objects().orEmpty().flatMap { card ->
+                card.optJSONArray("video_data")?.objects().orEmpty().map {
+                    it.optJSONObject("video_detail") ?: it
+                }
+            }
+        }
+        return rows.mapNotNull { row -> seriesFromFeedRow(row) }.distinctBy { it.id }
+    }
+
+    /** 推荐响应里实际视频条数，用于推进服务端按条 offset。 */
+    private fun rawBookmallVideoCount(root: JSONObject): Int {
+        val tab = root.optJSONObject("data")?.optJSONArray("tab_item")?.objects()
+            ?.firstOrNull { it.str("tab_type") == "16" || it.optInt("tab_type") == 16 }
+            ?: return 0
+        val cells = tab.optJSONArray("cell_data") ?: return 0
+        var count = 0
+        for (i in 0 until cells.length()) {
+            val inner = cells.optJSONObject(i)?.optJSONArray("cell_data") ?: continue
+            for (k in 0 until inner.length()) {
+                count += inner.optJSONObject(k)?.optJSONArray("video_data")?.length() ?: 0
+            }
+        }
+        return count
+    }
+
+    /**
+     * 热播榜响应：`data.cell_view.cell_data[].video_data`。
+     * 若带 selector，核对外层/子层选中项与请求一致；演员榜（仅 ugc_user_data）拒绝。
+     */
+    private fun parseRankCellView(
+        data: JSONObject,
+        selectors: Pair<String, String>,
+    ): List<Series> {
+        val view = data.optJSONObject("cell_view")
+            ?: throw IllegalStateException("榜单结构异常")
+        val selected = view.optJSONObject("cell_selector")
+            ?.optJSONObject("outer_row")
+            ?.optJSONArray("items")
+            ?.objects()
+            ?.firstOrNull { it.optBoolean("is_selected", false) }
+        if (selected != null) {
+            val outer = selected.str("selector_item_id")
+            val child = selected.optJSONObject("sub_cell_selector")
+                ?.optJSONObject("outer_row")
+                ?.optJSONArray("items")
+                ?.objects()
+                ?.firstOrNull { it.optBoolean("is_selected", false) }
+                ?.str("selector_item_id")
+            if (outer != selectors.first || child != selectors.second) {
+                throw IllegalStateException("榜单返回与请求不一致")
+            }
+        }
+        val cells = view.optJSONArray("cell_data")?.objects().orEmpty()
+        val rows = cells.flatMap { cell ->
+            when (val video = cell.opt("video_data")) {
+                is JSONArray -> video.objects()
+                is JSONObject -> listOf(video)
+                else -> emptyList()
+            }
+        }
+        if (rows.isEmpty() && cells.any { it.optJSONArray("ugc_user_data")?.length() ?: 0 > 0 }) {
+            throw IllegalStateException("返回了演员榜，未作为短剧展示")
+        }
+        val allowed = RANK_CONTENT_TYPES[selectors.first]
+        return rows.mapNotNull { row ->
+            if (allowed != null) {
+                val type = row.optInt("content_type", -1)
+                if (type !in allowed) return@mapNotNull null
+            }
+            seriesFromRankRow(row)
+        }.distinctBy { it.id }
+    }
+
+    /** 榜单行：题材标签 + 热度文案（收藏/点赞）进 tags，供列表 meta。 */
+    private fun seriesFromRankRow(row: JSONObject): Series? {
+        val base = seriesFromFeedRow(row) ?: return null
+        val genres = genresOf(row)
+        val secondary = row.optJSONArray("secondary_info_list")?.objects().orEmpty()
+            .map { it.str("content") }
+            .filter { it.isNotBlank() }
+        val collectTag = secondary.firstOrNull {
+            it.contains("收藏") && it.length <= 16
+        }
+        val heat = secondary.firstOrNull { content ->
+            !content.contains("收藏") && (
+                content.contains("点赞") ||
+                    content.contains("热") ||
+                    content.contains("评分") ||
+                    content.contains("播放")
+                )
+        }?.takeIf { it.length <= 16 }
+            ?: formatPlayCount(row.optLong("play_cnt", 0L))
+        val tags = buildList {
+            if (!collectTag.isNullOrBlank()) add(collectTag)
+            if (!heat.isNullOrBlank()) add(heat)
+            addAll(genres)
+        }.distinct().take(3)
+        val collectCount = CollectCountParser.parse(row)
+            .takeIf { it > 0L }
+            ?: collectTag?.let { ChaseUpdatePolicy.parseCollectCountLabel(it) }?.takeIf { it > 0L }
+            ?: 0L
+        val diggTag = secondary.firstOrNull { it.contains("点赞") && it.length <= 16 }
+        val diggCount = DiggCountParser.parse(row)
+            .takeIf { it > 0L }
+            ?: diggTag?.let { DiggCountParser.parseLabel(it) }?.takeIf { it > 0L }
+            ?: base.diggCount
+        return base.copy(
+            tags = tags.ifEmpty { base.tags },
+            description = base.description.ifBlank { row.str("sub_title") },
+            collectCount = collectCount.takeIf { it > 0L } ?: base.collectCount,
+            diggCount = diggCount,
+        )
+    }
+
+    private fun formatPlayCount(count: Long): String? {
+        if (count <= 0L) return null
+        return when {
+            count >= 100_000_000L -> String.format("%.1f亿播放", count / 100_000_000.0)
+            count >= 10_000L -> String.format("%.1f万播放", count / 10_000.0)
+            else -> "${count}播放"
+        }
+    }
+
+    private fun parseLandpageVideos(data: JSONObject): List<Series> {
+        val rows = data.optJSONArray("video_data")?.objects().orEmpty()
+        return rows.mapNotNull { row -> seriesFromFeedRow(row) }.distinctBy { it.id }
+    }
+
+    /**
+     * 题材标签：`sub_title_list` 里 data_type 3/32 才是题材。
+     * 推荐流以前不解析，导致刷剧卡片没有题材、个性化只能瞎排；
+     * 现在推荐/分类/榜单统一从这里取。
+     */
+    private fun genresOf(row: JSONObject): List<String> =
+        row.optJSONArray("sub_title_list")?.objects().orEmpty().mapNotNull { item ->
+            val type = item.optInt("data_type", -1)
+            if (type != 3 && type != 32) return@mapNotNull null
+            item.str("content").trim().takeIf { it.isNotBlank() && it.length <= 12 }
+        }.distinct().take(2)
+
+    private fun seriesFromFeedRow(row: JSONObject): Series? {
+        val id = row.str("series_id").ifBlank { row.str("book_id") }
+        if (!SERIES_ID.matches(id)) return null
+        val title = row.str("series_title")
+            .ifBlank { row.str("book_name") }
+            .ifBlank { row.str("title") }
+        if (title.isBlank()) return null
+        val count = row.optInt("episode_cnt")
+        return Series(
+            id = id,
+            title = title,
+            cover = safeCover(
+                row.str("cover")
+                    .ifBlank { row.str("series_cover") }
+                    .ifBlank { row.str("cover_url") }
+                    .ifBlank { row.str("thumb_url") },
+            ),
+            description = row.str("series_intro").ifBlank { row.str("video_desc") },
+            episodeCount = count,
+            tags = genresOf(row),
+            source = SeriesSource.APP,
+            diggCount = DiggCountParser.parse(row),
+        )
+    }
+
+    /** 从 selector_rows 抽出类型 + 主题，拼成手表横向分类 Tab。 */
+    private fun parseSelectorCategories(data: JSONObject): List<HomeCategory> {
+        val rows = data.optJSONArray("selector_rows")?.objects().orEmpty()
+        val out = mutableListOf<HomeCategory>()
+        val seen = HashSet<String>()
+        for (row in rows) {
+            val type = row.str("type")
+            if (type !in setOf("genre", "category_dim_theme")) continue
+            val options = row.optJSONArray("items")?.objects().orEmpty()
+            for (opt in options) {
+                val sid = opt.str("selector_item_id")
+                val name = opt.str("show_name")
+                if (!SELECTOR_ID.matches(sid) || name.isBlank() || name.length > 40) continue
+                val id = "$type:$sid"
+                if (!seen.add(id)) continue
+                out += HomeCategory(
+                    id = id,
+                    label = name,
+                    filters = mapOf(type to sid),
+                )
+            }
+        }
+        return out.take(48)
+    }
+
+    private fun execute(
+        signed: Signer.Request,
+        cookies: Map<String, String> = emptyMap(),
+    ): String {
+        val builder = Request.Builder()
+            .url(signed.url)
+            .header("User-Agent", VendorConstants.VIDEO_UA)
+            .header("Accept-Language", "zh-CN,zh;q=0.9")
+        signed.headers.forEach { (k, v) -> builder.header(k, v) }
+        if (cookies.isNotEmpty()) {
+            builder.header(
+                "Cookie",
+                cookies.entries.joinToString("; ") { "${it.key}=${it.value}" },
+            )
+        }
+        signed.body?.let {
+            builder.post(it.toRequestBody("application/json; charset=utf-8".toMediaType()))
+        }
+        return RequestScope.execute(client.newCall(builder.build())) { response ->
+            if (!response.isSuccessful) {
+                throw IllegalStateException("HTTP ${response.code}")
+            }
+            val text = response.body?.string().orEmpty()
+            if (text.isBlank()) throw IllegalStateException("上游返回空响应")
+            text
+        }
+    }
+
+    companion object {
+        private const val PREFS = "app_source_device"
+        private const val PLAYBACK_IDENTITY_REFRESH_COOLDOWN_MS = 10 * 60 * 1000L
+        private const val KEY_DEVICE_ID = "device_id"
+        private const val KEY_IID = "iid"
+        private const val KEY_CDID = "cdid"
+        private const val KEY_REGISTER_COOKIES = "register_cookies"
+        private const val VIDEO_REFERER = "https://novel.snssdk.com/"
+        private val SERIES_ID = Regex("^[1-9][0-9]{5,29}$")
+        private val DEVICE_ID = Regex("^[1-9][0-9]{0,29}$")
+        private val RELATED_HOSTS = listOf(
+            "api5-normal-sinfonlinec.fqnovel.com",
+            "api5-normal-hl.fqnovel.com",
+            "api5-normal-lf.fqnovel.com",
+            "api5-normal-sinfonlineb.fqnovel.com",
+        )
+        private val FEED_HOSTS = listOf(
+            "api5-normal-sinfonlinea.fqnovel.com",
+            "api5-normal-hl.fqnovel.com",
+            "api5-normal-lf.fqnovel.com",
+            "api5-normal-sinfonlineb.fqnovel.com",
+        )
+        /** drama 现行 `/v`；TV 推荐续刷用 `/v1/`，作备选。 */
+        private val RANK_PATHS = listOf(
+            "/reading/bookapi/bookmall/cell/change/v",
+            "/reading/bookapi/bookmall/cell/change/v1/",
+        )
+        private const val RANK_CELL_ID = "7470092475068071998"
+        private val RANK_SELECTORS = mapOf(
+            "hot-drama" to ("all" to "ranklist_hot_play_sc"),
+            "hot-real-drama" to ("human" to "human_hot_play"),
+            "hot-comic-drama" to ("comic_series_rank" to "comic_series_hot_play"),
+            "hot-ai-drama" to ("ai_playlet" to "ai_playlet_hot_play"),
+        )
+        /** 与 drama `cards()` 一致：综合=真人+漫剧，其余按类型过滤。 */
+        private val RANK_CONTENT_TYPES = mapOf(
+            "all" to setOf(1, 1004),
+            "human" to setOf(1),
+            "comic_series_rank" to setOf(1004),
+            "ai_playlet" to setOf(1004),
+        )
+        private val SELECTOR_KEYS = listOf(
+            "genre",
+            "category_dim_theme",
+            "category_dim_role",
+            "category_dim_epoch",
+            "sort",
+            "gender",
+            "online_time",
+            "creation_status",
+        )
+        private val SELECTOR_ID = Regex("^[a-zA-Z0-9_-]{1,80}$")
+
+        private fun defaultClient(): OkHttpClient {
+            return OkHttpClient.Builder()
+                .connectTimeout(10, TimeUnit.SECONDS)
+                .readTimeout(20, TimeUnit.SECONDS)
+                .writeTimeout(10, TimeUnit.SECONDS)
+                .callTimeout(30, TimeUnit.SECONDS)
+                .followRedirects(true)
+                .build()
+        }
+
+        private fun safeCover(value: String): String = CoverUrls.normalize(value)
+    }
+}

@@ -12,6 +12,6 @@ public abstract class k3 {
 
     /** Native → Java environment / prefs / package callbacks. */
     public static Object b(int cmd, int a1, long handle, String str, Object obj) {
-        return com.hongguo.watch.upstream.metasec.MetaSecCallbacks.handle(cmd, a1, handle, str, obj);
+        return com.duanjuwu.watch.upstream.metasec.MetaSecCallbacks.handle(cmd, a1, handle, str, obj);
     }
 }

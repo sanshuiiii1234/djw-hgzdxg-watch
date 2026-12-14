@@ -14,15 +14,15 @@
 | 唯一协作分支 | `main` |
 | 应用名 / 定位 | 短剧屋（红果短剧手表版，非官方开源客户端） |
 | 应用包名 | `com.duanjuwu.watch` |
-| 源码包 | `com.hongguo.watch` |
+| 源码包 | `com.duanjuwu.watch`（2026-12-14 由 `com.hongguo.watch` 迁移，`namespace` 与 `applicationId` 已统一） |
 | 当前版本 | v2.19.9-beta / versionCode 80（**预发布**；线上正式版 v2.12.0 / code 56，`releases/latest` 仍指向它） |
-| 上游项目 | `jiabenguiyin/hongguo-watch`（原作者 张の梦想，GPL-3.0） |
+| 上游项目 | `jiabenguiyin/hongguo-watch`（原作者 张の梦想，GPL-3.0）；独立化计划见 `docs/independence/README.md` |
 | 短剧屋更新群 | QQ 1139828358（本分支安装包只在此 + GitHub Releases 发布） |
 | 上游交流群 | QQ 1130845653（原作者维护，与短剧屋无关） |
 | 技术栈 | Kotlin · ViewBinding · RecyclerView · Media3 · IJKPlayer/FFmpeg · OkHttp · Coil · Room · DataStore |
 | 构建环境 | JDK 17 · Android SDK 34 · Gradle 8.7 (Wrapper)；`compileSdk 34` / `minSdk 24` / `targetSdk 34` |
 
-⚠️ **推错仓库陷阱**：远端 `origin` = `jiabenguiyin/hongguo-watch`（v0.7.1，包名 `com.hongguo.watch`）是上游另一条线，**永不推送**。协作仓库叫 `mine`，本地 `main` 的 upstream 已指向 `mine/main`。
+⚠️ **推错仓库陷阱**：远端 `origin` = `jiabenguiyin/hongguo-watch`（v0.7.1，旧包名 `com.hongguo.watch`）是上游另一条线，**永不推送**。协作仓库叫 `mine`，本地 `main` 的 upstream 已指向 `mine/main`。
 
 ---
 
