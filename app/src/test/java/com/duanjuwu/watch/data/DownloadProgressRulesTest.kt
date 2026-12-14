@@ -23,11 +23,13 @@ class DownloadProgressRulesTest {
     }
 
     @Test
-    fun isNewLine_onlyTrueWhenAttemptAdvances() {
+    fun isNewLine_trueOnAnyAttemptChange() {
         assertTrue(DownloadProgressRules.isNewLine(previousAttempt = 0, newAttempt = 1))
         assertTrue(DownloadProgressRules.isNewLine(previousAttempt = 1, newAttempt = 2))
         assertFalse(DownloadProgressRules.isNewLine(previousAttempt = 2, newAttempt = 2))
-        assertFalse(DownloadProgressRules.isNewLine(previousAttempt = 2, newAttempt = 1))
+        // 并发竞速可能出现「先 2 后 1」的回退顺序，同样属于换线，进度必须归零
+        assertTrue(DownloadProgressRules.isNewLine(previousAttempt = 2, newAttempt = 1))
+        assertFalse(DownloadProgressRules.isNewLine(previousAttempt = 0, newAttempt = 0))
     }
 
     @Test

@@ -17,8 +17,14 @@ object DownloadProgressRules {
     /** 归一到 0..100。 */
     fun clampPercent(raw: Int): Int = raw.coerceIn(0, 100)
 
-    /** 是否切换到了新线路（attempt 前进）。 */
-    fun isNewLine(previousAttempt: Int, newAttempt: Int): Boolean = newAttempt > previousAttempt
+    /**
+     * 是否切换到了新线路。
+     *
+     * 并发竞速后线路可能出现「先 2 后 1」的回退顺序（2 号线路胜出但中途失败，
+     * 剩下的 1 号重新竞速胜出），所以只要线号变化且非初始 0 就算换线，不能只认递增。
+     */
+    fun isNewLine(previousAttempt: Int, newAttempt: Int): Boolean =
+        newAttempt > 0 && newAttempt != previousAttempt
 
     /**
      * 换线路后应呈现的进度：诚实回到 0；同一线路内按 [raw] 归一。

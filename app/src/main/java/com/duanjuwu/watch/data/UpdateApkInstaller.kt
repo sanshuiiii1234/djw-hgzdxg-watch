@@ -42,17 +42,20 @@ object UpdateApkInstaller {
     /** 串行化清盘，避免 Application 异步与首页 onResume 竞态丢掉 toast 标记。 */
     private val cleanupLock = Any()
 
+    /**
+     * GitHub 直连/镜像在国内时通时不通，串行盲试会让用户卡在第一条死线上等满 60 秒。
+     * 这里缩短单次连接与读超时，并让候选线路并发竞速（见 [download]）。
+     */
     private val http: OkHttpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
+        .connectTimeout(6, TimeUnit.SECONDS)
+        .readTimeout(12, TimeUnit.SECONDS)
         .callTimeout(0, TimeUnit.SECONDS)
         .followRedirects(true)
         .followSslRedirects(true)
         .build()
 
-    /** 当前正在执行的更新包下载请求；取消时用来中断阻塞读，让协程快速退出。 */
-    @Volatile
-    private var activeCall: okhttp3.Call? = null
+    /** 当前正在执行的所有更新包下载请求（竞速时可能同时有多条）；取消时全部中断。 */
+    private val activeCalls = java.util.concurrent.CopyOnWriteArraySet<okhttp3.Call>()
 
     /**
      * 中断正在进行的更新包下载（只影响更新下载，不影响播放缓存）。
@@ -60,9 +63,11 @@ object UpdateApkInstaller {
      * 避免旧协程滞留继续写 `.part`。
      */
     fun abortActiveDownload() {
-        val call = activeCall
-        activeCall = null
-        runCatching { call?.cancel() }
+        val snapshot = activeCalls.toList()
+        activeCalls.clear()
+        for (call in snapshot) {
+            runCatching { call.cancel() }
+        }
     }
 
     fun updatesDir(context: Context): File {
@@ -247,12 +252,25 @@ object UpdateApkInstaller {
         }
     }
 
+    /** 竞速单条线路的最终结果。 */
+    private sealed class RaceOutcome {
+        data class Success(val index: Int, val file: File) : RaceOutcome()
+        data class Fail(val index: Int, val error: Exception) : RaceOutcome()
+        data class Lost(val index: Int) : RaceOutcome()
+        data class Cancelled(val index: Int) : RaceOutcome()
+    }
+
+    /** 非胜者线路主动退出用的内部异常（不算失败，换轮时仍可重试）。 */
+    private class LostRaceException : Exception("lost race")
+
     /**
      * 同步下载。返回目标文件；[cancel] 为 true 时中止并删除半成品。
      * [onProgress] 进度 0–100；未知总长时按已下字节估算上限 99。
      * [onSpeed] 每约 600ms 回传一次平滑后的字节速率（bytes/s），换线路时回传 0。
-     * [urls] 可含镜像与官方候选；按序尝试，取消时立即停止。
-     * [expectedSize] / [expectedSha256] 来自 Releases 资产元数据：短包或不匹配则丢弃并试下一源。
+     * [urls] 可含镜像与官方候选：**全部并发起跑，谁先收到第一块响应体谁中选**，
+     * 其余线路立即取消连接，不用再串行等第一条死线超时（此前会卡在「线路 1/4」一分钟）。
+     * 若中选线路中途失败，用剩余未失败线路再竞速一轮。
+     * [expectedSize] / [expectedSha256] 来自 Releases 资产元数据：短包或不匹配则丢弃并试下一轮。
      */
     fun download(
         context: Context,
@@ -279,44 +297,111 @@ object UpdateApkInstaller {
         val candidates = urls.map { it.trim() }.filter { it.isNotEmpty() }
             .ifEmpty { listOf(url).map { it.trim() }.filter { it.isNotEmpty() } }
         if (candidates.isEmpty()) throw IllegalStateException("空下载地址")
+        clearStaleParts(target)
 
+        val pool = Executors.newFixedThreadPool(candidates.size) { r ->
+            Thread(r, "update-download").apply { isDaemon = true }
+        }
+        val failed = BooleanArray(candidates.size)
         var lastError: Exception? = null
-        for ((index, candidate) in candidates.withIndex()) {
-            if (cancel.get()) throw InterruptedException("cancelled")
-            onStage(index + 1, candidates.size)
-            try {
-                return downloadOnce(
-                    target = target,
-                    url = candidate,
-                    cancel = cancel,
-                    expectedSize = expectedSize,
-                    expectedSha256 = expectedSha256,
-                    onProgress = onProgress,
-                    onSpeed = onSpeed,
-                )
-            } catch (cancelled: InterruptedException) {
-                throw cancelled
-            } catch (error: Exception) {
-                lastError = error
-                Log.w(TAG, "download candidate ${index + 1}/${candidates.size} failed: ${error.message}")
+        try {
+            while (true) {
+                if (cancel.get()) throw InterruptedException("cancelled")
+                val remaining = candidates.indices.filter { !failed[it] }
+                if (remaining.isEmpty()) throw lastError ?: IllegalStateException("下载失败")
+                val race = DownloadRace()
+                val roundCalls = java.util.concurrent.ConcurrentHashMap<Int, okhttp3.Call>()
+                val queue = java.util.concurrent.LinkedBlockingQueue<RaceOutcome>()
+                for (index in remaining) {
+                    pool.execute {
+                        try {
+                            val file = downloadOnce(
+                                target = target,
+                                url = candidates[index],
+                                index = index,
+                                cancel = cancel,
+                                race = race,
+                                roundCalls = roundCalls,
+                                expectedSize = expectedSize,
+                                expectedSha256 = expectedSha256,
+                                onSelected = { onStage(index + 1, candidates.size) },
+                                onProgress = onProgress,
+                                onSpeed = onSpeed,
+                            )
+                            queue.offer(RaceOutcome.Success(index, file))
+                        } catch (cancelled: InterruptedException) {
+                            queue.offer(RaceOutcome.Cancelled(index))
+                        } catch (lost: LostRaceException) {
+                            queue.offer(RaceOutcome.Lost(index))
+                        } catch (error: Exception) {
+                            if (cancel.get()) {
+                                queue.offer(RaceOutcome.Cancelled(index))
+                            } else if (race.isLost(index)) {
+                                // 别的线路已经中选并被取消：不算这条线路的失败，下一轮还能用
+                                queue.offer(RaceOutcome.Lost(index))
+                            } else {
+                                queue.offer(RaceOutcome.Fail(index, error))
+                            }
+                        }
+                    }
+                }
+                var received = 0
+                while (received < remaining.size) {
+                    if (cancel.get()) {
+                        roundCalls.values.forEach { runCatching { it.cancel() } }
+                        throw InterruptedException("cancelled")
+                    }
+                    val outcome = queue.poll(200, TimeUnit.MILLISECONDS) ?: continue
+                    received++
+                    when (outcome) {
+                        is RaceOutcome.Success -> {
+                            roundCalls.values.forEach { runCatching { it.cancel() } }
+                            return outcome.file
+                        }
+                        is RaceOutcome.Fail -> {
+                            failed[outcome.index] = true
+                            lastError = outcome.error
+                            Log.w(TAG, "download candidate ${outcome.index + 1}/${candidates.size} failed: ${outcome.error.message}")
+                            if (outcome.index == race.winnerIndex()) {
+                                // 中选线路中途失败：立刻取消其余线路，用未失败线路再竞一轮
+                                roundCalls.values.forEach { runCatching { it.cancel() } }
+                            }
+                        }
+                        is RaceOutcome.Lost, is RaceOutcome.Cancelled -> Unit
+                    }
+                }
+            }
+        } finally {
+            pool.shutdownNow()
+        }
+    }
+
+    /** 清理某目标安装包上次残留的临时分片（`<name>.<index>.part`）。 */
+    private fun clearStaleParts(target: File) {
+        val dir = target.parentFile ?: return
+        val prefix = target.name + "."
+        dir.listFiles()?.forEach { file ->
+            if (file.isFile && file.name.startsWith(prefix) && file.name.endsWith(".part")) {
+                runCatching { file.delete() }
             }
         }
-        throw lastError ?: IllegalStateException("下载失败")
     }
 
     private fun downloadOnce(
         target: File,
         url: String,
+        index: Int,
         cancel: AtomicBoolean,
+        race: DownloadRace,
+        roundCalls: java.util.concurrent.ConcurrentHashMap<Int, okhttp3.Call>,
         expectedSize: Long,
         expectedSha256: String?,
+        onSelected: () -> Unit,
         onProgress: (percent: Int) -> Unit,
         onSpeed: (bytesPerSecond: Long) -> Unit,
     ): File {
-        val partial = File(target.parentFile, "${target.name}.part")
+        val partial = File(target.parentFile, "${target.name}.$index.part")
         if (partial.exists()) partial.delete()
-        onProgress(0)
-        onSpeed(0L)
 
         val request = Request.Builder()
             .url(url)
@@ -325,9 +410,10 @@ object UpdateApkInstaller {
             .get()
             .build()
 
+        val call = http.newCall(request)
+        roundCalls[index] = call
+        activeCalls.add(call)
         try {
-            val call = http.newCall(request)
-            activeCall = call
             try {
                 call.execute().use { response ->
                     if (!response.isSuccessful) {
@@ -348,6 +434,7 @@ object UpdateApkInstaller {
                         FileOutputStream(partial).use { output ->
                             val buf = ByteArray(16 * 1024)
                             var complete = 0L
+                            var selected = false
                             var lastPercent = -1
                             var lastTick = SystemClock.elapsedRealtime()
                             var lastSampledBytes = 0L
@@ -356,10 +443,27 @@ object UpdateApkInstaller {
                                 if (cancel.get()) {
                                     throw InterruptedException("cancelled")
                                 }
+                                if (race.isLost(index)) throw LostRaceException()
                                 val n = input.read(buf)
+                                if (!selected && n < 0) throw IllegalStateException("空响应体")
                                 if (n < 0) break
                                 output.write(buf, 0, n)
                                 complete += n
+                                if (!selected) {
+                                    if (cancel.get()) throw InterruptedException("cancelled")
+                                    // 拿到第一块数据才参与竞速：谁先真正有字节谁中选
+                                    if (!race.tryWin(index)) throw LostRaceException()
+                                    selected = true
+                                    // 取消其余线路，避免继续消耗流量
+                                    roundCalls.forEach { (other, otherCall) ->
+                                        if (other != index) runCatching { otherCall.cancel() }
+                                    }
+                                    onSelected()
+                                    onProgress(0)
+                                    onSpeed(0L)
+                                    lastTick = SystemClock.elapsedRealtime()
+                                    lastSampledBytes = complete
+                                }
                                 if (expectedSize > 0L && complete > expectedSize) {
                                     throw IllegalStateException("下载超出预期大小")
                                 }
@@ -393,7 +497,8 @@ object UpdateApkInstaller {
                     }
                 }
             } finally {
-                if (activeCall === call) activeCall = null
+                roundCalls.remove(index)
+                activeCalls.remove(call)
             }
         } catch (error: Exception) {
             partial.delete()
@@ -403,6 +508,10 @@ object UpdateApkInstaller {
         if (cancel.get()) {
             partial.delete()
             throw InterruptedException("cancelled")
+        }
+        if (race.isLost(index)) {
+            partial.delete()
+            throw LostRaceException()
         }
         if (target.exists()) target.delete()
         if (!partial.renameTo(target)) {

@@ -2,7 +2,7 @@
 
 > **这是两个 WorkBuddy 共享的唯一权威资料源。** 任何资料/方案/数据的变更，都必须 commit + push 到 `main`，对方 pull 后生效。**禁止把改动只留在本地**（详见 `HANDOFF.md` 的同步铁律）。
 >
-> 最后整理：2026-12-14 · 对应版本 v2.21.1-beta · 整理方：A 端（修复照片背景不显示）
+> 最后整理：2026-12-14 · 对应版本 v2.21.2-beta · 整理方：A 端（检查更新下载提速）
 
 ---
 
@@ -15,7 +15,7 @@
 | 应用名 / 定位 | 短剧屋（红果短剧手表版，非官方开源客户端） |
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.duanjuwu.watch`（2026-12-14 由 `com.hongguo.watch` 迁移，`namespace` 与 `applicationId` 已统一） |
-| 当前版本 | v2.21.1-beta / versionCode 83（**预发布**；线上正式版 v2.12.0 / code 56，`releases/latest` 仍指向它） |
+| 当前版本 | v2.21.2-beta / versionCode 84（**预发布**；线上正式版 v2.12.0 / code 56，`releases/latest` 仍指向它） |
 | 上游项目 | `jiabenguiyin/hongguo-watch`（原作者 张の梦想，GPL-3.0）；独立化计划见 `docs/independence/README.md` |
 | 短剧屋更新群 | QQ 1139828358（本分支安装包只在此 + GitHub Releases 发布） |
 | 上游交流群 | QQ 1130845653（原作者维护，与短剧屋无关） |
@@ -33,7 +33,7 @@
   - ⚠️ **检查请求必须镜像优先**：`api.github.com` 国内手表直连必超时（曾导致「连不上更新服务」）。`API_MIRRORS` 用 `gh-proxy.com`（实测可代理 API 与 /releases 列表）；`ghfast.top`/`ghproxy.net` 只支持下载路径、对 API 返回 403，不可用于检查。`fetchLatestTag` 的 302 兜底同样走镜像。
 - **beta 通道（2.11.5-beta 起）**：`checkLatest(includePrerelease)` 两个入口分开——用户主动「检查更新」传 `true`，拉 `/releases` 列表并纳入 `prerelease` 版本（更新页标注「测试版」+ 稳定性提示）；启动静默检查传 `false`，仍走 `releases/latest` 只认正式版。**beta 永不主动弹窗**，只在主动检查时出现。挑选逻辑抽为 `pickBestRelease(json, includePrerelease)` 纯函数，由 `app/src/test/.../RemoteUpdateTest.kt` 覆盖（draft 跳过、同版本正式版优先、静默过滤 beta）。
 - **独立更新页**：`ui/UpdateActivity.kt` + `res/layout/activity_update.xml`，检查/下载/安装全流程在页面内，继承 `WatchDisplayActivity` 复用 `PageAnim` 自绘转场。
-- **下载器**：`data/UpdateApkInstaller.kt`，镜像优先、GitHub 直连兜底；显示「线路 n/m」；600ms 节流速率采样 + 轻度平滑（`formatSpeed`）；下载前校验 size + SHA-256；循环内进度最高 99%，校验通过才置 100。**进度语义（2.12.5-beta 修正）**：换线路时进度与速度诚实归零、重新累计，**不做"只增不减"**——旧 `maxOf` 保护会让进度卡在历史最高值，出现「100% 却仍在连接线路 3/4、速度还在变」的假象。规则抽为 `data/DownloadProgressRules.kt` 纯函数并单测覆盖。
+- **下载器**：`data/UpdateApkInstaller.kt`，镜像 + GitHub 直连**并发竞速**（2.21.2-beta 起）——全部候选同时起跑，谁先读到第一块响应体谁中选（`data/DownloadRace.kt` 纯 CAS 逻辑 + 单测），其余线路立刻取消连接；中选线路中途失败则用剩余未失败线路再竞一轮。连接超时 6s、读超时 12s（原 15s/60s，避免卡在「线路 1/4」等满一分钟）；显示「线路 n/m」；600ms 节流速率采样 + 轻度平滑（`formatSpeed`）；下载前校验 size + SHA-256；循环内进度最高 99%，校验通过才置 100。**进度语义（2.12.5-beta 修正）**：换线路时进度与速度诚实归零、重新累计，**不做"只增不减"**——旧 `maxOf` 保护会让进度卡在历史最高值，出现「100% 却仍在连接线路 3/4、速度还在变」的假象。规则抽为 `data/DownloadProgressRules.kt` 纯函数并单测覆盖。
 - **后台保活**：`data/UpdateDownloadManager.kt`（应用级 StateFlow）、`data/UpdateDownloadService.kt`（前台服务 + 通知），切页/返回/锁屏不中断，重进自动恢复进度，通知栏显示百分比/速度/线路并可取消。**取消语义（2.12.5-beta 修正）**：每轮下载持有**独立取消标志**（`activeCancel`）+ 自增 `runSeq` 轮次隔离；`cancel()` 置标志并 `UpdateApkInstaller.abortActiveDownload()` 断开底层连接，旧协程秒退、回调/结果凭 `isCurrentRun` 丢弃，杜绝"取消后旧任务续跑、再点又起第二个协程抢写 `.part`"。
 - **更新页信息**：更新内容、包大小、实时下载速度、金色对勾「已是最新」提示；进度大号高对比数字。
 
@@ -132,10 +132,10 @@
 | 项 | 值 |
 |---|---|
 | 最新正式版 | **`v2.12.0`**「正式版：新图标、全局动效、更新通道」，发布 2026-12-13（`releases/latest` 指向它） |
-| 最新预发布 | `v2.21.1-beta`「修复照片背景不显示」，发布 2026-12-14（Release id 481741964）；此前 `v2.21.0-beta` 个性化外观（Release id 481728025，已被本版取代）、`v2.20.0-beta` 液态玻璃样张 |
-| 资产 | `hongguo-watch-2.21.0-beta-universal.apk`，18,486,793 B（含 armeabi-v7a + arm64-v8a） |
-| 本地交付 APK | `/workspace/短剧屋-v2.21.1-beta-修复照片背景.apk`，18,487,097 B（另有 v2.21.0-beta、v2.20.0-beta、v2.19.0-beta、v2.12.0 正式版） |
-| SHA-256 | `4816b85dc7cf75000011b236cea0d5625e7087a436dac453992d283df02d775b`（2.21.1-beta 资产） |
+| 最新预发布 | `v2.21.2-beta`「检查更新下载提速」，发布 2026-12-14；此前 `v2.21.1-beta` 修复照片背景不显示（Release id 481741964，已被本版取代）、`v2.21.0-beta` 个性化外观、`v2.20.0-beta` 液态玻璃样张 |
+| 资产 | `hongguo-watch-2.21.2-beta-universal.apk`，18,488,505 B（含 armeabi-v7a + arm64-v8a） |
+| 本地交付 APK | `/workspace/短剧屋-v2.21.2-beta-下载提速.apk`，18,488,505 B（另有 v2.21.1-beta、v2.21.0-beta、v2.20.0-beta、v2.19.0-beta、v2.12.0 正式版） |
+| SHA-256 | `12c05f30d90627dc10666e648cb932bf0a9f5c68d3fe08e265f9d17e6a96d74f`（2.21.2-beta 资产） |
 | 签名指纹 SHA-256 | `33:B2:1E:34:D8:19:88:2B:C0:77:D9:0F:FF:82:5D:0A:59:F7:D7:C5:C2:FE:E4:2B:0F:DB:86:65:73:0D:17:60` |
 | 签名方案 | Releases/debug/无正式钥的 release 统一用 `signing/debug.keystore`（公开，可覆盖安装）；正式钥走 `WATCH_RELEASE_*` |
 | 校验文件 | 见 Release 资产与本文 SHA-256（dist 为本地临时目录，不入库） |

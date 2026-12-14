@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.21.2-beta",
+            date = "2026-12-14",
+            headline = "检查更新下载提速：多条线路并发竞速，不再卡在「线路 1/4」一分钟",
+            notes = listOf(
+                "检查更新下载改为多条线路同时起跑：谁先收到第一块数据谁中选，其余线路立刻取消，不再死等第一条慢线 60 秒",
+                "中选线路中途失败时，自动用剩余未失败的线路重新竞速，进度诚实归零，不会装到错包",
+                "连接超时 15s→6s、读超时 60s→12s，弱网/死链能更快换线",
+                "含 2.21.1-beta 照片背景修复与之前全部功能",
+            ),
+        ),
+        AppRelease(
             versionName = "2.21.1-beta",
             date = "2026-12-14",
             headline = "修复照片背景不显示：个性化照片现在真正铺满全局",
