@@ -59,9 +59,9 @@ git push mine main
 
 ## 三、当前状态
 
-- **最后提交**：B 端「不感兴趣可撤销」（本轮提交，见五·C 日志）；此前 B 端「右栏新增不感兴趣」到 `v2.19.6-beta`
-- **当前版本**：`2.19.7-beta` / versionCode 78（B 端本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它；最新预发布为 2.19.7-beta）
-- **本轮特性**：① 点「不感兴趣」后底部浮出 `swipeUndoBar`（深色胶囊 + 「撤销」），5 秒自动收起；`undoSwipeDislike()` 解除 `hidden`、按 `swipeUndoWeight` 反向抵消题材分、把卡片插回原位置且不打断当前播放（插入点在当前部之前才顺延 `swipeIndex`）；换频道/换一批/退出刷剧都收起撤销条。② 修正 `dislikeSwipeSeries()` 不再动 `liked/digged`，拉黑不再误清收藏。详见 `PROJECT.md` §2.3
+- **最后提交**：B 端「已屏蔽的剧可管理 + 热度项修复」（本轮提交，见五·C 日志）；此前 B 端「不感兴趣可撤销」到 `v2.19.7-beta`
+- **当前版本**：`2.19.8-beta` / versionCode 79（B 端本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它；最新预发布为 2.19.8-beta）
+- **本轮特性**：① 设置 → 刷剧新增「已屏蔽的剧」入口（状态「N 部/无」），弹窗按标题列出，点一部 `SwipeTasteStore.unhide()` 解除拉黑并按 `hidden_entries` 小抄里的权重把题材分加回；② `learn(..., title)` 屏蔽时写 `HiddenSeries`（`SwipeHidden` 编解码），撤销/恢复时删；旧 `hidden_ids` 无标题兜底可列；③ 修右栏「热度」项消失——`heatText` 空时不再 `INVISIBLE`，按 `heatText → 收藏数 → 「热度」` 兜底并恒显示。详见 `PROJECT.md` §2.3
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
   - ⚠️ 历史提交的署名仍是 `jiabenguiyin`（不改历史，避免改写已推送的提交）；从现在起新提交用新署名。
@@ -73,6 +73,7 @@ git push mine main
 
 | 版本 | 内容 |
 |---|---|
+| v2.19.8-beta | **已屏蔽的剧可管理 + 热度项修复**：设置 → 刷剧新增「已屏蔽的剧」，按标题列出、点一部恢复（题材分一并加回）；右栏热度不再因缺文案整项消失，六颗按钮位置固定（本轮 B 端） |
 | v2.19.7-beta | **不感兴趣可撤销**：点完底部留「已屏蔽 · 撤销」5 秒，撤销即解除拉黑、把题材负分加回、卡片插回原位（不打断当前播放）；拉黑不再顺带清点赞/追剧标记（本轮 B 端） |
 | v2.19.6-beta | **刷剧「不感兴趣」**：右栏底部新增按钮，点了当前这部立刻消失并换下一部；整部拉黑（推荐/热榜/漫剧/同题材都不再出现），个性化开着时题材同时记负分 2.2。右栏尺寸按屏高分两档，六颗按钮不顶频道栏（本轮 B 端） |
 | v2.19.5-beta | **个性化推荐开关 + 换一批图标修复**：设置新增「刷剧 · 个性化推荐」（默认开，登录账号也默认开）；关闭后推荐流不带账号 Cookie、保持官方顺序、不记录口味、不跑同题材补位。`ic_swipe_refresh` 改正为实心闭合路径，修掉 v2.19.3 在真机上碎成短线的问题（本轮 B 端） |
@@ -146,6 +147,7 @@ git push mine main
 
 > 格式：`端 / 时间 / 同步了什么 / 提交 SHA`
 
+- **B 端 / 2026-12-14 09:40** / 发 `v2.19.8-beta`（versionCode 79，Release 480984642）：用户反馈「黑名单没看见 / 热度标识不见了」。① 设置 → 刷剧新增 `swipeHiddenSeriesButton`（`swipeHiddenSeriesStatus` 显示「N 部/无」），弹窗按标题列出已屏蔽剧，点一部 `SwipeTasteStore.unhide()` 解除拉黑并把 `hidden_entries` 里记录的权重取反加回题材分，剩多个连续弹；② 新增 `HiddenSeries`/`SwipeHidden`（`id\u0001标题\u0001权重`），`learn(..., title)` 在 hidden 变化时维护 `hidden_entries`，旧 `hidden_ids` 无标题兜底；③ 修热度——`swipeHeatText` 改为 `heatText → formatCollectCount(collectCount) → 「热度」` 三级兜底，`swipeHeatBox` 恒 VISIBLE，不再空一部少一格；④ 三套 settings 布局同步加行（id 集合 50 一致），新增 3 条 SwipeHidden 编解码单测，576 用例全过；`assembleRelease` 成功、签名 33:B2:1E…0D:17:60，SHA-256 `5819996e…99356e`；直连/镜像均 200、18,474,153 B 一致，`releases/latest` 仍 v2.12.0 /`deb9189`
 - **B 端 / 2026-12-14 09:20** / 发 `v2.19.7-beta`（versionCode 78，Release 480974519）：「不感兴趣」补撤销。① 布局新增 `swipeUndoBar`（`bg_swipe_undo` + 内嵌「撤销」`swipeUndoAction`，elevation 32dp），`SWIPE_UNDO_MS=5s` 自动收起；② `undoSwipeDislike()` 解除 `hidden`、用 `swipeUndoWeight` 反向抵消题材分、把卡片 `add(at, card)` 插回原位置，插入点在当前部之前才顺延 `swipeIndex`，不打断正在播的下一部；③ 换频道 / 换一批 / `setSwipeChromeVisible(false)` 都 `hideSwipeUndo()`；④ `dislikeSwipeSeries()` 去掉 `liked=false/digged=false`，拉黑不再误清收藏；⑤ 新增 SwipeTaste 2 条单测（撤销回补分数并重现、无权重时只解除拉黑），573 用例全过；`assembleRelease` 成功、签名 33:B2:1E…0D:17:60，SHA-256 `f514ab6f…c93a977`；直连/镜像均 200、18,471,877 B 一致，`releases/latest` 仍 v2.12.0 /`57ec489`
 - **B 端 / 2026-12-14 09:05** / 发 `v2.19.6-beta`（versionCode 77，Release 480968172）：刷剧右栏新增「不感兴趣」（`swipeDislikeButton` + `ic_swipe_dislike`）。`SwipeTasteProfile` 增 `hidden` 集合、`SwipeTaste.WEIGHT_DISLIKE=2.2`、`learned(..., hidden)`、`rank` 开头剔除；`SwipeTasteStore` 存 `hidden_ids`；`PlayerActivity.dislikeSwipeSeries()` / `dismissCurrentSwipeCard()` 删卡前进；`rankSwipe`、`mergeSwipeCards`、续页、`MainActivity` 两处取数全部过滤。右栏尺寸抽 `@dimen/swipe_rail_*` 并按 `values-h480dp` 分档。571 用例全过，直连/镜像均完整 18,469,825 B /`b3d87e0`
 - **B 端 / 2026-12-14 08:45** / 发 `v2.19.5-beta`（versionCode 76，Release 480955019）：① 设置新增「刷剧 · 个性化推荐」开关，默认开；关闭后 `fetchRecommend` 不带账号 Cookie、`rankSwipe` 保持原序、`learnSwipeTaste` 与同题材补位停用；② `ic_swipe_refresh` 改正为实心闭合路径，修真机碎线（v2.19.3 事故）。568 用例全过，直连/镜像均完整下载 18,463,125 B；同日删掉只建了 Release 没传资产的 v2.19.4-beta /`a311573`
