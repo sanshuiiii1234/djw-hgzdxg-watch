@@ -15,7 +15,7 @@
 | 应用名 / 定位 | 短剧屋（红果短剧手表版，非官方开源客户端） |
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.hongguo.watch` |
-| 当前版本 | v2.19.5-beta / versionCode 76（**预发布**；线上正式版 v2.12.0 / code 56，`releases/latest` 仍指向它） |
+| 当前版本 | v2.19.6-beta / versionCode 77（**预发布**；线上正式版 v2.12.0 / code 56，`releases/latest` 仍指向它） |
 | 上游项目 | `jiabenguiyin/hongguo-watch`（原作者 张の梦想，GPL-3.0） |
 | 短剧屋更新群 | QQ 1139828358（本分支安装包只在此 + GitHub Releases 发布） |
 | 上游交流群 | QQ 1130845653（原作者维护，与短剧屋无关） |
@@ -120,10 +120,10 @@
 | 项 | 值 |
 |---|---|
 | 最新正式版 | **`v2.12.0`**「正式版：新图标、全局动效、更新通道」，发布 2026-12-13（`releases/latest` 指向它） |
-| 最新预发布 | `v2.19.5-beta`「个性化推荐开关 + 换一批图标修复」，发布 2026-12-14（B 端，Release id 480955019）；此前 `v2.19.3-beta` 刷剧换一批、`v2.19.0-beta` 多套 UI 为 A/B 两端交替 |
-| 资产 | `hongguo-watch-2.19.5-beta-universal.apk`，18,463,125 B（含 armeabi-v7a + arm64-v8a） |
+| 最新预发布 | `v2.19.6-beta`「刷剧不感兴趣」，发布 2026-12-14（B 端，Release id 480968172）；此前 `v2.19.5-beta` 个性化开关、`v2.19.3-beta` 刷剧换一批、`v2.19.0-beta` 多套 UI |
+| 资产 | `hongguo-watch-2.19.6-beta-universal.apk`，18,469,825 B（含 armeabi-v7a + arm64-v8a） |
 | 本地交付 APK | `/workspace/短剧屋-v2.19.0-beta-多套UI自动切换.apk`，18,459,308 B（另有 v2.18.0-beta、v2.12.0 正式版） |
-| SHA-256 | `ee45fb4b8b4f7e2dda657c7b876dd4ce4e9300e578ad37730fe138678c3de7a2`（2.19.5-beta 资产） |
+| SHA-256 | `954fe328ed0086c825e96253f7591d3ee24642511ccf71a1f628a9eed9e3fddd`（2.19.6-beta 资产） |
 | 签名指纹 SHA-256 | `33:B2:1E:34:D8:19:88:2B:C0:77:D9:0F:FF:82:5D:0A:59:F7:D7:C5:C2:FE:E4:2B:0F:DB:86:65:73:0D:17:60` |
 | 签名方案 | Releases/debug/无正式钥的 release 统一用 `signing/debug.keystore`（公开，可覆盖安装）；正式钥走 `WATCH_RELEASE_*` |
 | 校验文件 | 见 Release 资产与本文 SHA-256（dist 为本地临时目录，不入库） |
