@@ -2,7 +2,7 @@
 
 > **这是两个 WorkBuddy 共享的唯一权威资料源。** 任何资料/方案/数据的变更，都必须 commit + push 到 `main`，对方 pull 后生效。**禁止把改动只留在本地**（详见 `HANDOFF.md` 的同步铁律）。
 >
-> 最后整理：2026-12-14 · 对应版本 v2.19.8-beta · 整理方：B 端（已屏蔽剧管理 + 热度项修复）
+> 最后整理：2026-12-14 · 对应版本 v2.19.9-beta · 整理方：B 端（已屏蔽剧管理 + 热度项修复）
 
 ---
 
@@ -15,7 +15,7 @@
 | 应用名 / 定位 | 短剧屋（红果短剧手表版，非官方开源客户端） |
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.hongguo.watch` |
-| 当前版本 | v2.19.8-beta / versionCode 79（**预发布**；线上正式版 v2.12.0 / code 56，`releases/latest` 仍指向它） |
+| 当前版本 | v2.19.9-beta / versionCode 80（**预发布**；线上正式版 v2.12.0 / code 56，`releases/latest` 仍指向它） |
 | 上游项目 | `jiabenguiyin/hongguo-watch`（原作者 张の梦想，GPL-3.0） |
 | 短剧屋更新群 | QQ 1139828358（本分支安装包只在此 + GitHub Releases 发布） |
 | 上游交流群 | QQ 1130845653（原作者维护，与短剧屋无关） |
@@ -71,7 +71,7 @@
   - **图标绘制铁律（2.19.5-beta 事故记录）**：`ic_swipe_refresh` 曾是 `M20,12A8,8 0 1 0 17.6,6.3` + `M20,3.6V10h-6.4` 两条描边路径，浏览器与真机都把它画成几段碎线——**大写 `A` 绝对弧 + 描边 + 开口环**这个组合不可靠（端点几乎落在圆上时更易崩）。改为 Material refresh 的实心闭合路径（`fillColor` 白、无 stroke）后，150/46/23dp 全部正常。今后凡是环形/弧形图标，一律走「实心闭合路径 + 圆环相减」，不要用 `A` 弧线描边；确需描边时改用小写相对 `a` 且端点远离起点的写法（lock/unlock、tab 图标都是这种，渲染正常）。
   - **不感兴趣（2.19.6-beta）**：刷剧右栏最下面新增 `swipeDislikeButton`（`ic_swipe_dislike`，拇指朝下，文案「不感兴趣」）。`dislikeSwipeSeries()` 做两件事：① 无条件把当前剧写进 `SwipeTasteProfile.hidden`（`SwipeTasteStore` 的 `hidden_ids`，上限 400 条），`SwipeTaste.rank` 开头就整部剔除，登录态 `trustServerOrder` 也一样，`mergeSwipeCards` / 续页 / 主界面缓存与首屏四处都再挡一遍，所以从推荐、热榜、漫剧、同题材回来都不会复现；② 个性化开着时给题材记 `-WEIGHT_DISLIKE`（2.2，比点赞的 1.2 重），同类往下压，关掉个性化则 `weight=0` 只拉黑不记口味。记录后 `dismissCurrentSwipeCard()` 直接把这部从剧单删掉、`switchSwipeTo` 前进到下一部（最多连试 3 部，连续下架时跳过），再 `startSwipeFill()` 补深度。右栏尺寸改走 `@dimen/swipe_rail_*`：默认矮屏档 36dp/19dp/8.5sp，`values-h480dp` 覆盖成 42dp/23dp/9sp，六颗按钮在 320dp 高的表上不会顶到频道栏。
   - **不感兴趣可撤销（2.19.7-beta）**：点完按钮底部浮出 `swipeUndoBar`（`bg_swipe_undo` 深色胶囊 + 「撤销」`swipeUndoAction`），`SWIPE_UNDO_MS=5_000` 后自动收起，期间再点「不感兴趣」会覆盖为新的一条。撤销 `undoSwipeDislike()` 做三件事：① `learn(hidden=false)` 解除拉黑；② 按 `swipeUndoWeight` 反向抵消题材分（当时记 -2.2 就加回 +2.2，个性化关着时当时是 0，撤销也不动口味）；③ 把卡片插回原来的 `swipeUndoIndex`，**不打断正在播的下一部**，只有插入点在当前部之前时才把 `swipeIndex` 顺延一格。换频道 / 换一批 / 退出刷剧都会 `hideSwipeUndo()`，避免拿旧剧单的撤销去改新流。同版修正：`dislikeSwipeSeries()` 不再传 `liked=false/digged=false`，拉黑不再顺带清掉点赞与追剧标记，误点也不会丢收藏；撤销条 `elevation=32dp`，压在刷剧层(3dp)与手势层(1dp)之上，可直接点击。
-  - **已屏蔽的剧可管理 + 热度项常驻（2.19.8-beta）**：① 设置 → 刷剧新增 `swipeHiddenSeriesButton`（状态显示「N 部 / 无」），点开用 `watchDialogBuilder()` 列出本机拉黑的剧，按标题展示，点一部立刻 `SwipeTasteStore.unhide()`——解除 `hidden` 并按小抄里的 `weight` 取反加回题材分（不只知道删名单，口味也复原）；恢复后若还有剩余接着弹下一轮。② 屏蔽小抄：`SwipeTasteStore.learn(..., title)` 在 `hidden=true` 时写 `hidden_entries`（`HiddenSeries` 编解码 `id\u0001标题\u0001权重`，`SwipeHidden`），`hidden=false` 时删；旧数据只有 `hidden_ids` 时 `hiddenEntries()` 兜底成无标题记录，照样能恢复。③ 修右栏「热度」整项消失：此前 `heatText` 为空就 `INVISIBLE`，服务端没给文案的剧右栏会少一格；改为 `heatText → 收藏数（formatCollectCount）→ 「热度」` 三级兜底并恒设 `VISIBLE`，六颗按钮位置固定。
+  - **已屏蔽的剧可管理 + 热度项常驻（2.19.8-beta）**：① 设置 → 刷剧新增 `swipeHiddenSeriesButton`（状态显示「N 部 / 无」），点开用 `watchDialogBuilder()` 列出本机拉黑的剧，按标题展示，点一部立刻 `SwipeTasteStore.unhide()`——解除 `hidden` 并按小抄里的 `weight` 取反加回题材分（不只知道删名单，口味也复原）；恢复后若还有剩余接着弹下一轮。② 屏蔽小抄：`SwipeTasteStore.learn(..., title)` 在 `hidden=true` 时写 `hidden_entries`（`HiddenSeries` 编解码 `id\u0001标题\u0001权重`，`SwipeHidden`），`hidden=false` 时删；旧数据只有 `hidden_ids` 时 `hiddenEntries()` 兜底成无标题记录，照样能恢复。③ 修右栏「热度」整项消失：此前 `heatText` 为空就 `INVISIBLE`，服务端没给文案的剧右栏会少一格；改为 `heatText → 收藏数（formatCollectCount）→ 「热度」` 三级兜底并恒设 `VISIBLE`，六颗按钮位置固定。 **2.19.9-beta 补充**：设置页原来自建 `SwipeTasteStore(this)`，写盘了但 `AppContainer.swipeTaste` 的内存缓存仍是旧名单，恢复后要重启才生效；改为统一走 `container.swipeTaste`，与主页/播放器共用同一实例，改完即时同步。
   - **个性化推荐开关（2.19.5-beta）**：设置页新增分区「刷剧」，内含 `swipePersonalizeSwitch`（`SettingsStore.swipePersonalize`，DataStore 键 `swipe_personalize`，默认 `true`，登录账号同样默认开）。关闭后四件事一起停：① `AppSourceClient.fetchRecommend(personalized=false)` 不带账号 Cookie，服务端回到公共口径；② 播放器 `rankSwipe()` 原样返回、`keepServerOrder()` 恒真，进刷剧/换一批/切频道都保持官方顺序；③ `learnSwipeTaste()` 直接 return，停留、看完、点赞、追剧不再写口味档案；④ `SwipeInterest` 同题材补位不跑。参数经由 `SwipeFeedLoader.firstPage/next/load/loadMixed(..., personalized)` → `ContentRepository.recommend(..., personalized)` 一路显式下传，不依赖全局状态。
   - **换一批 + 右栏顺序（2.19.3-beta）**：右栏底部新增 `swipeRefreshButton`（`ic_swipe_refresh`，文案「换一批」）。`refreshSwipeFeed()` 重拉当前频道第一页，整条流替换后 `switchSwipeTo(0)` 重新起播；未登录按本机口味重排，登录态保持官方顺序；服务端返回同一页时把「当前这部」挪到末尾，只有一部且相同则提示「暂时没有新剧」，不假装换过。右栏顺序调整为 点赞 / 追剧 / 评论 / 热度 / 换一批——评论是可点操作，热度只做展示。
   - **账号画像推荐（2.17.1-beta）**：推荐流不再只带设备身份。`AppSourceClient.accountCookies()` 把设备登记 Cookie 与登录会话合并，`fetchRecommend()` 首次带账号 Cookie 请求，红果服务端因此按账号的观看/收藏画像排序（与官方 App 同一套）；账号请求全失败才退回游客请求，登录态不会反而刷不出内容。登录时 `SwipeTaste.rank(trustServerOrder = true)` 只做题材打散、不覆盖官方顺序，`startSwipeFill()` 也不再插本机找的同题材；热榜/漫剧频道一律保持榜单顺序。未登录仍走本机口味兜底。
@@ -122,10 +122,10 @@
 | 项 | 值 |
 |---|---|
 | 最新正式版 | **`v2.12.0`**「正式版：新图标、全局动效、更新通道」，发布 2026-12-13（`releases/latest` 指向它） |
-| 最新预发布 | `v2.19.8-beta`「已屏蔽的剧可管理」，发布 2026-12-14（B 端，Release id 480984642）；此前 `v2.19.7-beta` 撤销、`v2.19.6-beta` 不感兴趣、`v2.19.5-beta` 个性化开关、`v2.19.0-beta` 多套 UI |
-| 资产 | `hongguo-watch-2.19.8-beta-universal.apk`，18,474,153 B（含 armeabi-v7a + arm64-v8a） |
+| 最新预发布 | `v2.19.9-beta`「恢复屏蔽剧立刻生效」，发布 2026-12-14（B 端，Release id 480986884）；此前 `v2.19.8-beta` 已屏蔽管理、`v2.19.7-beta` 撤销、`v2.19.6-beta` 不感兴趣、`v2.19.5-beta` 个性化开关 |
+| 资产 | `hongguo-watch-2.19.9-beta-universal.apk`，18,474,525 B（含 armeabi-v7a + arm64-v8a） |
 | 本地交付 APK | `/workspace/短剧屋-v2.19.0-beta-多套UI自动切换.apk`，18,459,308 B（另有 v2.18.0-beta、v2.12.0 正式版） |
-| SHA-256 | `5819996e14f867ee71a7410ea7f87a071e782299d5af4726c6eaebdbca99356e`（2.19.8-beta 资产） |
+| SHA-256 | `4e897b2858c1e99e09914b546e659669671a7dc7e8856996e0409b6f108cb91f`（2.19.9-beta 资产） |
 | 签名指纹 SHA-256 | `33:B2:1E:34:D8:19:88:2B:C0:77:D9:0F:FF:82:5D:0A:59:F7:D7:C5:C2:FE:E4:2B:0F:DB:86:65:73:0D:17:60` |
 | 签名方案 | Releases/debug/无正式钥的 release 统一用 `signing/debug.keystore`（公开，可覆盖安装）；正式钥走 `WATCH_RELEASE_*` |
 | 校验文件 | 见 Release 资产与本文 SHA-256（dist 为本地临时目录，不入库） |
