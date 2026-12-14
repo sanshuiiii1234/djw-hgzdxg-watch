@@ -59,9 +59,9 @@ git push mine main
 
 ## 三、当前状态
 
-- **最后提交**：B 端「解锁钮同位 + 解锁图标去粘连」（本轮提交，见五·C 日志）；此前 B 端图标统一到 `v2.19.1-beta`
-- **当前版本**：`2.19.2-beta` / versionCode 73（B 端本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它；最新预发布为 2.19.2-beta）
-- **本轮特性**：锁定瞬间 `captureLockChipAnchor()` 量锁定钮位置，解锁钮 `TOP|START + marginStart/topMargin` 贴同一坐标（`applyRoundPlayerChrome` 在 locked 时不再重置）；解锁图标锁梁改左端水平外伸悬空，详见 `PROJECT.md` §2.3
+- **最后提交**：B 端「刷剧换一批 + 右栏顺序 + 解锁图标断口」（本轮提交，见五·C 日志）；此前 B 端解锁钮同位到 `v2.19.2-beta`
+- **当前版本**：`2.19.3-beta` / versionCode 74（B 端本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它；最新预发布为 2.19.3-beta）
+- **本轮特性**：右栏新增 `swipeRefreshButton` + `refreshSwipeFeed()`（重拉当前频道第一页替换整条流）；右栏顺序改 点赞/追剧/评论/热度/换一批；解锁图标锁梁改左上方断口，去掉像横杠的外伸段，详见 `PROJECT.md` §2.3
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
   - ⚠️ 历史提交的署名仍是 `jiabenguiyin`（不改历史，避免改写已推送的提交）；从现在起新提交用新署名。
@@ -73,6 +73,7 @@ git push mine main
 
 | 版本 | 内容 |
 |---|---|
+| v2.19.3-beta | **刷剧换一批 + 右栏重排 + 解锁图标断口**：右栏底部新增「换一批」（重拉当前频道第一页，整条流替换并重新起播；同页时把当前剧挪末尾）；评论移到热度上方；解锁图标锁梁在左上方断开，去掉像横杠的外伸段（本轮 B 端） |
 | v2.19.2-beta | **解锁钮同位 + 图标去粘连**：锁定时量锁定钮真实矩形，解锁钮贴到同一坐标（不再跳到左边）；解锁图标锁梁左端水平外伸悬空，不再与锁身叠成缺口（本轮 B 端） |
 | v2.19.1-beta | **播放页锁定/解锁图标统一**：`ic_player_unlock_gold` 与 `ic_player_lock_gold` 同锁身、同 1.8 描边、同 #FFC93C、同钥匙孔，只差锁梁开合；删旧白色实心 `ic_unlock`，锁定态来回切换不再跳风格（本轮 B 端） |
 | v2.19.0-beta | **多套 UI 按设备自动切换**：UiVariant 五档判定（Wear/圆屏/紧凑/标准/大屏）+ 主界面与设置页圆屏/大屏多套同名 layout + w240dp 中等方表尺寸档 + 首页列数档位自适应 + 缩放后圆屏识别修复（本轮 A 端） |
@@ -187,6 +188,8 @@ git push mine main
 
 - **B 端 / 2026-12-14 08:05** / 解锁钮同位 + 解锁图标去粘连（用户反馈「解锁图标好像有点问题，点击后位置不一样」）：① 根因——`lockButton` 在 `midControls` 内垂直居中，`unlockButton` 是根布局浮层（`START|CENTER_VERTICAL` + `marginStart=sidePad`），横纵各差数 dp，锁定时看着跳到左边；② `setLocked(true)` 先 `captureLockChipAnchor()` 记录锁定钮相对 `playerRoot` 的矩形（扣根布局 padding），`ensureUnlockChipInteractive()` 再 `applyLockChipAnchor()` 设 `TOP|START` + `marginStart/topMargin` 贴同一坐标；③ `applyRoundPlayerChrome()` 在 `locked` 时跳过解锁钮 gravity 重置，避免 inset 刷新把位置改回去；量不到锚点（控件已 GONE/未布局）保持默认靠左居中兜底；④ 解锁图标锁梁由「左下斜切」改为「左端水平外伸悬空」——旧版斜线末端压在锁身左上角，看着像缺了个口；⑤ 无头浏览器按 24 视口三态比对，确认不粘连、重心居中。版本升 `2.19.2-beta`/73，568 用例全过（0 失败），签名 33:B2:1E…0D:17:60，SHA-256 `cd7e1a92…a981e8`；发布预发布版 Release 480933040（APK 18,459,937 B + SHA256SUMS，直连/镜像均 206，`releases/latest` 仍 v2.12.0）/ 见本次提交
 
+- **B 端 / 2026-12-14 08:18** / 刷剧「换一批」+ 右栏顺序 + 解锁图标断口（用户反馈「解锁图标变化不明显、多了一条杠」「刷剧增加刷新按键」「评论区与热度互换位置」）：① 解锁图标锁梁由水平外伸改为「右侧接锁身向上绕过顶部、左上方约 10 点方向断开」——外伸段真机看着像多画一杠，断口版与锁定图标差异更直白；② 右栏新增 `swipeRefreshButton`（`ic_swipe_refresh` + 「换一批」），`refreshSwipeFeed()` 重拉当前频道第一页、`SwipeTaste.rank` 后整条替换并 `switchSwipeTo(0)` 起播，`startSwipeFill()` 继续补深度；服务端返回同一页时把当前这部挪到末尾，只有一部且相同则提示「暂时没有新剧」；③ 右栏顺序改为 点赞 / 追剧 / 评论 / 热度 / 换一批（评论是可点操作，热度只做展示），布局块整体调换，id 不变。版本升 `2.19.3-beta`/74，568 用例全过（0 失败），签名 33:B2:1E…0D:17:60，SHA-256 `5eeafe28…75ee0b`；发布预发布版 Release 480941320（APK 18,461,953 B + SHA256SUMS，直连/镜像完整下载均 200、大小一致）/ 见本次提交
+
 ## 五·D、工作前后同步确认（用户要求：每次工作前先同步，完成后再次同步）
 
 | 端 | 时间 | 阶段 | sync-check 结果 | 说明 |
@@ -240,6 +243,7 @@ git push mine main
 | B | 07:36 | 工作前 | ✅ 退出码0 WARN=1（预期） | 接到 A 端 `v2.19.0-beta`：本地落后 2 提交，`pull --ff-only` 快进到 `ead80f1`，无冲突；核验 Release 480908396 资产与 SHA-256 一致、APK 可覆盖升级（versionCode 71 / 同证书）；WARN 为凭证保留 |
 | B | 07:52 | 工作后 | ✅ 退出码0 WARN=1（预期） | 提交 `0dcd77d` 已推 `main`，发布 `v2.19.1-beta` 预发布版（Release id 480924551，APK 18,459,605B + SHA256SUMS 已上传、直连 206/镜像 206、签名一致 33:B2:1E…0D:17:60）；568 用例全过；锁定/解锁图标统一 |
 | B | 08:05 | 工作后 | ✅ 退出码0 WARN=1（预期） | 提交 `bd045d2` 已推 `main`，发布 `v2.19.2-beta` 预发布版（Release 480933040，APK 18,459,937B + SHA256SUMS 已上传、直连/镜像 206、签名一致）；568 用例全过；解锁钮贴回锁定钮位置 + 解锁图标去粘连 |
+| B | 08:18 | 工作后 | ✅ 退出码0 WARN=1（预期） | 提交 `60d09ef` 已推 `main`，发布 `v2.19.3-beta` 预发布版（Release 480941320，APK 18,461,953B + SHA256SUMS 已上传、直连/镜像完整下载 200 且大小一致、签名一致）；568 用例全过；刷剧换一批 + 右栏顺序 + 解锁图标断口 |
 
 ## 六、已确认的关键决策
 
