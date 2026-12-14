@@ -77,6 +77,9 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
             } else null
             PersonalGlassMode.photoBackgroundActive = bitmap != null
             PersonalBackgroundLayer.install(this@WatchDisplayActivity, bitmap)
+            // 分组卡片（设置类页面统一用 bg_setting_block）跟随风格：玻璃风格挂通透玻璃，原生还原。
+            // 放在 install 之后，避免被背景层覆盖。
+            applyGlassBlocks()
             // 有照片且开了描边字才把前景转玻璃描边；纯色底保持原样。
             PersonalBackgroundLayer.applyForegroundWhenReady(
                 this@WatchDisplayActivity,
@@ -84,6 +87,16 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
                 strength = 1f,
             )
         }
+    }
+
+    /**
+     * 页面里所有用 `bg_setting_block` 做背景的分组卡片跟随当前风格。
+     * 设置页这类页面的卡片背景写在 style 里、没有 id，逐个绑定太碎，交给遍历统一处理。
+     */
+    protected fun applyGlassBlocks() {
+        val root = (findViewById<android.view.View>(android.R.id.content) as? android.view.ViewGroup)
+            ?.getChildAt(0) ?: return
+        root.applyGlassToBlocks(com.duanjuwu.watch.R.drawable.bg_setting_block, 10f)
     }
 
     override fun onResume() {

@@ -375,6 +375,7 @@ class PlayerActivity : WatchDisplayActivity() {
         applyRequestedOrientation(announce = false)
         WatchUi.applyImmersive(this)
         installPlayerChromeInsets()
+        applyGlassLetterbox()
 
         powerController = PlaybackPowerController(
             activity = this,
@@ -705,6 +706,30 @@ class PlayerActivity : WatchDisplayActivity() {
         super.onResume()
         WatchUi.applyImmersive(this)
         restorePlayerChromeInteraction()
+        applyGlassLetterbox()
+    }
+
+    /**
+     * 视频按比例显示时多出来的留白：玻璃风格下铺一层通透玻璃（能透出自定义背景），
+     * 原生风格保持原来的纯黑。
+     *
+     * 玻璃层在所有视频层之下，所以只有视频没覆盖到的地方会露出它；
+     * 同时把 PlayerView 的 shutter（无帧时的遮罩）改透明，避免起播瞬间整屏闪黑。
+     */
+    private fun applyGlassLetterbox() {
+        if (!::binding.isInitialized) return
+        lifecycleScope.launch {
+            PersonalGlassMode.style = settings.visualStyleNow()
+            val on = PersonalGlassMode.glassEnabled
+            binding.glassLetterbox.visibility = if (on) View.VISIBLE else View.GONE
+            if (on) {
+                binding.glassLetterbox.applyLiquidGlass(0f)
+                binding.playerView.setShutterBackgroundColor(android.graphics.Color.TRANSPARENT)
+            } else {
+                binding.glassLetterbox.background = null
+                binding.playerView.setShutterBackgroundColor(android.graphics.Color.BLACK)
+            }
+        }
     }
 
     /**

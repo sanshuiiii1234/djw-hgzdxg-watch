@@ -27,6 +27,17 @@
     </androidx.core.widget.NestedScrollView>
 
     <!--
+      玻璃留白层：视频按比例显示时上下/左右多出来的留白用它填充。
+      位于所有视频层之下，玻璃风格下才显示；原生风格保持纯黑。
+    -->
+    <View
+        android:id="@+id/glassLetterbox"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:visibility="gone" />
+
+    <!--
       刷剧卡片页：位于视频层之下，随手指从上下露出。
       上滑时下一部在下方就位；下滑时上一部在上方就位。
     -->

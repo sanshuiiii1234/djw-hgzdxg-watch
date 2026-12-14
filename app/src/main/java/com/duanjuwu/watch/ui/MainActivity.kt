@@ -572,7 +572,15 @@ class MainActivity : WatchDisplayActivity() {
         lastDisplaySettings = WatchDisplaySettings.load(this)
         val round = WatchUi.useRoundLayout(this)
         val cornerSafe = WatchUi.needsCornerSafeInset(this)
-        WatchUi.applySafePadding(binding.mainRoot, topChrome = binding.brandRow, bottomChrome = binding.tabBar)
+        WatchUi.applySafePadding(
+            binding.mainRoot,
+            topChrome = binding.brandRow,
+            bottomChrome = binding.tabBar,
+            // 首页内容多，上下留白显得空：顶部收到 65%、底部收到 85%（底栏是主交互区，收得保守些）。
+            // 顶/底栏的左右内收会按收紧后的值重算，不会被圆角裁切。
+            topScale = 0.65f,
+            bottomScale = 0.85f,
+        )
         val listBottom = when {
             round -> WatchUi.dp(this, 14f)
             cornerSafe -> WatchUi.dp(this, 10f)

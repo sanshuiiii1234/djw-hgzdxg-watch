@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">短剧屋</string>
+    <!-- 视图标记（非界面文案）：标记需要跟随个性化玻璃风格的分组卡片 -->
+    <string name="tag_glass_block" translatable="false">glass_block</string>
     <string name="splash_subtitle">短剧 · 漫剧 · 手表端</string>
     <string name="splash_a11y">短剧屋</string>
     <string name="first_run_notice_title">使用说明</string>

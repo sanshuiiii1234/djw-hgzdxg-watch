@@ -319,3 +319,33 @@ fun View.applyGlassStyle(radiusDp: Float, originalResId: Int) {
         getTag(tagKey) as? android.graphics.drawable.Drawable
     }
 }
+
+/**
+ * 把一棵视图树里所有「分组卡片」按当前风格挂玻璃或还原。
+ *
+ * 设置页这类页面有五六个分组卡片，背景都写在 style 里、没有 id，逐个绑定太碎；
+ * 这里按两种方式识别后一次遍历覆盖全部：
+ *  1. style 里打了 `tag_glass_block` 标记的（`Widget.HongguoWatch.SettingsGroup`）；
+ *  2. 原始背景就是 [blockRes] 的（个别页面直接写 background，没走 style）。
+ *
+ * 已处理过的 View 用 tag 记住原背景，重复调用不会把「玻璃」误当成原背景存下来。
+ */
+fun View.applyGlassToBlocks(blockRes: Int, radiusDp: Float) {
+    val sample = androidx.core.content.ContextCompat.getDrawable(context, blockRes) ?: return
+    val target = sample.constantState
+    val marker = context.getString(R.string.tag_glass_block)
+    val tagKey = R.id.tag_original_background
+    fun walk(v: View) {
+        val handled = v.getTag(tagKey) != null
+        val bg = v.background
+        val byMarker = v.tag?.toString() == marker
+        val byBackground = bg != null && bg.constantState != null && bg.constantState == target
+        if (handled || byMarker || byBackground) {
+            v.applyGlassStyle(radiusDp, blockRes)
+        }
+        if (v is android.view.ViewGroup) {
+            for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+    }
+    walk(this)
+}

@@ -16,6 +16,8 @@
         <item name="android:layout_height">wrap_content</item>
         <item name="android:background">@drawable/bg_setting_block</item>
         <item name="android:orientation">vertical</item>
+        <!-- 标记：个性化玻璃风格据此把分组卡片换成通透玻璃（见 applyGlassToBlocks） -->
+        <item name="android:tag">@string/tag_glass_block</item>
     </style>
 
     <style name="Widget.HongguoWatch.SettingsRow" parent="">

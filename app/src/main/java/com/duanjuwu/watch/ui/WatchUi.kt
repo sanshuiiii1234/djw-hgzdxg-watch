@@ -212,12 +212,17 @@ object WatchUi {
      * @param bottomChromeContentPadding 为 true 时，底栏用与设置页相同的四角几何，
      * 但以 **padding** 内收文字（全宽底色保留，避免 margin 挤成悬浮灰条）。
      * 显示设置保存钮等仍默认 false（整钮 margin 内收）。
+     * @param topScale 顶部安全边的收紧系数（0..1）。首页内容多、上下留白显得空，
+     * 传小于 1 的值收紧；顶栏的左右内收会按收紧后的值重算，仍不会被圆角裁切。
+     * @param bottomScale 底部安全边的收紧系数，含义同 [topScale]。
      */
     fun applySafePadding(
         view: View,
         topChrome: View? = null,
         bottomChrome: View? = null,
         bottomChromeContentPadding: Boolean = false,
+        topScale: Float = 1f,
+        bottomScale: Float = 1f,
     ) {
         fun apply(insets: WindowInsetsCompat?) {
             val context = view.context
@@ -236,8 +241,9 @@ object WatchUi {
             }
             val left = max(preferred.horizontal, system.left)
             val right = max(preferred.horizontal, system.right)
-            var top = max(preferred.top, system.top)
-            var bottom = max(preferred.vertical, maxOf(system.bottom, gesture.bottom))
+            var top = (max(preferred.top, system.top) * topScale.coerceIn(0f, 1f)).roundToInt()
+            var bottom = (max(preferred.vertical, maxOf(system.bottom, gesture.bottom)) *
+                bottomScale.coerceIn(0f, 1f)).roundToInt()
             if (topChrome != null || bottomChrome != null) {
                 val settings = WatchDisplaySettings.load(context)
                 // Resource metrics may exclude the hidden navigation bar, making a square watch look tall or wide.

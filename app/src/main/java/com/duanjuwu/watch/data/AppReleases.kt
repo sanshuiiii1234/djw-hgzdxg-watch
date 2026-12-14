@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.22.1-beta",
+            date = "2026-12-14",
+            headline = "玻璃覆盖补齐：播放留白、设置页卡片；首页上下留白收紧",
+            notes = listOf(
+                "播放页视频没铺满屏幕时，上下/左右的留白不再是一片黑：玻璃风格下改铺通透玻璃，能透出你选的背景",
+                "设置页（及同类页面）的分组卡片接入透明玻璃，不再是深色不透明块",
+                "首页顶部/底部安全留白收紧（顶部 65%、底部 85%），一屏能多露出内容；顶栏与底栏会按收紧后的值重算内收，不会被圆角裁切",
+                "玻璃风格下起播瞬间不再整屏闪黑（视频层遮罩改透明）",
+            ),
+        ),
+        AppRelease(
             versionName = "2.22.0-beta",
             date = "2026-12-14",
             headline = "三档视觉风格：原生 / 透明玻璃 / 高斯模糊（先开透明玻璃）",
