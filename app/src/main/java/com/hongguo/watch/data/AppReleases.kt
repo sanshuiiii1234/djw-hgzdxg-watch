@@ -26,6 +26,16 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.19.9-beta",
+            date = "2026-12-14",
+            headline = "已屏蔽的剧：恢复后立刻生效",
+            notes = listOf(
+                "设置里恢复一部剧后，回到刷剧立刻重新出现，不用再重启 App",
+                "根因是设置页另开了一份口味存储，写盘了但内存里还是旧的屏蔽名单",
+                "现在设置、主页、播放器共用同一份口味数据，改完即时同步",
+            ),
+        ),
+        AppRelease(
             versionName = "2.19.8-beta",
             date = "2026-12-14",
             headline = "设置里能管理「已屏蔽的剧」了",

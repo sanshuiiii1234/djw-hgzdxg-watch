@@ -39,7 +39,6 @@ import com.hongguo.watch.data.RemoteUpdate
 import com.hongguo.watch.data.UpdateDownloadManager
 import com.hongguo.watch.data.UpdateDownloadService
 import com.hongguo.watch.data.SettingsStore
-import com.hongguo.watch.data.SwipeTasteStore
 import com.hongguo.watch.data.UpdateApkInstaller
 import com.hongguo.watch.databinding.ActivitySettingsBinding
 import com.hongguo.watch.player.DanmakuArea
@@ -345,7 +344,7 @@ class SettingsActivity : WatchDisplayActivity() {
 
     /** 刷剧「已屏蔽的剧」入口状态：本机一共拉黑了多少部。 */
     private fun refreshHiddenSeriesStatus() {
-        val count = SwipeTasteStore(this).hiddenEntries().size
+        val count = container.swipeTaste.hiddenEntries().size
         binding.swipeHiddenSeriesStatus.text = if (count == 0) {
             getString(R.string.settings_hidden_series_none)
         } else {
@@ -358,7 +357,7 @@ class SettingsActivity : WatchDisplayActivity() {
      * 还有剩下就接着弹一轮，方便连着清几部；点取消退出。
      */
     private fun showHiddenSeriesDialog() {
-        val store = SwipeTasteStore(this)
+        val store = container.swipeTaste
         val items = store.hiddenEntries()
         if (items.isEmpty()) {
             Toast.makeText(this, R.string.hidden_series_empty, Toast.LENGTH_SHORT).show()
