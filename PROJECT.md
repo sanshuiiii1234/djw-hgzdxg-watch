@@ -122,10 +122,10 @@
 | 项 | 值 |
 |---|---|
 | 最新正式版 | **`v2.12.0`**「正式版：新图标、全局动效、更新通道」，发布 2026-12-13（`releases/latest` 指向它） |
-| 最新预发布 | `v2.19.9-beta`「恢复屏蔽剧立刻生效」，发布 2026-12-14（B 端，Release id 480986884）；此前 `v2.19.8-beta` 已屏蔽管理、`v2.19.7-beta` 撤销、`v2.19.6-beta` 不感兴趣、`v2.19.5-beta` 个性化开关 |
-| 资产 | `hongguo-watch-2.19.9-beta-universal.apk`，18,474,525 B（含 armeabi-v7a + arm64-v8a） |
-| 本地交付 APK | `/workspace/短剧屋-v2.19.0-beta-多套UI自动切换.apk`，18,459,308 B（另有 v2.18.0-beta、v2.12.0 正式版） |
-| SHA-256 | `4e897b2858c1e99e09914b546e659669671a7dc7e8856996e0409b6f108cb91f`（2.19.9-beta 资产） |
+| 最新预发布 | `v2.20.0-beta`「液态玻璃样张」，发布 2026-12-14（Release id 481673161）；此前 `v2.19.9-beta` 恢复屏蔽剧立刻生效、`v2.19.8-beta` 已屏蔽管理、`v2.19.7-beta` 撤销、`v2.19.6-beta` 不感兴趣 |
+| 资产 | `hongguo-watch-2.20.0-beta-universal.apk`，25,846,702 B（含 armeabi-v7a + arm64-v8a） |
+| 本地交付 APK | `/workspace/短剧屋-2.20.0-beta-液态玻璃样张.apk`，25,846,702 B（另有 v2.19.0-beta、v2.18.0-beta、v2.12.0 正式版） |
+| SHA-256 | `762508645303751de96decc605b7975ff13bae23f2d300b29d250b11ddade7b0`（2.20.0-beta 资产） |
 | 签名指纹 SHA-256 | `33:B2:1E:34:D8:19:88:2B:C0:77:D9:0F:FF:82:5D:0A:59:F7:D7:C5:C2:FE:E4:2B:0F:DB:86:65:73:0D:17:60` |
 | 签名方案 | Releases/debug/无正式钥的 release 统一用 `signing/debug.keystore`（公开，可覆盖安装）；正式钥走 `WATCH_RELEASE_*` |
 | 校验文件 | 见 Release 资产与本文 SHA-256（dist 为本地临时目录，不入库） |

@@ -273,3 +273,4 @@ git remote set-url mine https://<TOKEN>@github.com/sanshuiiii1234/djw-hgzdxg-wat
 ```
 
 > PAT 不要写进本文件、源码或任何提交里（`scripts/sync-check.sh` 第 6 项会检查仓库/.gitconfig 无明文）。
+| B | 21:32 | 工作后 | ✅ 已同步 | 提交「液态玻璃样张 2.20.0-beta」已推 `main` 并发布 Release 481673161（APK 25,846,702B + SHA256SUMS 已上传）；同步补记 `AppReleases.kt` 2.20.0-beta、PROJECT.md 版本数据；`sync-check` 版本一致性已修复（工作区 proxy 旧改动按用户要求原样保留未提交） |

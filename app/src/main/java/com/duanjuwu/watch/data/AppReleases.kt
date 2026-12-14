@@ -26,6 +26,18 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.20.0-beta",
+            date = "2026-12-14",
+            headline = "液态玻璃样张：实时流光玻璃背景",
+            notes = listOf(
+                "新增自绘液态玻璃背景：半透明深色底 + 顶部柔光 + 漂移光斑 + 斜向流光带 + 边缘高光",
+                "实时流光用 Choreographer 按真实帧时间自驱，不走系统动画时长倍率，手表 ROM 关掉动画也能动",
+                "样张只铺首页三处：搜索框、头图横卡、底部四分区导航，布局与交互不变",
+                "遵守「显示与交互 → 过渡效果」开关：关掉后停在静态玻璃，不再逐帧重绘",
+                "旧版 2.19.9-beta 的全部修复都包含在内",
+            ),
+        ),
+        AppRelease(
             versionName = "2.19.9-beta",
             date = "2026-12-14",
             headline = "已屏蔽的剧：恢复后立刻生效",
