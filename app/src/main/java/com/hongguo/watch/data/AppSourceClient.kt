@@ -194,10 +194,15 @@ class AppSourceClient(
      * `GET .../reading/bookapi/bookmall/tab/v1/`，`tab_type=16`。
      * 用服务端 offset + session_id 续页（has_more 常不可信，有新片就继续）。
      */
+    /**
+     * @param personalized 设置里「个性化推荐」开关。关掉时不带账号 Cookie，
+     *     让服务端回到公共口径（否则账号画像还在生效，开关等于半残）。
+     */
     fun fetchRecommend(
         page: Int = 1,
         offset: Int = 0,
         sessionId: String = "",
+        personalized: Boolean = true,
     ): CatalogPage {
         require(page in 1..50)
         require(offset in 0..1_000_000)
@@ -215,7 +220,7 @@ class AppSourceClient(
         if (sessionId.isNotBlank()) values["session_id"] = sessionId
         // 登录态先带账号 Cookie：红果服务端会按这个账号的观看/收藏画像推荐，
         // 和官方 App 的「猜你喜欢」同一套。失败或未登录再退回游客身份。
-        val account = accountCookies()
+        val account = if (personalized) accountCookies() else null
         val cookieAttempts = if (account != null) listOf(account, emptyMap()) else listOf(emptyMap())
         var last: Exception? = null
         for (cookies in cookieAttempts) {

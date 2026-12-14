@@ -36,8 +36,14 @@ class ContentRepository internal constructor(
         page: Int = 1,
         offset: Int = 0,
         sessionId: String = "",
+        personalized: Boolean = true,
     ): CatalogPage = withContext(Dispatchers.IO) {
-        appSource.fetchRecommend(page = page, offset = offset, sessionId = sessionId)
+        appSource.fetchRecommend(
+            page = page,
+            offset = offset,
+            sessionId = sessionId,
+            personalized = personalized,
+        )
     }
 
     /** App 热播榜（bookmall cell/change）；传 offset/sessionId 续页。 */

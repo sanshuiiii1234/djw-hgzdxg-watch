@@ -121,6 +121,11 @@ class SettingsActivity : WatchDisplayActivity() {
                 lifecycleScope.launch { container.settings.setWifiOnly(checked) }
             }
             binding.wifiOnlySwitch.isEnabled = true
+            // 刷剧个性化推荐：默认开；登录账号也默认开，只有用户手动关过才为 false
+            binding.swipePersonalizeSwitch.isChecked = container.settings.swipePersonalizeNow()
+            binding.swipePersonalizeSwitch.setOnCheckedChangeListener { _, checked ->
+                lifecycleScope.launch { container.settings.setSwipePersonalize(checked) }
+            }
             libraryListMode = container.settings.libraryLayoutList.first()
             refreshPersonalizeLabel(libraryListMode)
             binding.personalizeButton.setOnClickListener { showPersonalizeDialog() }

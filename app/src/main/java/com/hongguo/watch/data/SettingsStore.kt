@@ -46,6 +46,12 @@ class SettingsStore(private val context: Context) {
     private val screenOffContinueKey = booleanPreferencesKey("screen_off_continue")
     private val episodeWheelEnabledKey = booleanPreferencesKey("episode_wheel_enabled")
     /**
+     * 刷剧个性化推荐；默认 **开**（登录账号也默认开）。
+     * 开：推荐流带账号 Cookie 走服务端画像、按本机口味重排、记录停留/点赞/追剧反馈。
+     * 关：不带账号 Cookie、保持服务端原序、不再写口味档案。
+     */
+    private val swipePersonalizeKey = booleanPreferencesKey("swipe_personalize")
+    /**
      * 首页与库共用布局模式（推荐/榜单/分类 + 收藏/历史/离线）：
      * false=三列海报（默认）；true=列表（原列表 UI）。
      * 偏好键沿用 library_layout_classic，避免已有设置丢失。
@@ -77,6 +83,10 @@ class SettingsStore(private val context: Context) {
     }
     val episodeWheelEnabled: Flow<Boolean> = context.dataStore.data.map {
         it[episodeWheelEnabledKey] ?: false
+    }
+    /** 刷剧个性化推荐；默认开。 */
+    val swipePersonalize: Flow<Boolean> = context.dataStore.data.map {
+        it[swipePersonalizeKey] ?: true
     }
     /** 默认 480；可选 720 / 1080（手动高清，低配表可能发热/卡顿）。 */
     val maxQuality: Flow<Int> = context.dataStore.data.map {
@@ -146,6 +156,10 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setEpisodeWheelEnabled(enabled: Boolean) {
         context.dataStore.edit { it[episodeWheelEnabledKey] = enabled }
+    }
+
+    suspend fun setSwipePersonalize(enabled: Boolean) {
+        context.dataStore.edit { it[swipePersonalizeKey] = enabled }
     }
 
     suspend fun setLibraryLayoutList(listMode: Boolean) {
@@ -252,6 +266,7 @@ class SettingsStore(private val context: Context) {
 
     suspend fun wifiOnlyNow(): Boolean = wifiOnly.first()
     suspend fun screenOffContinueNow(): Boolean = screenOffContinue.first()
+    suspend fun swipePersonalizeNow(): Boolean = swipePersonalize.first()
     suspend fun libraryLayoutListNow(): Boolean = libraryLayoutList.first()
     suspend fun maxQualityNow(): Int = maxQuality.first()
     suspend fun playbackSpeedNow(): Float = playbackSpeed.first()

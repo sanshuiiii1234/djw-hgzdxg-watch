@@ -43,8 +43,9 @@ object SwipeFeedLoader {
         repo: ContentRepository,
         tab: SwipeFeedTab,
         want: Int = DEFAULT_WANT,
+        personalized: Boolean = true,
     ): Batch = load(want = want) { page, offset, session ->
-        fetchPage(repo, tab, page, offset, session)
+        fetchPage(repo, tab, page, offset, session, personalized)
     }
 
     /**
@@ -59,8 +60,9 @@ object SwipeFeedLoader {
         tab: SwipeFeedTab = SwipeFeedTab.RECOMMEND,
         want: Int = FIRST_WANT,
         min: Int = FIRST_MIN,
+        personalized: Boolean = true,
     ): Batch = firstPage(tab = tab, want = want, min = min) { t, page, offset, session ->
-        fetchPage(repo, t, page, offset, session)
+        fetchPage(repo, t, page, offset, session, personalized)
     }
 
     suspend fun firstPage(
@@ -99,8 +101,9 @@ object SwipeFeedLoader {
     suspend fun loadMixed(
         repo: ContentRepository,
         want: Int = DEFAULT_WANT,
+        personalized: Boolean = true,
     ): Batch = loadMixed(want) { tab, page, offset, session ->
-        fetchPage(repo, tab, page, offset, session)
+        fetchPage(repo, tab, page, offset, session, personalized)
     }
 
     suspend fun loadMixed(
@@ -129,8 +132,9 @@ object SwipeFeedLoader {
         page: Int,
         offset: Int,
         sessionId: String,
+        personalized: Boolean = true,
     ): Batch = next(page = page, offset = offset, sessionId = sessionId) { p, o, s ->
-        fetchPage(repo, tab, p, o, s)
+        fetchPage(repo, tab, p, o, s, personalized)
     }
 
     suspend fun fetchPage(
@@ -139,8 +143,14 @@ object SwipeFeedLoader {
         page: Int,
         offset: Int,
         sessionId: String,
+        personalized: Boolean = true,
     ): CatalogPage = when (tab) {
-        SwipeFeedTab.RECOMMEND -> repo.recommend(page = page, offset = offset, sessionId = sessionId)
+        SwipeFeedTab.RECOMMEND -> repo.recommend(
+            page = page,
+            offset = offset,
+            sessionId = sessionId,
+            personalized = personalized,
+        )
         SwipeFeedTab.HOT -> repo.rank(
             rankKey = "hot-drama",
             page = page,

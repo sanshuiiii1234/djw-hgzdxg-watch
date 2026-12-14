@@ -237,6 +237,8 @@ class PlayerActivity : WatchDisplayActivity() {
     private var swipeFeedFromCache = false
     /** 剧单来自登录账号的推荐流：服务端已个性化，续页不再按本机口味重排。 */
     private var swipePersonalized = false
+    /** 设置里关掉了「个性化推荐」：不重排、不学习口味、推荐流也不带账号 Cookie。 */
+    private var swipeTasteOff = false
     /** 本机的题材口味档案：越刷越准，不依赖账号。 */
     private lateinit var swipeTaste: SwipeTasteStore
     /** 当前这部剧进来时的时间，用来判断「看了多久就走」。 */
@@ -422,6 +424,7 @@ class PlayerActivity : WatchDisplayActivity() {
             swipeTaste = appContainer.swipeTaste
             swipeFeedFromCache = intent.getBooleanExtra(EXTRA_SWIPE_FEED_FROM_CACHE, false)
             swipePersonalized = intent.getBooleanExtra(EXTRA_SWIPE_PERSONALIZED, false)
+            swipeTasteOff = intent.getBooleanExtra(EXTRA_SWIPE_TASTE_OFF, false)
             swipeFeedPage = intent.getIntExtra(EXTRA_SWIPE_FEED_PAGE, 1)
             swipeFeedOffset = intent.getIntExtra(EXTRA_SWIPE_FEED_OFFSET, 0)
             swipeFeedSession = intent.getStringExtra(EXTRA_SWIPE_FEED_SESSION).orEmpty()
@@ -4305,7 +4308,8 @@ class PlayerActivity : WatchDisplayActivity() {
         liked: Boolean? = null,
         digged: Boolean? = null,
     ) {
-        if (!swipeMode || id.isBlank() || weight == 0f && liked == null && digged == null) return
+        if (!swipeMode || swipeTasteOff) return
+        if (id.isBlank() || weight == 0f && liked == null && digged == null) return
         runCatching { swipeTaste.learn(id, tags, weight, liked, digged) }
     }
 
@@ -4335,7 +4339,9 @@ class PlayerActivity : WatchDisplayActivity() {
         val session = swipeFeedSession
         swipeLoadingMore = true
         swipeMoreJob = lifecycleScope.launch {
-            val batch = SwipeFeedLoader.next(repo, tab, page, offset, session)
+            val batch = SwipeFeedLoader.next(
+                repo, tab, page, offset, session, personalized = serverPersonalized(),
+            )
             if (swipeMode && swipeFeedTab == tab) {
                 val merged = SwipeFeedLoader.append(swipeCards, batch.cards)
                 if (merged.size > swipeCards.size) {
@@ -4366,16 +4372,12 @@ class PlayerActivity : WatchDisplayActivity() {
         if (swipeFillJob?.isActive == true) return
         val tab = swipeFeedTab
         swipeFillJob = lifecycleScope.launch {
-            val taste = swipeTaste.profile()
             if (swipeFeedFromCache) {
                 swipeFeedFromCache = false
-                val fresh = SwipeFeedLoader.firstPage(repo, tab)
+                val fresh = SwipeFeedLoader.firstPage(repo, tab, personalized = serverPersonalized())
                 if (!isAlive(tab)) return@launch
                 if (fresh.cards.isNotEmpty()) {
-                    mergeSwipeCards(
-                        SwipeTaste.rank(fresh.cards, taste, trustServerOrder = keepServerOrder(tab)),
-                        swipeIndex + 2,
-                    )
+                    mergeSwipeCards(rankSwipe(fresh.cards, tab), swipeIndex + 2)
                     applySwipeCursor(fresh)
                 }
             }
@@ -4390,16 +4392,14 @@ class PlayerActivity : WatchDisplayActivity() {
                     page = swipeFeedPage,
                     offset = swipeFeedOffset,
                     sessionId = swipeFeedSession,
+                    personalized = serverPersonalized(),
                 )
                 if (!isAlive(tab)) return@launch
                 if (batch.cards.isEmpty()) {
                     swipeHasMore = false
                     break
                 }
-                mergeSwipeCards(
-                    SwipeTaste.rank(batch.cards, taste, trustServerOrder = keepServerOrder(tab)),
-                    swipeCards.size,
-                )
+                mergeSwipeCards(rankSwipe(batch.cards, tab), swipeCards.size)
                 applySwipeCursor(batch)
                 pages++
             }
@@ -4427,7 +4427,18 @@ class PlayerActivity : WatchDisplayActivity() {
      * 登录账号的推荐流（服务端按画像个性化）、以及热榜/漫剧频道（本身有排序）。
      */
     private fun keepServerOrder(tab: SwipeFeedTab): Boolean =
-        tab != SwipeFeedTab.RECOMMEND || swipePersonalized
+        swipeTasteOff || tab != SwipeFeedTab.RECOMMEND || swipePersonalized
+
+    /** 推荐请求是否带账号身份：设置里关了个性化就不带。 */
+    private fun serverPersonalized(): Boolean = !swipeTasteOff && swipePersonalized
+
+    /** 统一入口：个性化关掉时原样返回，绝不偷偷重排。 */
+    private fun rankSwipe(cards: List<SwipeCard>, tab: SwipeFeedTab): List<SwipeCard> =
+        if (swipeTasteOff) {
+            cards
+        } else {
+            SwipeTaste.rank(cards, swipeTaste.profile(), trustServerOrder = keepServerOrder(tab))
+        }
 
     /** 后台补卡：去重后插在当前部之后，当前索引不动，相邻封面立即刷新。 */
     private fun mergeSwipeCards(fresh: List<SwipeCard>, insertAfter: Int) {
@@ -4618,16 +4629,12 @@ class PlayerActivity : WatchDisplayActivity() {
         swipeTransitioning = true
         swipeFillJob?.cancel()
         swipeFeedJob = lifecycleScope.launch {
-            val batch = SwipeFeedLoader.firstPage(repo, tab)
+            val batch = SwipeFeedLoader.firstPage(repo, tab, personalized = serverPersonalized())
             if (!isAlive(tab)) {
                 swipeTransitioning = false
                 return@launch
             }
-            var cards = SwipeTaste.rank(
-                batch.cards,
-                swipeTaste.profile(),
-                trustServerOrder = keepServerOrder(tab),
-            )
+            var cards = rankSwipe(batch.cards, tab)
             val current = seriesId
             if (cards.size > 1 && cards.first().id == current) {
                 cards = cards.drop(1) + cards.first()
@@ -4685,12 +4692,8 @@ class PlayerActivity : WatchDisplayActivity() {
             val previous = swipeFeedTab
             updateSwipeTabUi(tab)
             // 只拉第一页：切频道也要快，缺的量播放器后台补
-            val batch = SwipeFeedLoader.firstPage(repo, tab)
-            val cards = SwipeTaste.rank(
-                batch.cards,
-                swipeTaste.profile(),
-                trustServerOrder = keepServerOrder(tab),
-            )
+            val batch = SwipeFeedLoader.firstPage(repo, tab, personalized = serverPersonalized())
+            val cards = rankSwipe(batch.cards, tab)
             // 先确认首部真的能取到详情，失败就不动当前剧单，频道高亮也退回去
             val firstPlayable = cards.isNotEmpty() &&
                 cards.first().id.isNotBlank() &&
@@ -5225,6 +5228,8 @@ class PlayerActivity : WatchDisplayActivity() {
         const val EXTRA_SWIPE_FEED_FROM_CACHE = "swipe_feed_from_cache"
         /** 剧单来自登录账号的推荐流：服务端已按画像个性化。 */
         const val EXTRA_SWIPE_PERSONALIZED = "swipe_personalized"
+        /** 设置里关掉了个性化推荐：播放器保持服务端原序、不学习口味。 */
+        const val EXTRA_SWIPE_TASTE_OFF = "swipe_taste_off"
         /** DEBUG：启动后自动打开评论 sheet（仅 BuildConfig.DEBUG）。 */
         const val EXTRA_DEBUG_OPEN_COMMENTS = "debug_open_comments"
         /** DEBUG：评论加载后自动打开首张附图/贴纸全屏（仅 BuildConfig.DEBUG）。 */
