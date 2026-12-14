@@ -278,4 +278,64 @@ class SwipeTasteTest {
         assertTrue(profile.tagScores.isEmpty())
         assertTrue(SwipeTaste.rank(listOf(card("a", emptyList())), profile).isEmpty())
     }
+
+    @Test
+    fun `undo unhides the series and gives the genre score back`() {
+        val liked = SwipeTaste.learned(
+            SwipeTasteProfile(),
+            "boom",
+            listOf("悬疑"),
+            SwipeTaste.WEIGHT_LIKE,
+            liked = true,
+        )
+        val before = liked.tagScores["悬疑"]!!
+        val disliked = SwipeTaste.learned(
+            liked,
+            "boom",
+            listOf("悬疑"),
+            -SwipeTaste.WEIGHT_DISLIKE,
+            hidden = true,
+        )
+        val undone = SwipeTaste.learned(
+            disliked,
+            "boom",
+            listOf("悬疑"),
+            SwipeTaste.WEIGHT_DISLIKE,
+            hidden = false,
+        )
+        assertTrue("boom" !in undone.hidden)
+        assertEquals(before, undone.tagScores["悬疑"]!!, 0.001f)
+        // 拉黑和撤销都不该动收藏标记
+        assertTrue("boom" in undone.liked)
+
+        val cards = listOf(card("boom", listOf("悬疑")), card("sweet", listOf("甜宠")))
+        assertEquals(
+            listOf("boom", "sweet"),
+            SwipeTaste.rank(cards, undone).map { it.id },
+        )
+        // 登录态保持服务端顺序时也不能再被撤掉的名单挡住
+        assertEquals(
+            listOf("boom", "sweet"),
+            SwipeTaste.rank(cards, undone, trustServerOrder = true).map { it.id },
+        )
+    }
+
+    @Test
+    fun `undo without a taste weight only clears the block`() {
+        // 个性化关掉时一条负分都没记，撤销也只解除拉黑，不改口味
+        val hiddenProfile = SwipeTaste.learned(
+            SwipeTasteProfile(),
+            "a",
+            listOf("甜宠"),
+            0f,
+            hidden = true,
+        )
+        val undone = SwipeTaste.learned(hiddenProfile, "a", listOf("甜宠"), 0f, hidden = false)
+        assertTrue("a" !in undone.hidden)
+        assertTrue(undone.tagScores.isEmpty())
+        assertEquals(
+            listOf("a"),
+            SwipeTaste.rank(listOf(card("a", listOf("甜宠"))), undone).map { it.id },
+        )
+    }
 }

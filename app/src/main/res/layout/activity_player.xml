@@ -815,6 +815,53 @@
         android:textSize="@dimen/watch_meta"
         android:visibility="gone" />
 
+    <!--
+      不感兴趣后的撤销条：点「不感兴趣」立刻出现，5 秒后自动收起。
+      压在刷剧层与手势层之上（elevation 32dp），只占底部一小条，不挡右栏。
+    -->
+    <LinearLayout
+        android:id="@+id/swipeUndoBar"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:layout_marginBottom="6dp"
+        android:background="@drawable/bg_swipe_undo"
+        android:elevation="32dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="9dp"
+        android:paddingTop="2dp"
+        android:paddingEnd="2dp"
+        android:paddingBottom="2dp"
+        android:visibility="gone">
+
+        <TextView
+            android:id="@+id/swipeUndoLabel"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:text="@string/swipe_disliked"
+            android:textColor="@color/text_primary"
+            android:textSize="@dimen/watch_meta" />
+
+        <TextView
+            android:id="@+id/swipeUndoAction"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:background="@drawable/bg_swipe_undo_action"
+            android:clickable="true"
+            android:contentDescription="@string/swipe_cd_undo"
+            android:focusable="true"
+            android:paddingHorizontal="8dp"
+            android:paddingVertical="3dp"
+            android:text="@string/swipe_undo"
+            android:textColor="@color/text_primary"
+            android:textSize="@dimen/watch_meta"
+            android:textStyle="bold" />
+    </LinearLayout>
+
     <!-- 锁定：左侧小解锁钮；elevation 须高于 gestureLayer(1dp)，否则点到的是手势层 -->
     <ImageButton
         android:id="@+id/unlockButton"

@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.19.7-beta",
+            date = "2026-12-14",
+            headline = "「不感兴趣」可以撤销了",
+            notes = listOf(
+                "点完不感兴趣，底部会留一条「已屏蔽 · 撤销」，5 秒内点撤销就原样退回",
+                "撤销会把这部剧插回原来的位置：不打断正在播的下一部，上滑还能碰到它",
+                "撤销同时解除拉黑、把题材扣的分加回来；个性化关着时只解除拉黑，不动口味",
+                "不感兴趣不再顺带清掉点赞/追剧标记，误点也不会丢收藏",
+            ),
+        ),
+        AppRelease(
             versionName = "2.19.6-beta",
             date = "2026-12-14",
             headline = "刷剧右栏新增「不感兴趣」",

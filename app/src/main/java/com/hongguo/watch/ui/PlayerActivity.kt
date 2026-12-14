@@ -241,6 +241,12 @@ class PlayerActivity : WatchDisplayActivity() {
     private var swipeTasteOff = false
     /** 本机的题材口味档案：越刷越准，不依赖账号。 */
     private lateinit var swipeTaste: SwipeTasteStore
+    /** 最近一次「不感兴趣」的剧与它原来的位置，撤销条还在时可用。 */
+    private var swipeUndoCard: SwipeCard? = null
+    private var swipeUndoIndex = 0
+    /** 当时实际记下的题材权重，撤销时原样反向抵消（个性化关掉时为 0）。 */
+    private var swipeUndoWeight = 0f
+    private var swipeUndoJob: Job? = null
     /** 当前这部剧进来时的时间，用来判断「看了多久就走」。 */
     private var swipeEnteredAt = 0L
     /** 点按链：第几次连击 + 上一次抬手时间 + 挂起的单击动作。 */
@@ -4069,6 +4075,8 @@ class PlayerActivity : WatchDisplayActivity() {
         }
         binding.swipeRefreshButton.setOnClickListener { refreshSwipeFeed() }
         binding.swipeDislikeButton.setOnClickListener { dislikeSwipeSeries() }
+        binding.swipeUndoAction.attachPressFeedback()
+        binding.swipeUndoAction.setOnClickListener { undoSwipeDislike() }
         binding.swipeExpand.setOnClickListener { toggleSwipeDescription() }
         binding.swipeTabRecommend.setOnClickListener { selectSwipeTab(SwipeFeedTab.RECOMMEND) }
         binding.swipeTabHot.setOnClickListener { selectSwipeTab(SwipeFeedTab.HOT) }
@@ -4103,6 +4111,8 @@ class PlayerActivity : WatchDisplayActivity() {
     private fun setSwipeChromeVisible(visible: Boolean) {
         if (!swipeMode || !::binding.isInitialized) return
         val v = if (visible) View.VISIBLE else View.GONE
+        // 离开刷剧层时撤销条一并收起，别悬在普通播放页上
+        if (!visible) hideSwipeUndo()
         binding.swipeChrome.visibility = v
         binding.swipeTopTabs.visibility = v
         binding.swipeBack.visibility = v
@@ -4640,6 +4650,8 @@ class PlayerActivity : WatchDisplayActivity() {
     private fun refreshSwipeFeed() {
         if (!swipeMode || swipeTransitioning || swipeSettling) return
         if (swipeFeedJob?.isActive == true || swipeLoadingMore) return
+        // 换一批等于换一条流，旧剧单的撤销条没有意义了
+        hideSwipeUndo()
         val tab = swipeFeedTab
         swipeTransitioning = true
         swipeFillJob?.cancel()
@@ -4702,24 +4714,80 @@ class PlayerActivity : WatchDisplayActivity() {
      *
      * 个性化开着时再给它的题材记一笔负分（[SwipeTaste.WEIGHT_DISLIKE]），同类往下压；
      * 个性化关掉时只拉黑不记分——「不感兴趣」是用户指令，不是口味推断，必须照做。
+     *
+     * 不碰收藏/点赞状态：误点只需按下随后出现的「撤销」，就能原样退回。
      */
     private fun dislikeSwipeSeries() {
         if (!swipeMode || swipeTransitioning || swipeSettling) return
         val card = swipeCards.getOrNull(swipeIndex) ?: return
         val id = card.id
         if (id.isBlank()) return
+        val removedAt = swipeIndex
+        val weight = if (swipeTasteOff) 0f else -SwipeTaste.WEIGHT_DISLIKE
         runCatching {
             swipeTaste.learn(
                 seriesId = id,
                 tags = card.tags,
-                weight = if (swipeTasteOff) 0f else -SwipeTaste.WEIGHT_DISLIKE,
-                liked = false,
-                digged = false,
+                weight = weight,
                 hidden = true,
             )
         }
-        Toast.makeText(this, R.string.swipe_disliked, Toast.LENGTH_SHORT).show()
+        showSwipeUndo(card, removedAt, weight)
         dismissCurrentSwipeCard(id)
+    }
+
+    /** 亮出撤销条：5 秒内可退回，超时自动收起（拉黑保持有效）。 */
+    private fun showSwipeUndo(card: SwipeCard, index: Int, weight: Float) {
+        swipeUndoJob?.cancel()
+        swipeUndoCard = card
+        swipeUndoIndex = index
+        swipeUndoWeight = weight
+        binding.swipeUndoBar.visibility = View.VISIBLE
+        swipeUndoJob = lifecycleScope.launch {
+            delay(SWIPE_UNDO_MS)
+            swipeUndoJob = null
+            swipeUndoCard = null
+            binding.swipeUndoBar.visibility = View.GONE
+        }
+    }
+
+    private fun hideSwipeUndo() {
+        swipeUndoJob?.cancel()
+        swipeUndoJob = null
+        swipeUndoCard = null
+        binding.swipeUndoBar.visibility = View.GONE
+    }
+
+    /**
+     * 撤销刚才的不感兴趣：解除拉黑、把题材负分加回去，并把这部剧插回原来的位置。
+     *
+     * 不切播：用户已经在看下一部了，插回队列只是让上滑时能再遇到它。
+     * 剧单已被换频道/刷新换掉时只解除拉黑，下次推荐会重新出现。
+     */
+    private fun undoSwipeDislike() {
+        val card = swipeUndoCard ?: return
+        val id = card.id
+        val at = swipeUndoIndex
+        val weight = swipeUndoWeight
+        hideSwipeUndo()
+        runCatching {
+            swipeTaste.learn(
+                seriesId = id,
+                tags = card.tags,
+                weight = -weight,
+                hidden = false,
+            )
+        }
+        if (swipeMode && swipeCards.none { it.id == id }) {
+            val restored = swipeCards.toMutableList().apply {
+                add(at.coerceIn(0, size), card)
+            }
+            swipeCards = restored
+            swipeSeriesIds = restored.map { it.id }
+            // 插在当前这部之前时，当前播放的卡顺延一格，别再指回被撤销的那部
+            if (at <= swipeIndex) swipeIndex++
+        }
+        Toast.makeText(this, R.string.swipe_undo_done, Toast.LENGTH_SHORT).show()
     }
 
     /** 把当前这部从剧单里删掉并前进到下一部；全删空就重拉当前频道一页。 */
@@ -4773,6 +4841,8 @@ class PlayerActivity : WatchDisplayActivity() {
     private fun selectSwipeTab(tab: SwipeFeedTab) {
         if (!swipeMode || tab == swipeFeedTab || swipeTransitioning || swipeSettling) return
         if (swipeFeedJob?.isActive == true) return
+        // 换频道会整条换流，撤销条跟着失效
+        hideSwipeUndo()
         swipeTransitioning = true
         swipeFillJob?.cancel()
         swipeFeedJob = lifecycleScope.launch {
@@ -5315,6 +5385,9 @@ class PlayerActivity : WatchDisplayActivity() {
         const val EXTRA_SWIPE_FEED_FROM_CACHE = "swipe_feed_from_cache"
         /** 点「不感兴趣」后，最多试几部能起播的（连续下架时一路跳过）。 */
         private const val SWIPE_DISMISS_TRIES = 3
+
+        /** 「不感兴趣」后撤销条停留时长。 */
+        private const val SWIPE_UNDO_MS = 5_000L
 
         /** 剧单来自登录账号的推荐流：服务端已按画像个性化。 */
         const val EXTRA_SWIPE_PERSONALIZED = "swipe_personalized"
