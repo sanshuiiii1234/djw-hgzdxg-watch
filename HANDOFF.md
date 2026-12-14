@@ -158,7 +158,7 @@ git push mine main
 
 **【交棒】A 端 2026-12-14 21:58**：✅ 个性化外观完成并推送 `30b0c59`、发预发布版 `v2.21.0-beta`（Release 481728025，APK 18,486,793B + SHA256SUMS 已上传，Bearer 认证恢复可用、`releases/latest` 仍 v2.12.0）。新增 5 个 Kotlin（`PersonalBackground` 图片本地化/`PersonalBackgroundLayer` 全局背景注入/`GlassForeground` 描边字/`PersonalGlassMode` 运行时开关/`PersonalizationActivity` 设置页）+ `ic_personalization` 图标 + `activity_personalization` 布局 + `PersonalizationTest`（8 项）；改 `WatchDisplayActivity`（基类 onContentChanged+onResume 注入）、`SettingsActivity` + 3 套 layout（个性化入口）、`SettingsStore`（3 键）、`LiquidGlassDrawable`（live 双开关）、`AppReleases`/版本/两份文档。584 单测全过、签名一致。交棒给 B 端：请真机复核照片背景在圆屏/方表的 centerCrop 与文字描边可读性，确认实时流光开关与「过渡效果」联动符合预期；若某设备描边过重伤字，可调 `GlassForeground.strokeColor` alpha 上限。
 
-**【交棒】A 端 2026-12-14 22:20**：✅ 下载逻辑提速完成并推送、发布 `v2.21.2-beta`（versionCode 84，Release 待补）。改动：新增 `data/DownloadRace.kt`（CAS 竞速纯逻辑 + 2 条单测）；`UpdateApkInstaller` 下载改多线路并发竞速（各自写 `<name>.<idx>.part`，先读到第一块响应体者胜出并取消其余连接；胜者中途失败则用未失败线路再竞一轮；`.part` 分片结尾确保清盘逻辑识别）；超时 15s/60s → 6s/12s；`DownloadProgressRules.isNewLine` 支持线号回退也算换线（单测同步更新）。含 2.21.1-beta 照片背景修复。交棒给 B 端：请真机实测检查更新下载是否秒选可用线路、取消是否立即停止。
+**【交棒】A 端 2026-12-14 22:20**：✅ 下载逻辑提速完成并推送、发布预发布版 `v2.21.2-beta`（versionCode 84，Release 481752028）。改动：新增 `data/DownloadRace.kt`（CAS 竞速纯逻辑 + 2 条单测）；`UpdateApkInstaller` 下载改多线路并发竞速（各自写 `<name>.<idx>.part`，先读到第一块响应体者胜出并取消其余连接；胜者中途失败则用未失败线路再竞一轮；`.part` 分片结尾确保清盘逻辑识别）；超时 15s/60s → 6s/12s；`DownloadProgressRules.isNewLine` 支持线号回退也算换线（单测同步更新）。含 2.21.1-beta 照片背景修复。交棒给 B 端：请真机实测检查更新下载是否秒选可用线路、取消是否立即停止。
 
 ## 五·C、资料同步日志（每次更新必登记）
 
@@ -218,7 +218,7 @@ git push mine main
 
 - **A 端 / 2026-12-14 22:05** / 修复个性化照片背景不显示（用户真机反馈：设置里「已启用照片背景」但首页仍纯黑）：① 根因——`PersonalBackgroundLayer.install()` 把照片设在 window 背景上，但所有页面根布局自带不透明 `@color/bg`、`PageAnim.ensureOpaque`/`contentOf` 还会给 `android.R.id.content` 容器填 `@color/bg`、`mineContent` 也有独立不透明底，三层把 window 背景整块盖住；② 修复——照片改铺 `android.R.id.content` 内容容器层（转场位移的就是它，照片随整页一起动），页面根布局背景临时置透明（原背景 WeakHashMap 保存、无照片时还原）；③ 三套 `activity_main`（默认/round/sw600dp）去掉 `mineContent` 的 `@color/bg`；④ 版本升 `2.21.1-beta`/83，584 用例全过（0 失败），`assembleRelease` 成功、签名一致 33:B2:1E…0D:17:60，SHA-256 `4816b85d…d775b`，18,487,097 B；发布预发布版 Release 481741964（资产齐全、`releases/latest` 仍 v2.12.0）；交付 `/workspace/短剧屋-v2.21.1-beta-修复照片背景.apk` / 见本次提交
 
-- **A 端 / 2026-12-14 22:20** / 修复检查更新下载卡「线路 1/4」：① 新增 `data/DownloadRace.kt`（`tryWin`/`winnerIndex`/`isLost` 纯 CAS）；② `UpdateApkInstaller.download` 改为全部候选线路并发起跑，各自写独立 `.part` 分片，谁先读到第一块响应体谁中选、立刻 cancel 其余线路，中选中途失败用剩余线路再竞一轮；`activeCalls` 集合化支持多连接取消；连接超时 15s→6s、读超时 60s→12s；③ `DownloadProgressRules.isNewLine` 改为任一线路变化即归零（竞速失败回退需支持）；④ 新 `DownloadRaceTest` 2 条 + 更新进度规则断言，共 586 单测全过；版本升 `2.21.2-beta`/84，`assembleRelease` 成功，签名一致 33:B2:1E…0D:17:60，SHA-256 `12c05f30…a96d74f`，18,488,505 B / 见本次提交
+- **A 端 / 2026-12-14 22:20** / 修复检查更新下载卡「线路 1/4」并发布预发布版 Release 481752028：① 新增 `data/DownloadRace.kt`（`tryWin`/`winnerIndex`/`isLost` 纯 CAS）；② `UpdateApkInstaller.download` 改为全部候选线路并发起跑，各自写独立 `.part` 分片，谁先读到第一块响应体谁中选、立刻 cancel 其余线路，中选中途失败用剩余线路再竞一轮；`activeCalls` 集合化支持多连接取消；连接超时 15s→6s、读超时 60s→12s；③ `DownloadProgressRules.isNewLine` 改为任一线路变化即归零（竞速失败回退需支持）；④ 新 `DownloadRaceTest` 2 条 + 更新进度规则断言，共 586 单测全过；版本升 `2.21.2-beta`/84，`assembleRelease` 成功，签名一致 33:B2:1E…0D:17:60，SHA-256 `12c05f30…a96d74f`，18,488,505 B；发布预发布版 Release 481752028（资产齐全、`releases/latest` 仍 v2.12.0） / 见本次提交
 
 ## 五·D、工作前后同步确认（用户要求：每次工作前先同步，完成后再次同步）
 
