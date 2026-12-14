@@ -59,9 +59,9 @@ git push mine main
 
 ## 三、当前状态
 
-- **最后提交**：B 端「播放页锁定/解锁图标统一」（本轮提交，见五·C 日志）；此前 A 端多套 UI 到 `v2.19.0-beta`
-- **当前版本**：`2.19.1-beta` / versionCode 72（B 端本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它；最新预发布为 v2.19.1-beta）
-- **本轮特性**：播放页 `unlockButton` 换 `ic_player_unlock_gold`（与 `ic_player_lock_gold` 同锁身/同 1.8 描边/同金色/同钥匙孔，锁梁右铰左开），旧白色实心 `ic_unlock` 删除，详见 `PROJECT.md` §2.3
+- **最后提交**：B 端「解锁钮同位 + 解锁图标去粘连」（本轮提交，见五·C 日志）；此前 B 端图标统一到 `v2.19.1-beta`
+- **当前版本**：`2.19.2-beta` / versionCode 73（B 端本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它；最新预发布为 2.19.2-beta）
+- **本轮特性**：锁定瞬间 `captureLockChipAnchor()` 量锁定钮位置，解锁钮 `TOP|START + marginStart/topMargin` 贴同一坐标（`applyRoundPlayerChrome` 在 locked 时不再重置）；解锁图标锁梁改左端水平外伸悬空，详见 `PROJECT.md` §2.3
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
   - ⚠️ 历史提交的署名仍是 `jiabenguiyin`（不改历史，避免改写已推送的提交）；从现在起新提交用新署名。
@@ -73,6 +73,7 @@ git push mine main
 
 | 版本 | 内容 |
 |---|---|
+| v2.19.2-beta | **解锁钮同位 + 图标去粘连**：锁定时量锁定钮真实矩形，解锁钮贴到同一坐标（不再跳到左边）；解锁图标锁梁左端水平外伸悬空，不再与锁身叠成缺口（本轮 B 端） |
 | v2.19.1-beta | **播放页锁定/解锁图标统一**：`ic_player_unlock_gold` 与 `ic_player_lock_gold` 同锁身、同 1.8 描边、同 #FFC93C、同钥匙孔，只差锁梁开合；删旧白色实心 `ic_unlock`，锁定态来回切换不再跳风格（本轮 B 端） |
 | v2.19.0-beta | **多套 UI 按设备自动切换**：UiVariant 五档判定（Wear/圆屏/紧凑/标准/大屏）+ 主界面与设置页圆屏/大屏多套同名 layout + w240dp 中等方表尺寸档 + 首页列数档位自适应 + 缩放后圆屏识别修复（本轮 A 端） |
 | v2.18.0-beta | 连击（≥2）改为点赞，收藏只能点右栏 ❤；右栏新增点赞按钮，显示官方点赞数（无则「点赞」），点图标可取消；点赞计入本机口味（1.2，高于看完、低于收藏）；点赞本机持久化，暂不同步账号（已发布） |
@@ -184,6 +185,8 @@ git push mine main
 
 - **B 端 / 2026-12-14 07:52** / 播放页锁定/解锁图标统一（用户反馈「锁定 解锁图标风格不一样」）：① 新增 `res/drawable/ic_player_unlock_gold.xml`——与 `ic_player_lock_gold` 同锁身圆角矩形、同 1.8 描边、同 #FFC93C、同钥匙孔（圆点 + 竖槽），仅锁梁改「右侧铰接、向上绕过锁身后向左外伸悬空」；② `activity_player.xml` 的 `unlockButton` 由 `@drawable/ic_unlock` 改指新图标；③ 删除已无引用的 `ic_unlock.xml`（#F2F4F7 白色实心，与播放页金色线性语言冲突）；④ 尺寸 34dp / 内边距 7dp / 圆底 `bg_lock_chip` / elevation 6dp / 命中扩展全未动，纯换图；⑤ 无头浏览器按 24 视口渲染比对「锁定-解锁-旧图标」三态，确认同族且开合可辨。版本升 `2.19.1-beta`/72，568 用例全过（0 失败），`assembleRelease` 成功，签名 33:B2:1E…0D:17:60，SHA-256 `bbcc8503…ee1151`；发布预发布版 Release 480924551（`hongguo-watch-2.19.1-beta-universal.apk` 18,459,605 B + SHA256SUMS，直连/镜像均 206，`releases/latest` 仍 v2.12.0）/ 见本次提交
 
+- **B 端 / 2026-12-14 08:05** / 解锁钮同位 + 解锁图标去粘连（用户反馈「解锁图标好像有点问题，点击后位置不一样」）：① 根因——`lockButton` 在 `midControls` 内垂直居中，`unlockButton` 是根布局浮层（`START|CENTER_VERTICAL` + `marginStart=sidePad`），横纵各差数 dp，锁定时看着跳到左边；② `setLocked(true)` 先 `captureLockChipAnchor()` 记录锁定钮相对 `playerRoot` 的矩形（扣根布局 padding），`ensureUnlockChipInteractive()` 再 `applyLockChipAnchor()` 设 `TOP|START` + `marginStart/topMargin` 贴同一坐标；③ `applyRoundPlayerChrome()` 在 `locked` 时跳过解锁钮 gravity 重置，避免 inset 刷新把位置改回去；量不到锚点（控件已 GONE/未布局）保持默认靠左居中兜底；④ 解锁图标锁梁由「左下斜切」改为「左端水平外伸悬空」——旧版斜线末端压在锁身左上角，看着像缺了个口；⑤ 无头浏览器按 24 视口三态比对，确认不粘连、重心居中。版本升 `2.19.2-beta`/73，568 用例全过（0 失败），签名 33:B2:1E…0D:17:60，SHA-256 `cd7e1a92…a981e8`；发布预发布版 Release 480933040（APK 18,459,937 B + SHA256SUMS，直连/镜像均 206，`releases/latest` 仍 v2.12.0）/ 见本次提交
+
 ## 五·D、工作前后同步确认（用户要求：每次工作前先同步，完成后再次同步）
 
 | 端 | 时间 | 阶段 | sync-check 结果 | 说明 |
@@ -236,6 +239,7 @@ git push mine main
 | A | 07:25 | 工作后 | ✅ 退出码0 WARN=0 | 多套 UI 完成：UiVariant 五档 + 主界面/设置页圆屏&大屏多套 layout + w240dp 尺寸档 + 列数自适应 + 缩放圆屏识别修复；升 `2.19.0-beta`/71，568 用例全过、签名一致，已发 Release 480908396；提交 `6a3460c` 已推 `main`，sync-check 六项全过（发布后版本一致 WARN 消除） |
 | B | 07:36 | 工作前 | ✅ 退出码0 WARN=1（预期） | 接到 A 端 `v2.19.0-beta`：本地落后 2 提交，`pull --ff-only` 快进到 `ead80f1`，无冲突；核验 Release 480908396 资产与 SHA-256 一致、APK 可覆盖升级（versionCode 71 / 同证书）；WARN 为凭证保留 |
 | B | 07:52 | 工作后 | ✅ 退出码0 WARN=1（预期） | 提交 `0dcd77d` 已推 `main`，发布 `v2.19.1-beta` 预发布版（Release id 480924551，APK 18,459,605B + SHA256SUMS 已上传、直连 206/镜像 206、签名一致 33:B2:1E…0D:17:60）；568 用例全过；锁定/解锁图标统一 |
+| B | 08:05 | 工作后 | ✅ 退出码0 WARN=1（预期） | 提交 `bd045d2` 已推 `main`，发布 `v2.19.2-beta` 预发布版（Release 480933040，APK 18,459,937B + SHA256SUMS 已上传、直连/镜像 206、签名一致）；568 用例全过；解锁钮贴回锁定钮位置 + 解锁图标去粘连 |
 
 ## 六、已确认的关键决策
 
