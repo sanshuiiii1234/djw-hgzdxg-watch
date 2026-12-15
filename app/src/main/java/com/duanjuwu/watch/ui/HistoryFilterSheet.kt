@@ -141,6 +141,20 @@ object HistoryFilterSheet {
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
             )
+            // 2.22.15-beta：筛选面板适配玻璃。此前它是独立 Dialog（Theme_FilterPanel），
+            // 从没走 WatchAlertDialogs 的统一玻璃入口，所以全是实心黑块 + 金黄描边选中。
+            // 这里按统一弹窗同一套：window 背景透明 + 关 dim + 面板挂「加实玻璃」（约 70%
+            // 不透明，透出背景但正文清晰），再清掉整棵树的实色背景、文字/图标走灰化。
+            if (PersonalGlassMode.glassEnabled) {
+                dialog.window?.let { window ->
+                    window.setBackgroundDrawable(
+                        android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT),
+                    )
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                    window.setDimAmount(0f)
+                }
+                applyFilterGlass(binding.historyFilterRoot)
+            }
             // 与设置页同一套：顶栏 + 底栏交给 WatchUi 大圆角安全边（勿另起 inset）
             WatchUi.applySafePadding(
                 binding.historyFilterRoot,
@@ -165,6 +179,34 @@ object HistoryFilterSheet {
         return dialog
     }
 
+    /** 玻璃风格下给筛选面板整棵树挂玻璃并去金黄（同步 + 布局后 + 延迟兜底三次）。 */
+    private fun applyFilterGlass(root: android.view.View) {
+        fun apply() {
+            // 面板底：加实玻璃（alphaBoost=100，约 70% 不透明），与走统一入口的弹窗一致。
+            root.applyGlassStyle(
+                14f,
+                R.drawable.bg_alert_dialog,
+                alphaBoost = 100,
+            )
+            root.clearOpaqueBackgrounds()
+            // chip / 确定 / 清空 / 关闭按钮：金黄/深灰实心块整体换成灰白玻璃块。
+            root.applyGlassChips(
+                listOf(
+                    R.drawable.bg_history_filter_chip,
+                    R.drawable.bg_history_filter_confirm,
+                    R.drawable.bg_history_filter_clear,
+                    R.drawable.bg_control_button,
+                ),
+                8f,
+            )
+            // 文字/图标走灰化：金黄选中字 → 灰，其余 → 白色半透明。
+            GlassForeground.applyFrosted(root, true, 1f)
+        }
+        apply()
+        root.post { apply() }
+        root.postDelayed({ apply() }, 240L)
+    }
+
     private fun <T> fillChips(
         grid: GridLayout,
         labels: List<Pair<Int, T>>,
@@ -175,8 +217,19 @@ object HistoryFilterSheet {
         val ctx = grid.context
         val padH = dp(ctx, 6f)
         val padV = dp(ctx, 5f)
-        val selectedColor = ctx.getColor(R.color.accent)
-        val idleColor = ctx.getColor(R.color.text_secondary)
+        val glass = PersonalGlassMode.glassEnabled
+        // 2.22.15-beta：玻璃风格下去金黄——选中字用亮白、未选字用灰白，选中态靠玻璃块
+        // highlight + 加粗表达（不再靠金黄描边 + 金黄字）。
+        val selectedColor = if (glass) {
+            GlassForeground.frostedColor(0xFFFFFFFF.toInt())
+        } else {
+            ctx.getColor(R.color.accent)
+        }
+        val idleColor = if (glass) {
+            GlassForeground.frostedColor(0xFF9A9A9A.toInt())
+        } else {
+            ctx.getColor(R.color.text_secondary)
+        }
         labels.forEach { (labelRes, value) ->
             val chip = TextView(ctx).apply {
                 text = ctx.getString(labelRes)
@@ -187,6 +240,8 @@ object HistoryFilterSheet {
                 isSelected = value == selected
                 setTextColor(if (isSelected) selectedColor else idleColor)
                 paint.isFakeBoldText = isSelected
+                // 点击筛选会重建 chip；这里同步挂玻璃块，确保每次重建都不露金黄实心。
+                if (glass) applyGlassAccentBlock(8f)
                 setOnClickListener { onSelect(value) }
             }
             val lp = GridLayout.LayoutParams().apply {

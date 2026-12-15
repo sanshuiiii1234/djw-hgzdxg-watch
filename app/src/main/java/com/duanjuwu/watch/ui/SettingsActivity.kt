@@ -56,7 +56,7 @@ class SettingsActivity : WatchDisplayActivity() {
     /**
      * 主设置页的控件（图标 / 文字 / 箭头 / 开关 / 返回按钮）本就长在一整块分组卡片玻璃上，
      * 不再让每个控件各自变成一小块玻璃——那样会显得碎（用户明确要求「控件在一整块玻璃上，
-     * 而不是很多个玻璃控件凑在一块」）。控件保持原生：纯白文字、金黄开关、深灰返回按钮。
+     * 而不是很多个玻璃控件凑在一块」）。保留整块玻璃布局，但前景色随全局风格灰化。
      */
     override val glassAccentBlocks: Boolean = false
 
@@ -68,8 +68,10 @@ class SettingsActivity : WatchDisplayActivity() {
      */
     override val glassMarkedBlocksOnly: Boolean = true
 
-    /** 文字/图标保持原生纯白与纯灰层级，不做白色半透明化。 */
-    override val frostedForeground: Boolean = false
+    // 2.22.15-beta：移除 frostedForeground=false 覆写。用户要求设置页「所有滑块/图标/文字
+    // 全部改灰半透明」，此前该覆写把 applyFrosted + applyAccentControls 整条灰化链关掉了，
+    // 导致标题/图标/开关/滑块仍是金黄。现在恢复默认 true，前景随玻璃风格统一灰化。
+    // glassAccentBlocks=false / glassMarkedBlocksOnly=true 保留，整块玻璃布局不变。
 
     private lateinit var binding: ActivitySettingsBinding
     private lateinit var toolbarClock: WatchToolbarClock

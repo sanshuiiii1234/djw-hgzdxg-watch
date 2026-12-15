@@ -799,3 +799,30 @@ private fun walkChip(
         }
     }
 }
+
+/**
+ * 递归清掉视图树里的实色背景，让外层玻璃透出后面画面。
+ *
+ * 2.22.15-beta：从 [WatchAlertDialogs] 的私有实现提成顶层通用函数，供筛选全屏面板、
+ * 个性化外观页等「独立 Dialog / 不走基类挂载」的场景复用。白名单一致：
+ * 保留自己的玻璃、selector / ripple（点击反馈），其余实色一律清空。
+ */
+internal fun View.clearOpaqueBackgrounds() {
+    val bg = background
+    if (bg != null && shouldKeepOpaqueBackground(bg).not()) {
+        background = null
+    }
+    if (this is android.view.ViewGroup) {
+        for (i in 0 until childCount) {
+            getChildAt(i).clearOpaqueBackgrounds()
+        }
+    }
+}
+
+private fun shouldKeepOpaqueBackground(d: Drawable): Boolean {
+    if (d is LiquidGlassDrawable || d is GlassAccentDrawable) return true
+    if (d is android.graphics.drawable.StateListDrawable ||
+        d is android.graphics.drawable.RippleDrawable
+    ) return true
+    return false
+}

@@ -3444,7 +3444,11 @@ class MainActivity : WatchDisplayActivity() {
         val selected = GlassForeground.frostedColor(0xFFFFFFFF.toInt())
         val idle = GlassForeground.frostedColor(0xFF9A9A9A.toInt())
         fun apply(view: TextView, on: Boolean) {
-            view.setBackgroundResource(R.drawable.bg_top_tab_idle)
+            // 2.22.15-beta：用户要求底栏「改回 2.22.10 的样式」，同时选了「也去金黄」——
+            // 恢复选中态的明显胶囊块（层次感），但用灰白半透明块而非金黄胶囊。
+            view.setBackgroundResource(
+                if (on) R.drawable.bg_top_tab_active_glass else R.drawable.bg_top_tab_idle,
+            )
             val color = if (on) selected else idle
             view.setTextColor(color)
             view.compoundDrawableTintList = ColorStateList.valueOf(color)
@@ -3472,10 +3476,12 @@ class MainActivity : WatchDisplayActivity() {
         val glass = PersonalGlassMode.glassEnabled
         fun style(view: TextView, selected: Boolean) {
             if (glass) {
-                // 2.22.13-beta：玻璃风格下底栏只保留 tabBar 一整块玻璃，选中胶囊不再
-                // 单独成块（用户反馈「最下方胶囊取消独立玻璃，保留一整块玻璃」）。
-                // 选中态改由「文字/图标更亮 + 加粗」表达，不再靠一块金黄胶囊。
-                view.setBackgroundResource(R.drawable.bg_top_tab_idle)
+                // 2.22.15-beta：用户要求底栏「改回 2.22.10 的样式」（选中态有明显胶囊块），
+                // 同时选了「底栏也去金黄」——用灰白半透明块 [bg_top_tab_active_glass] 恢复
+                // 选中层次感，未选中仍透明。tabBar 外层整块玻璃保留不变。
+                view.setBackgroundResource(
+                    if (selected) R.drawable.bg_top_tab_active_glass else R.drawable.bg_top_tab_idle,
+                )
                 val color = GlassForeground.frostedColor(
                     if (selected) 0xFFFFFFFF.toInt() else 0xFF9A9A9A.toInt(),
                 )

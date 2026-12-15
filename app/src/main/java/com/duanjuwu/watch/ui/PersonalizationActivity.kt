@@ -24,6 +24,24 @@ import kotlinx.coroutines.withContext
 class PersonalizationActivity : WatchDisplayActivity() {
     override val useCustomDisplaySize: Boolean = false
     private lateinit var binding: ActivityPersonalizationBinding
+
+    /**
+     * 2.22.15-beta：个性化外观页此前三档风格 chip、选照片/恢复/完成按钮仍是实心
+     * 金黄/深灰块——根因是这些块靠 selector（`bg_quality_chip` / `bg_play_now`）与
+     * [renderStyleChips] 代码手动设金黄字，既不在分组卡片玻璃的自动遍历里，也没有单独挂。
+     * 这里在基类玻璃挂载钩子中显式把它们换成灰白玻璃块。
+     */
+    override fun onGlassApplied() {
+        if (!PersonalGlassMode.glassEnabled || !::binding.isInitialized) return
+        listOf(
+            binding.styleOriginalChip,
+            binding.styleGlassChip,
+            binding.styleBlurChip,
+            binding.pickButton,
+            binding.clearButton,
+            binding.saveButton,
+        ).forEach { it.applyGlassAccentBlock(10f) }
+    }
     private val settings get() = (application as HongguoWatchApp).container.settings
 
     private var hasPhoto = false
@@ -119,9 +137,18 @@ class PersonalizationActivity : WatchDisplayActivity() {
 
     /** 高亮当前风格芯片，并更新风格说明文案。 */
     private fun renderStyleChips() {
+        val glass = PersonalGlassMode.glassEnabled
         fun mark(chip: android.widget.TextView, on: Boolean) {
             chip.isSelected = on
-            if (on) {
+            if (glass) {
+                // 2.22.15-beta：玻璃风格下三档 chip 已换成灰白玻璃块，金黄字不再适配；
+                // 选中用亮白、未选用灰白，靠块的 highlight + 加粗区分选中态。
+                chip.setTextColor(
+                    GlassForeground.frostedColor(
+                        if (on) 0xFFFFFFFF.toInt() else 0xFF9A9A9A.toInt(),
+                    ),
+                )
+            } else if (on) {
                 chip.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.bg))
             } else {
                 chip.setTextColor(

@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.22.15-beta",
+            date = "2026-12-15",
+            headline = "底栏选中高亮块恢复、筛选弹窗玻璃化、控件与金黄补齐灰化",
+            notes = listOf(
+                "首页底栏四个 Tab 恢复明显的选中高亮块（层次感回到 2.22.10），但改用灰白半透明胶囊、不再金黄",
+                "历史筛选全屏面板适配玻璃：面板底加实玻璃、去背景压暗，筛选芯片与确定/清空/关闭按钮去金黄改玻璃",
+                "个性化外观页三档风格按钮、选照片/恢复/完成按钮挂灰白玻璃块，选中态改为亮白字",
+                "设置页金黄标题、图标、开关与滑块全部改灰半透明，整块分组玻璃布局不变",
+            ),
+        ),
+        AppRelease(
             versionName = "2.22.14-beta",
             date = "2026-12-15",
             headline = "取消相连的小玻璃块，只保留囊括所有控件的一整块大玻璃",
