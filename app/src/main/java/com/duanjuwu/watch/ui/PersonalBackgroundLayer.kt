@@ -94,6 +94,8 @@ object PersonalBackgroundLayer {
             GlassForeground.applyAccentControls(root, frosted)
             // 2.22.21-beta：点击反馈 —— 原生保持金黄，玻璃风格改半透明白。
             GlassForeground.applyRippleFeedback(root, whiteFeedback)
+            // 2.22.24-beta：滚动到边缘的过度滚动发光 —— 同样按风格：原生金黄、玻璃白色。
+            GlassForeground.applyEdgeGlowFeedback(root, whiteFeedback)
         }
         // 2.22.10-beta：原先只靠「已布局则立即跑 / 否则等 OnGlobalLayout」+ 一次 post，
         // 实测页面 onContentChanged 阶段常两者都不触发（root 未 layout 且监听被后续

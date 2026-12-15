@@ -26,6 +26,16 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.22.24-beta",
+            date = "2026-12-15",
+            headline = "玻璃风格滚动到边缘的反馈改白色",
+            notes = listOf(
+                "修复透明玻璃风格下把列表拉到边缘时，边缘过度滚动发光（overscroll）仍是金黄的问题，现在玻璃风格统一为半透明白",
+                "点击水波纹与滚动边缘反馈两条链路现已一致：原生风格保持金黄、玻璃风格改白，切换风格即时生效",
+                "覆盖设置等页面的普通滚动视图，以及首页/收藏/历史等列表（RecyclerView）的滚动边缘",
+            ),
+        ),
+        AppRelease(
             versionName = "2.22.23-beta",
             date = "2026-12-15",
             headline = "修复搜索按钮变回实心金黄",

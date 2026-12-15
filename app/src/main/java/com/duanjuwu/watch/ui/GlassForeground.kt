@@ -2,10 +2,14 @@
 package com.duanjuwu.watch.ui
 
 import android.content.res.ColorStateList
+import android.os.Build
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EdgeEffect
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
+import android.widget.ScrollView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import java.util.WeakHashMap
@@ -372,6 +376,91 @@ object GlassForeground {
             applyRippleSlot(view, foreground = true, white = white)
         }
     }
+
+    /**
+     * 2.22.24-beta：滚动到边缘的过度滚动发光（overscroll / EdgeEffect）颜色按风格切换。
+     *
+     * 2.22.19 曾在 themes.xml 把 `colorEdgeEffect` 写死白色，2.22.21 为保留原生黄撤回，
+     * 但当时只补了点击水波纹 [applyRippleFeedback] 的按风格切换，**漏掉了滚动边缘发光**——
+     * 玻璃 UI 下把列表拉到边缘仍是主题默认的金黄。这里补上：玻璃风格把可滚动 View 的
+     * 四个 EdgeEffect 染成半透明白，原生风格还原为主题原本的金黄色。
+     *
+     * EdgeEffect 由 View 在首次过度滚动时懒创建，取色机制按容器不同：
+     *  - 普通 View（ScrollView/HorizontalScrollView）：glow 字段是 View 基类的
+     *    mEdgeGlowTop/Bottom/Left/Right。API 31+ 有公开 setEdgeEffectColor（含后续懒创建）；
+     *    API 24-30 反射给已创建的 glow 调 setColor（API 21+）。
+     *  - RecyclerView：glow 由 EdgeEffectFactory 懒创建（mTopGlow 等），不走基类的
+     *    setEdgeEffectColor。用自定义 factory 给后续新建的 glow 上色 + 反射补已存在的。
+     * 目标色是确定的（玻璃白 / 原生主题金），幂等，可在多次 apply 里反复调用。
+     */
+    fun applyEdgeGlowFeedback(root: View, white: Boolean) {
+        walk(root) { view ->
+            when (view) {
+                is RecyclerView -> applyRecyclerViewEdgeGlow(view, white)
+                is ScrollView, is HorizontalScrollView -> applyPlainViewEdgeGlow(view, white)
+            }
+        }
+    }
+
+    private fun applyPlainViewEdgeGlow(view: View, white: Boolean) {
+        val color = edgeGlowColor(white, ACCENT_GOLD)
+        if (Build.VERSION.SDK_INT >= 31) {
+            // API 31+：View.setEdgeEffectColor 会作用于已创建 + 后续懒创建的四个 glow。
+            // 走反射调用是为兼容 compileSdk 未暴露该方法的构建环境；失败则退回逐字段上色。
+            val called = runCatching {
+                val m = View::class.java.getMethod("setEdgeEffectColor", Int::class.javaPrimitiveType)
+                m.invoke(view, color)
+            }.isSuccess
+            if (!called) setExistingGlowColors(view, PLAIN_GLOW_FIELDS, color)
+        } else {
+            // API 24-30：无公开 API，只能给已创建的 glow 上色（多次 apply 会补）。
+            setExistingGlowColors(view, PLAIN_GLOW_FIELDS, color)
+        }
+    }
+
+    private fun applyRecyclerViewEdgeGlow(rv: RecyclerView, white: Boolean) {
+        val color = edgeGlowColor(white, ACCENT_GOLD)
+        // factory 只影响「之后新建」的 glow；已存在的靠反射补色。
+        rv.edgeEffectFactory = object : RecyclerView.EdgeEffectFactory() {
+            override fun createEdgeEffect(view: RecyclerView, direction: Int): EdgeEffect =
+                super.createEdgeEffect(view, direction).apply { setColor(color) }
+        }
+        setExistingGlowColors(rv, RV_GLOW_FIELDS, color)
+    }
+
+    private fun setExistingGlowColors(view: View, names: Array<String>, color: Int) {
+        names.forEach { name ->
+            runCatching {
+                findField(view.javaClass, name)?.let { field ->
+                    field.isAccessible = true
+                    (field.get(view) as? EdgeEffect)?.setColor(color)
+                }
+            }
+        }
+    }
+
+    private fun findField(clazz: Class<*>, name: String): java.lang.reflect.Field? {
+        var c: Class<*>? = clazz
+        while (c != null) {
+            val field = runCatching { c!!.getDeclaredField(name) }.getOrNull()
+            if (field != null) return field
+            c = c.superclass
+        }
+        return null
+    }
+
+    /** overscroll 边缘发光纯色逻辑：玻璃=半透明白，原生=传入的主题色（accent 金）。 */
+    internal fun edgeGlowColor(white: Boolean, nativeColor: Int): Int =
+        if (white) EDGE_GLOW_WHITE else nativeColor
+
+    private val PLAIN_GLOW_FIELDS = arrayOf(
+        "mEdgeGlowTop", "mEdgeGlowBottom", "mEdgeGlowLeft", "mEdgeGlowRight",
+    )
+    private val RV_GLOW_FIELDS = arrayOf(
+        "mTopGlow", "mBottomGlow", "mLeftGlow", "mRightGlow",
+    )
+    private const val EDGE_GLOW_WHITE = 0x40FFFFFF
+    private const val ACCENT_GOLD = 0xFFFFC93C.toInt()
 
     private class OriginalRipple(val original: android.graphics.drawable.Drawable?, val glass: android.graphics.drawable.Drawable?)
 

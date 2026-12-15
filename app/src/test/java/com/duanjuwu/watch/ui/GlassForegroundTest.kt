@@ -170,4 +170,20 @@ class GlassForegroundTest {
             ),
         )
     }
+
+    @Test
+    fun edgeGlowIsWhiteInGlassAndRestoresNativeColor() {
+        // 2.22.24-beta：滚动到边缘的过度滚动发光，玻璃风格改半透明白，
+        // 原生风格还原为记录的金黄主题色。用户反馈玻璃 UI 下拉到边缘仍是黄色。
+        val accentGold = 0xFFFFC93C.toInt()
+        val glass = GlassForeground.edgeGlowColor(true, accentGold)
+        val native = GlassForeground.edgeGlowColor(false, accentGold)
+        // 玻璃：纯白 RGB + 半透明 alpha。
+        assertEquals(0xFF, glass and 0xFF)
+        assertEquals(0xFF, (glass ushr 8) and 0xFF)
+        assertEquals(0xFF, (glass ushr 16) and 0xFF)
+        assertEquals(true, ((glass ushr 24) and 0xFF) in 0x01..0xFE)
+        // 原生：原样返回金黄主题色。
+        assertEquals(accentGold, native)
+    }
 }
