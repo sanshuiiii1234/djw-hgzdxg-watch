@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.22.20-beta",
+            date = "2026-12-15",
+            headline = "补上四处金色图标：首页搜索按钮与收藏/历史/离线标题三角",
+            notes = listOf(
+                "首页「搜索」按钮在部分机型上 backgroundTint 识别不到金色，仍是实心金黄；改为按控件显式挂半透明玻璃（原生风格自动还原）",
+                "收藏 / 历史 / 离线三个页面标题前的品牌三角 brand_triangle 是位图资源，先前被位图跳过规则漏掉，现在纳入白化并映射为灰色半透明",
+                "镂空描边图标（星形 / 时钟 / 下载箭头等）取色改为对全部可见像素做 alpha 加权平均，不再因中心透明被误判成白色，统一按金色映射为灰色半透明",
+                "我的页 收藏 / 历史 / 离线 三枚金色图标同步受益，颜色与其它灰白前景一致",
+            ),
+        ),
+        AppRelease(
             versionName = "2.22.19-beta",
             date = "2026-12-15",
             headline = "反馈特效改纯白，去掉高斯模糊选项",

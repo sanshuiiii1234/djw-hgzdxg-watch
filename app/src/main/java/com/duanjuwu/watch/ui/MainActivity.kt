@@ -659,6 +659,10 @@ class MainActivity : WatchDisplayActivity() {
         }
         PersonalGlassMode.style = snapshot.style
         binding.searchInput.applyGlassStyle(8f, R.drawable.bg_search)
+        // 2.22.20-beta：首页「搜索」按钮（Button + backgroundTint=accent）在部分 ROM /
+        // MaterialButton 上 backgroundTintList 读不到默认态 accent，applyGlassChips 漏掉，
+        // 仍是实心金黄。这里按 id 显式挂强调玻璃（原生风格自动还原原背景与 tint）。
+        binding.searchButton.applyGlassAccentBlock(10f)
         binding.tabBar.applyGlassStyle(16f, R.drawable.bg_tab_bar)
         // 我的页「收藏 / 历史 / 离线」胶囊：原背景是纯黑 #141416，玻璃风格下必须一起通透，
         // 否则整页只有这一条是实心黑块（用户反馈「p3 透明玻璃未覆盖全面」）。

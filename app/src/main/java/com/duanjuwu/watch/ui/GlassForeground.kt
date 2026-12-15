@@ -212,7 +212,10 @@ object GlassForeground {
         //  - 仅 VectorDrawable（含 StateList/Inset/Layer 包裹的矢量）才染。
         // 底栏图标是 TextView 的 compound drawable，已由 applyFrostedText 覆盖，不依赖这里。
         val drawable = view.drawable ?: return
-        if (!isVectorIcon(drawable)) return
+        // 2.22.20-beta：顶栏品牌三角 brandIcon 是位图（brand_triangle.png），此前一律跳过
+        // 位图，导致收藏 / 历史 / 离线三个页面标题前的金色三角一直是金黄色。这里按 id
+        // 放行这一个明确的品牌图标，其余位图（封面 / 头像 / 贴纸）仍保持跳过。
+        if (!isVectorIcon(drawable) && view.id != com.duanjuwu.watch.R.id.brandIcon) return
         if (!originalImage.containsKey(view)) {
             originalImage[view] = ImageLook(
                 view.imageTintList,
@@ -233,7 +236,7 @@ object GlassForeground {
      * 返回 null，调用方按白色处理，不会误把白图标染灰。
      */
     private fun dominantColor(drawable: android.graphics.drawable.Drawable): Int? = runCatching {
-        val size = 4
+        val size = 8
         val bitmap = android.graphics.Bitmap.createBitmap(
             size, size, android.graphics.Bitmap.Config.ARGB_8888,
         )
@@ -244,10 +247,25 @@ object GlassForeground {
         drawable.setBounds(0, 0, size, size)
         drawable.draw(canvas)
         drawable.bounds = saved
-        val pixel = bitmap.getPixel(size / 2, size / 2)
+        val pixels = IntArray(size * size)
+        bitmap.getPixels(pixels, 0, size, 0, 0, size, size)
         bitmap.recycle()
-        // 中心点全透明（镂空图标）时退化为不透明判定失败。
-        if (((pixel ushr 24) and 0xFF) < 0x20) null else pixel
+        // 2.22.20-beta：原来只读中心一个像素，镂空描边图标（星形 / 时钟 / 下载箭头 / 三角）
+        // 中心是透明的 → 返回 null 被当成白色图标。改为对所有可见像素做 alpha 加权平均。
+        var sr = 0L; var sg = 0L; var sb = 0L; var sa = 0L
+        for (px in pixels) {
+            val a = (px ushr 24) and 0xFF
+            if (a < 0x20) continue
+            sr += ((px ushr 16) and 0xFF).toLong() * a
+            sg += ((px ushr 8) and 0xFF).toLong() * a
+            sb += (px and 0xFF).toLong() * a
+            sa += a
+        }
+        if (sa == 0L) return@runCatching null
+        val r = (sr / sa).toInt()
+        val g = (sg / sa).toInt()
+        val b = (sb / sa).toInt()
+        (0xFF shl 24) or (r shl 16) or (g shl 8) or b
     }.getOrNull()
 
     /**

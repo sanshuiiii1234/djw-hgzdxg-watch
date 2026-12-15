@@ -23,7 +23,7 @@
 | 分支 | `main`（唯一协作分支） |
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.duanjuwu.watch`（同 `applicationId`；2026-12-14 迁移，286 文件，576 单测通过） |
-| 当前版本 | v2.12.0 / versionCode 56（正式版）；最新预发布 v2.22.19-beta / 104 |
+| 当前版本 | v2.12.0 / versionCode 56（正式版）；最新预发布 v2.22.20-beta / 105 |
 | GitHub 账号 | `sanshuiiii1234` |
 
 ⚠️ **陷阱**：本仓库还有一个远端 `origin` = `jiabenguiyin/hongguo-watch`（v0.7.1，旧包名 `com.hongguo.watch`），那是**另一条不同的版本线，不是本项目的基线**。所有推送一律用 `mine`，**永远不要 `git push origin`**，也不要把两条线合并。
@@ -59,9 +59,9 @@ git push mine main
 
 ## 三、当前状态
 
-- **最后提交**：B 端「反馈特效白化 + 去掉高斯模糊 + 合并个性化显示」（本轮提交，见五·B 日志）
-- **当前版本**：`2.22.19-beta` / versionCode 104（本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它）
-- **本轮特性**：用户要求「反馈特效换成白色」「去掉高斯模糊选项」「个性化显示与个性化合并」。① 主题 `colorControlHighlight`/`android:colorControlHighlight`/`android:colorEdgeEffect` 改为半透明白 `#3DFFFFFF`，点击水波纹/滚动边缘反馈白化；`LiquidGlassDrawable` 流光带与光斑由暖黄改纯白；② 移除 `styleBlurChip` 布局、点击 toast、相关文案与高亮，只留原生/玻璃两档；③ 设置页删掉 `personalizeButton`（瀑布流/列表弹窗，含 round/sw600dp 变体），并入 `PersonalizationActivity` 新增「个性化显示」双档 chip（点选写 `setLibraryLayoutList`），设置页只留一个「个性化」入口。详见 `PROJECT.md` §2.2
+- **最后提交**：B 端「补齐四处金色图标优化」（本轮提交，见五·B 日志）
+- **当前版本**：`2.22.20-beta` / versionCode 105（本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它）
+- **本轮特性**：用户反馈「有四个金色图标还没优化，搜索一个，历史 收藏 离线各一个」。① `MainActivity.applyLiquidGlassSample()` 对 `searchButton` 显式调 `applyGlassAccentBlock(10f)`，补上 backgroundTint 读取失败漏掉的首页搜索按钮；② `GlassForeground.applyFrostedImage` 放行位图 `R.id.brandIcon`（brand_triangle.png），收藏/历史/离线标题前的金色三角纳入白化；③ `dominantColor()` 改为 8×8 全像素 alpha 加权平均，镂空描边图标（星形/时钟/下载箭头）不再因中心透明被误判成白色。详见 `PROJECT.md` §2.2
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
   - ⚠️ 历史提交的署名仍是 `jiabenguiyin`（不改历史，避免改写已推送的提交）；从现在起新提交用新署名。
@@ -320,3 +320,4 @@ git remote set-url mine https://<TOKEN>@github.com/sanshuiiii1234/djw-hgzdxg-wat
 | B | 15:20 | 工作后 | ✅ 待复检 | 按用户「下面四个控件图标没了」+「小块玻璃还在，直接删除所有这种相连的小玻璃块，只保留大块的」修完并升 2.22.17-beta：① 图标消失根因 `GlassForeground.dominantColor()` 用引用保存 `drawable.bounds`，`setBounds(0,0,4,4)` 把保存值一起改掉，恢复后图标永远只剩 4×4 像素——改为 `Rect(drawable.bounds)` 拷贝；② 更新日志每行小玻璃根因 `solidFillColors()` 把 `RippleDrawable` 的白色 mask 当实心填充匹配到 `bg_qr_panel` `#FFFFFFFF`——`RippleDrawable` 直接返回空列表；③ 新增 `tag_auto_glass_block`/`tag_glass_stripped`，`applyGlassToBlocks` 标记自动块，基类 `applyGlassBlocks` 末尾调 `stripSmallAutoGlassBlocks(exemptIds, 84f)`（同步+post），小高度自动块 `stripGlassBlockToTransparent()` 置透明，切回原生按 `tag_true_original_background` 还原；`DisplaySettingsActivity` 豁免 `previewArea`，`MainActivity` 同步删 `mineGridRow`。单测全过、assembleRelease 成功、签名 33:B2:1E…0D:17:60、SHA `02fba2e6…93f5`、18,515,529 B |
 | B | 15:35 | 工作后 | ✅ 待复检 | 按用户「回退版本，去掉设置 更新日志里的小玻璃块」+「原生 UI 老 bug：查看任意版本更新内容再退出才出现分格线」修完并升 2.22.18-beta：① 回退 2.22.17 全局删小块玻璃（`stripSmallAutoGlassBlocks`/`stripGlassBlockToTransparent`/相关 tag 全部移除，我的页与设置页玻璃恢复），保留底栏图标 bounds 拷贝修复；② 定位更新日志分格线根因：`item_release_history` 背景 `selectableItemBackground` 是 `RippleDrawable`（LayerDrawable 子类），白色 mask 被 `solidFillColors()` 当实心填充匹配到 `bg_qr_panel` 白色；首次进入列表行未挂载所以不分格，从详情返回后 `applyGlassBlocks` 遍历到已挂载行才每行挂玻璃/原生替换成 `bg_setting_block`→分格；③ 修复：`solidFillColors()` 跳过 `RippleDrawable`，`applyGlassStyle` 原生还原优先 `tag_true_original_background`。单测全过、assembleRelease 成功、签名 33:B2:1E…0D:17:60、SHA `552dff54…97b1`、18,515,037 B |
 | B | 15:56 | 工作后 | ✅ 待复检 | 按用户「反馈特效换成白色」「去掉高斯模糊选项」「个性化显示与个性化合并」修完并升 2.22.19-beta：① 主题 colorControlHighlight/android:colorEdgeEffect 改半透明白 #3DFFFFFF（主主题+弹窗），LiquidGlassDrawable 流光带/光斑由暖黄改纯白；② 删除个性化页 styleBlurChip 及 toast/文案，只留原生/透明玻璃；③ 设置页 personalizeButton（个性化显示：库页瀑布流/列表）三套布局全删，合并进 PersonalizationActivity 新增 layoutWaterfallChip/layoutListChip 双档并纳入 onGlassApplied 玻璃块，点选写 setLibraryLayoutList。单测全过、assembleRelease 成功、签名 33:B2:1E…0D:17:60、SHA `ea4f8c6b…c1ed`、18,515,021 B |
+| B | 16:08 | 工作后 | ✅ 待复检 | 按用户「有四个金色图标还没优化，搜索一个，历史 收藏 离线各一个」修完并升 2.22.20-beta：① 首页搜索按钮 searchButton 在 applyLiquidGlassSample 显式 applyGlassAccentBlock(10f)；② brandIcon 位图品牌三角放行白化（映射灰色半透明）；③ dominantColor 改 8×8 alpha 加权平均，修复镂空金色图标取色。单测全过、assembleRelease 成功、签名 33:B2:1E…0D:17:60、SHA `bab60864…ff85`、18,515,529 B |
