@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.22.21-beta",
+            date = "2026-12-15",
+            headline = "选中分段去金黄，点击反馈按风格切换，修复切回原生完成按钮消失",
+            notes = listOf(
+                "收藏 / 历史 / 离线分段选中时的实心金黄胶囊，在透明玻璃风格下改为灰白半透明胶囊，不再有金色块盖在控件上",
+                "点击水波纹反馈按风格区分：原生 UI 保持原来的金黄色，透明玻璃 UI 改为半透明白色（含弹窗与列表新挂载行）",
+                "修复个性化外观页从透明玻璃切回原生时底部「完成」按钮消失：切换风格后重新挂载/还原整页玻璃与前景",
+                "修复祖先是整块玻璃时，内嵌的透明强调块被误还原成原生实心金黄背景的问题",
+            ),
+        ),
+        AppRelease(
             versionName = "2.22.20-beta",
             date = "2026-12-15",
             headline = "补上四处金色图标：首页搜索按钮与收藏/历史/离线标题三角",

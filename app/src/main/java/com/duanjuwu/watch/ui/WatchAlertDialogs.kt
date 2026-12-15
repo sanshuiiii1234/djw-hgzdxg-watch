@@ -82,6 +82,7 @@ object WatchAlertDialogs {
                 // 「黄色没变白」的一部分），这里对弹窗视图树补一次强制白色半透明前景；
                 // 列表行由 ensureListContrast 处理，这里覆盖标题/按钮/自定义 View 等。
                 GlassForeground.applyFrosted(decor, true, 1f)
+                GlassForeground.applyRippleFeedback(decor, true)
                 // 2.22.13-beta：弹窗里的滑块 / 开关 / 单选圈同样去金黄，改灰色半透明。
                 GlassForeground.applyAccentControls(decor, true)
                 // 弹窗内的金黄实心块/按钮（如筛选确认）同样整体替换成半透明白玻璃。

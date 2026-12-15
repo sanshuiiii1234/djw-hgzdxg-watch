@@ -83,6 +83,7 @@ object PersonalBackgroundLayer {
         enabled: Boolean,
         strength: Float,
         frosted: Boolean = enabled,
+        whiteFeedback: Boolean = frosted,
     ) {
         val root = activity.findViewById<View>(android.R.id.content) ?: return
         val density = activity.resources.displayMetrics.density
@@ -91,6 +92,8 @@ object PersonalBackgroundLayer {
             GlassForeground.applyFrosted(root, frosted, 1f)
             // 2.22.13-beta：滑块 / 开关 / 单选圈的金黄 tint 同样去色，与文字图标一致。
             GlassForeground.applyAccentControls(root, frosted)
+            // 2.22.21-beta：点击反馈 —— 原生保持金黄，玻璃风格改半透明白。
+            GlassForeground.applyRippleFeedback(root, whiteFeedback)
         }
         // 2.22.10-beta：原先只靠「已布局则立即跑 / 否则等 OnGlobalLayout」+ 一次 post，
         // 实测页面 onContentChanged 阶段常两者都不触发（root 未 layout 且监听被后续

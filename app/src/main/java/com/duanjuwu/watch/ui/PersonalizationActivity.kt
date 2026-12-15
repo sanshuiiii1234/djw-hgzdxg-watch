@@ -133,6 +133,10 @@ class PersonalizationActivity : WatchDisplayActivity() {
             live = liveGlass,
             bitmap = currentBitmap,
         )
+        // 2.22.21-beta：切换风格后必须重跑整页玻璃挂载/还原——此前只更新了预览区，
+        // 玻璃块（含底部「完成」按钮的 GlassAccentDrawable）在切回原生时不再绘制、
+        // 又没还原原生背景，导致「完成」按钮消失。
+        applyPersonalLook()
         renderStyleChips()
         renderLayoutChips()
         applyCustomizationVisibility()

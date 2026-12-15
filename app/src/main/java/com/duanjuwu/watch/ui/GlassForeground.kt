@@ -356,6 +356,46 @@ object GlassForeground {
         else -> false
     }
 
+    /**
+     * 2.22.21-beta：点击反馈（水波纹 / selectableItemBackground）颜色按风格切换——
+     * 原生风格保持主题原本的金黄；玻璃风格改成半透明白（与玻璃质感一致）。
+     *
+     * 只改 RippleDrawable（含 Layer/Inset/StateList 包裹层）的水波纹颜色，不动 shape。
+     * 原生还原用主题的 colorControlHighlight 属性值。幂等。
+     */
+    fun applyRippleFeedback(root: View, white: Boolean) {
+        val color = if (white) {
+            ColorStateList.valueOf(0x3DFFFFFF)
+        } else {
+            themeHighlightColor(root.context)
+        }
+        walk(root) { view ->
+            tintRipple(view.background, color)
+            tintRipple(view.foreground, color)
+        }
+    }
+
+    private fun themeHighlightColor(context: android.content.Context): ColorStateList {
+        val attrs = context.obtainStyledAttributes(intArrayOf(android.R.attr.colorControlHighlight))
+        val list = attrs.getColorStateList(0) ?: ColorStateList.valueOf(0x33FFFFFF)
+        attrs.recycle()
+        return list
+    }
+
+    private fun tintRipple(d: android.graphics.drawable.Drawable?, color: ColorStateList) {
+        when (d) {
+            is android.graphics.drawable.RippleDrawable -> d.setColor(color)
+            is android.graphics.drawable.LayerDrawable -> {
+                for (i in 0 until d.numberOfLayers) tintRipple(d.getDrawable(i), color)
+            }
+            is android.graphics.drawable.InsetDrawable -> tintRipple(d.drawable, color)
+            is android.graphics.drawable.StateListDrawable -> {
+                for (i in 0 until d.stateCount) tintRipple(d.getStateDrawable(i), color)
+            }
+            else -> Unit
+        }
+    }
+
     /** 列表滚动出来的新子项也要补色：挂一次 child-attach 监听即可。 */
     private fun hookRecyclerViews(root: View, strength: Float) {
         walk(root) { view ->
@@ -365,6 +405,8 @@ object GlassForeground {
                 object : RecyclerView.OnChildAttachStateChangeListener {
                     override fun onChildViewAttachedToWindow(child: View) {
                         applyFrosted(child, true, strength)
+                        // 新挂载的列表行同样应用当前风格的水波纹反馈色（玻璃白 / 原生金色）。
+                        applyRippleFeedback(child, PersonalGlassMode.glassEnabled)
                     }
 
                     override fun onChildViewDetachedFromWindow(child: View) = Unit

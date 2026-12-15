@@ -2926,7 +2926,23 @@ class MainActivity : WatchDisplayActivity() {
     private fun highlightLibrarySegment(segment: LibrarySegmentPolicy.Segment) {
         val active = ContextCompat.getColor(this, R.color.text_primary)
         val muted = ContextCompat.getColor(this, R.color.text_secondary)
+        val glass = PersonalGlassMode.glassEnabled
         fun style(view: TextView, selected: Boolean) {
+            if (glass) {
+                // 2.22.21-beta：透明玻璃风格下收藏/历史/离线的选中块改用灰白半透明胶囊，
+                // 不再覆盖一块实心金黄；未选中保持透明。
+                view.setTextColor(
+                    GlassForeground.frostedColor(
+                        if (selected) 0xFFFFFFFF.toInt() else 0xFF9A9A9A.toInt(),
+                    ),
+                )
+                view.setBackgroundResource(
+                    if (selected) R.drawable.bg_top_tab_active_glass else R.drawable.bg_top_tab_idle,
+                )
+                view.paint.isFakeBoldText = selected
+                view.invalidate()
+                return
+            }
             view.setTextColor(if (selected) active else muted)
             view.setBackgroundResource(
                 if (selected) R.drawable.bg_top_tab_active else R.drawable.bg_top_tab_idle,

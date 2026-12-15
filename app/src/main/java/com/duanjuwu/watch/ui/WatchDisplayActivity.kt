@@ -65,7 +65,7 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
      * 2.22.2-beta：改为**先同步应用缓存**（[PersonalLookCache]），首帧就带照片与玻璃；
      * 缓存未预热（进程刚起）时才退回异步读盘。这样页面转场期间不会「先黑几帧再出玻璃」。
      */
-    private fun applyPersonalLook() {
+    protected fun applyPersonalLook() {
         val cached = PersonalLookCache.snapshot()
         if (cached != null) {
             applyLookSnapshot(cached)
@@ -97,6 +97,7 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
             enabled = bitmap != null && snapshot.glassForeground,
             strength = 1f,
             frosted = snapshot.glassEnabled && frostedForeground,
+            whiteFeedback = snapshot.glassEnabled,
         )
     }
 

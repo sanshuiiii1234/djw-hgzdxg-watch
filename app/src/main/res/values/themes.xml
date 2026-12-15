@@ -14,10 +14,6 @@
         <item name="materialAlertDialogTheme">@style/Theme.HongguoWatch.AlertDialog</item>
         <!-- 页面转场改为应用内自绘（PageAnim）：窗口层不再播放系统动画，避免双重位移 -->
         <item name="android:windowAnimationStyle">@null</item>
-        <!-- 2.22.19-beta：点击水波纹 / 滚动边缘反馈统一为半透明白，不再跟随金黄 accent -->
-        <item name="colorControlHighlight">#3DFFFFFF</item>
-        <item name="android:colorControlHighlight">#3DFFFFFF</item>
-        <item name="android:colorEdgeEffect">#3DFFFFFF</item>
     </style>
 
     <style name="Animation.HongguoWatch.Activity" parent="@android:style/Animation.Activity">
@@ -91,8 +87,6 @@
         <item name="android:textColor">@color/text_primary</item>
         <item name="colorPrimary">@color/accent</item>
         <item name="colorAccent">@color/text_primary</item>
-        <item name="colorControlHighlight">#3DFFFFFF</item>
-        <item name="android:colorControlHighlight">#3DFFFFFF</item>
         <item name="colorControlNormal">@color/text_secondary</item>
         <item name="colorControlActivated">@color/accent</item>
         <item name="alertDialogStyle">@style/Widget.HongguoWatch.AlertDialog</item>

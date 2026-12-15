@@ -488,7 +488,10 @@ fun View.applyGlassToBlocks(blockRes: List<Int>, radiusDp: Float, mergeInside: B
         // 它是用户要的那块大玻璃本身。
         val insideGlass = mergeInside && !byMarker && v.hasGlassAncestor()
         if (insideGlass) {
-            v.restoreNativeBackground()
+            // 祖先玻璃内的内嵌强调玻璃本来就是透明态（只在按压/选中显形），
+            // 不能再还原成原生实心背景（否则选中胶囊又会变回实心金黄）。
+            val bgNow = v.background
+            if (!(bgNow is GlassAccentDrawable && bgNow.embedded)) v.restoreNativeBackground()
         } else if (handled || byMarker || byBackground) {
             v.applyGlassStyle(radiusDp, firstRes)
         }
@@ -696,7 +699,9 @@ fun View.applyGlassToMarkedBlocks(blockRes: List<Int>, radiusDp: Float) {
 fun View.mergeGlassIntoAncestors() {
     val marker = context.getString(R.string.tag_glass_block)
     fun walk(v: View) {
-        if (v.tag?.toString() != marker && v.hasGlassAncestor()) {
+        val bgNow = v.background
+        val embeddedAccent = bgNow is GlassAccentDrawable && bgNow.embedded
+        if (v.tag?.toString() != marker && !embeddedAccent && v.hasGlassAncestor()) {
             v.restoreNativeBackground()
         }
         if (v is android.view.ViewGroup) {
