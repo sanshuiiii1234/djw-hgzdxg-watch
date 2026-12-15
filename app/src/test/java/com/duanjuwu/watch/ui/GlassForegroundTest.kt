@@ -100,4 +100,11 @@ class GlassForegroundTest {
         assertEquals(false, isAccentColorInt(0xFFFFFFFF.toInt()))
         assertEquals(false, isAccentColorInt(0xFF1C1C1E.toInt()))
     }
+
+    @Test
+    fun solidFillColorsIgnoresNullAndNonSolidDrawables() {
+        // 2.22.10-beta 根因修复的边界：色值匹配遇到「无填充」必须返回空列表，
+        // 否则会把视频渐变遮罩 / 无背景的 View 误判成需要玻璃化的实心块。
+        assertEquals(emptyList<Int>(), solidFillColors(null))
+    }
 }

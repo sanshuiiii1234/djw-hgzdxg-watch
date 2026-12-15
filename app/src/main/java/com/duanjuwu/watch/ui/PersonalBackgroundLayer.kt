@@ -90,9 +90,11 @@ object PersonalBackgroundLayer {
             GlassForeground.apply(root, enabled, strength, density)
             GlassForeground.applyFrosted(root, frosted, 1f)
         }
-        if (root.isLaidOut && !root.isLayoutRequested) {
-            apply.run()
-        } else {
+        // 2.22.10-beta：原先只靠「已布局则立即跑 / 否则等 OnGlobalLayout」+ 一次 post，
+        // 实测页面 onContentChanged 阶段常两者都不触发（root 未 layout 且监听被后续
+        // 布局挤掉），导致金黄标题/图标始终没被白化。现在**同步先跑一次**，不依赖任何时机。
+        apply.run()
+        if (!root.isLaidOut || root.isLayoutRequested) {
             root.viewTreeObserver.addOnGlobalLayoutListener(
                 object : ViewTreeObserver.OnGlobalLayoutListener {
                     override fun onGlobalLayout() {
@@ -104,6 +106,8 @@ object PersonalBackgroundLayer {
         }
         // 下一帧再补一次，覆盖 RecyclerView 等延迟绑定的子项。
         mainHandler.post(apply)
+        // 兜底：异步绑定的内容（列表数据到位、ViewStub 展开）再补一次。
+        mainHandler.postDelayed(apply, 240L)
     }
 
     /** 照片 + 深色渐变的背景 Drawable（整块预渲染，逐帧只贴图）。 */

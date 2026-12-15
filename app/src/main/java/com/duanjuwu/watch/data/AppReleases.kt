@@ -26,6 +26,18 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.22.10-beta",
+            date = "2026-12-15",
+            headline = "真正修复：玻璃匹配机制失效导致金黄块与弹窗从未被玻璃化",
+            notes = listOf(
+                "找到连续三轮「没有变化」的真凶：玻璃匹配按 Drawable.ConstantState 引用比对，但该类没有重写 equals/hashCode（纯引用相等），页面从 XML 解析出的背景与代码取到的引用不同，导致金黄块、选项块、面板的匹配从 2.22.4 起从未命中过",
+                "设置页卡片此前能生效，只是因为样式里带了字符串标记走另一条路径——这也解释了为什么「有的地方是玻璃、有的地方全黑」",
+                "匹配改为确定性的实心填充色值比对：金黄/深灰实心块、面板、选项档位全部真正玻璃化，透出背后照片与视频",
+                "弹窗实心黑的根因是 MaterialComponents 的 MaterialShapeDrawable 落在保守分支从未被清除，改为白名单保留（只留点击反馈与玻璃自身）",
+                "前景白化改为同步立即执行 + 布局后 + 延迟兜底三次施加，不再依赖布局时机；金黄标题与图标统一白色半透明",
+            ),
+        ),
+        AppRelease(
             versionName = "2.22.9-beta",
             date = "2026-12-15",
             headline = "彻底修复：金黄实心块改通透玻璃、前景统一白色半透明、全页面与弹窗覆盖",
