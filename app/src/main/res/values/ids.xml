@@ -8,4 +8,6 @@
     <item name="tag_original_tint" type="id" />
     <item name="tag_chip_list_hooked" type="id" />
     <item name="tag_true_original_background" type="id" />
+    <item name="tag_ripple_original_bg" type="id" />
+    <item name="tag_ripple_original_fg" type="id" />
 </resources>

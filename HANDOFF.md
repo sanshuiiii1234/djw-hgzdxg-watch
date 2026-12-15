@@ -23,7 +23,7 @@
 | 分支 | `main`（唯一协作分支） |
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.duanjuwu.watch`（同 `applicationId`；2026-12-14 迁移，286 文件，576 单测通过） |
-| 当前版本 | v2.12.0 / versionCode 56（正式版）；最新预发布 v2.22.21-beta / 106 |
+| 当前版本 | v2.12.0 / versionCode 56（正式版）；最新预发布 v2.22.22-beta / 107 |
 | GitHub 账号 | `sanshuiiii1234` |
 
 ⚠️ **陷阱**：本仓库还有一个远端 `origin` = `jiabenguiyin/hongguo-watch`（v0.7.1，旧包名 `com.hongguo.watch`），那是**另一条不同的版本线，不是本项目的基线**。所有推送一律用 `mine`，**永远不要 `git push origin`**，也不要把两条线合并。
@@ -59,9 +59,9 @@ git push mine main
 
 ## 三、当前状态
 
-- **最后提交**：B 端「分段去金黄 + 反馈特效按风格 + 修复切回原生完成键消失」（本轮提交，见五·B 日志）
-- **当前版本**：`2.22.21-beta` / versionCode 106（本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它）
-- **本轮特性**：① 收藏/历史/离线选中块：`highlightLibrarySegment` 玻璃风格改 `bg_top_tab_active_glass` 灰白半透明胶囊，并修 `mergeGlassIntoAncestors` / `applyGlassToBlocks` 不再把内嵌 `GlassAccentDrawable` 还原成金黄；② 反馈特效按风格：撤回主题写死白色，新增 `GlassForeground.applyRippleFeedback`（玻璃白 / 原生恢复 `colorControlHighlight` 金黄色）；③ `PersonalizationActivity.chooseStyle` 调 `applyPersonalLook()` 修复切回原生底部「完成」按钮消失（`GlassAccentDrawable` 不再绘制且未还原背景）。详见 `PROJECT.md` §2.2
+- **最后提交**：B 端「修复切回原生控件消失 + 玻璃风格点击反馈改白」（本轮提交，见五·B 日志）
+- **当前版本**：`2.22.22-beta` / versionCode 107（本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它）
+- **本轮特性**：用户反馈「第一条视频，完成按键消失」「第二条视频，无论哪个 ui，反馈都是黄色，玻璃 ui 下应为白色」。① 切回原生「完成」/芯片消失根因：`applyGlassChips` 对已是 `GlassAccentDrawable` 的背景 `byBackground=false` 跳过还原 → 改为 `bg is GlassAccentDrawable` 也走 `applyGlassAccentBlock` 按 tag 还原；② 玻璃水波纹仍黄：`RippleDrawable.setColor` 在部分 ROM 不生效，`applyRippleFeedback` 玻璃态直接替换为自建半透明白 RippleDrawable 并用 tag 记录原 Drawable、原生态原样放回；SettingsActivity 返回键补挂玻璃强调块。详见 `PROJECT.md` §2.2
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
   - ⚠️ 历史提交的署名仍是 `jiabenguiyin`（不改历史，避免改写已推送的提交）；从现在起新提交用新署名。
@@ -322,3 +322,4 @@ git remote set-url mine https://<TOKEN>@github.com/sanshuiiii1234/djw-hgzdxg-wat
 | B | 15:56 | 工作后 | ✅ 待复检 | 按用户「反馈特效换成白色」「去掉高斯模糊选项」「个性化显示与个性化合并」修完并升 2.22.19-beta：① 主题 colorControlHighlight/android:colorEdgeEffect 改半透明白 #3DFFFFFF（主主题+弹窗），LiquidGlassDrawable 流光带/光斑由暖黄改纯白；② 删除个性化页 styleBlurChip 及 toast/文案，只留原生/透明玻璃；③ 设置页 personalizeButton（个性化显示：库页瀑布流/列表）三套布局全删，合并进 PersonalizationActivity 新增 layoutWaterfallChip/layoutListChip 双档并纳入 onGlassApplied 玻璃块，点选写 setLibraryLayoutList。单测全过、assembleRelease 成功、签名 33:B2:1E…0D:17:60、SHA `ea4f8c6b…c1ed`、18,515,021 B |
 | B | 16:08 | 工作后 | ✅ 待复检 | 按用户「有四个金色图标还没优化，搜索一个，历史 收藏 离线各一个」修完并升 2.22.20-beta：① 首页搜索按钮 searchButton 在 applyLiquidGlassSample 显式 applyGlassAccentBlock(10f)；② brandIcon 位图品牌三角放行白化（映射灰色半透明）；③ dominantColor 改 8×8 alpha 加权平均，修复镂空金色图标取色。单测全过、assembleRelease 成功、签名 33:B2:1E…0D:17:60、SHA `bab60864…ff85`、18,515,529 B |
 | B | 16:25 | 工作后 | ✅ 待复检 | 按用户「选择收藏 历史 离线时覆盖在控件上的金色图标优化掉要透明的」「反馈特效原生黄色玻璃白色」「透明玻璃切原生完成键消失」修完并升 2.22.21-beta：① highlightLibrarySegment 玻璃下用 bg_top_tab_active_glass，mergeGlassIntoAncestors/applyGlassToBlocks 跳过 embedded GlassAccentDrawable；② 主题 white 覆盖撤回，GlassForeground.applyRippleFeedback 按 white 切换 RippleDrawable 颜色（玻璃白/原生主题色），覆盖调用点、RecyclerView 新行、弹窗；③ chooseStyle 调 applyPersonalLook 重跑挂载与还原，完成按钮恢复。单测全过、assembleRelease 成功、签名 33:B2:1E…0D:17:60、SHA `b4ba3b28…80e3`、18,515,761 B |
+| B | 16:36 | 工作后 | ✅ 待复检 | 按用户「完成按键消失」「玻璃 ui 反馈要是白色」修完并升 2.22.22-beta：① applyGlassChips 增加 bg is GlassAccentDrawable 分支，切回原生时调用 applyGlassAccentBlock 还原玻璃强调块（完成按钮/chips/按钮恢复）；② applyRippleFeedback 改为玻璃态替换自建白色 RippleDrawable（#40FFFFFF），原 Drawable 记 tag，原生态放回金黄；③ SettingsActivity onGlassApplied 给返回键挂玻璃强调块，按压反馈去金黄。单测全过、assembleRelease 成功、签名 33:B2:1E…0D:17:60、SHA `69047a19…479f`、18,516,589 B |

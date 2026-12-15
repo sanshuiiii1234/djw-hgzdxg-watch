@@ -357,44 +357,66 @@ object GlassForeground {
     }
 
     /**
-     * 2.22.21-beta：点击反馈（水波纹 / selectableItemBackground）颜色按风格切换——
-     * 原生风格保持主题原本的金黄；玻璃风格改成半透明白（与玻璃质感一致）。
+     * 2.22.22-beta：点击反馈（水波纹 / selectableItemBackground）颜色按风格切换——
+     * 原生风格保持主题原本的金黄；玻璃风格改成半透明白。
      *
-     * 只改 RippleDrawable（含 Layer/Inset/StateList 包裹层）的水波纹颜色，不动 shape。
-     * 原生还原用主题的 colorControlHighlight 属性值。幂等。
+     * 不再只依赖 RippleDrawable.setColor()（部分 ROM / AppCompat 包装链上它不会
+     * 真正改到水波纹的颜色，用户反馈玻璃 UI 下点击设置行仍是黄色）。玻璃风格直接
+     * 把背景/前景上的纯水波纹 Drawable 换成本项目自建的白色 RippleDrawable，并把原
+     * Drawable 记在 View tag 里；切回原生时原样放回，原生仍是主题原本的金黄。
+     * 幂等，可在 onResume / post 里反复调用。
      */
     fun applyRippleFeedback(root: View, white: Boolean) {
-        val color = if (white) {
-            ColorStateList.valueOf(0x3DFFFFFF)
-        } else {
-            themeHighlightColor(root.context)
-        }
         walk(root) { view ->
-            tintRipple(view.background, color)
-            tintRipple(view.foreground, color)
+            applyRippleSlot(view, foreground = false, white = white)
+            applyRippleSlot(view, foreground = true, white = white)
         }
     }
 
-    private fun themeHighlightColor(context: android.content.Context): ColorStateList {
-        val attrs = context.obtainStyledAttributes(intArrayOf(android.R.attr.colorControlHighlight))
-        val list = attrs.getColorStateList(0) ?: ColorStateList.valueOf(0x33FFFFFF)
-        attrs.recycle()
-        return list
-    }
+    private class OriginalRipple(val original: android.graphics.drawable.Drawable?, val glass: android.graphics.drawable.Drawable?)
 
-    private fun tintRipple(d: android.graphics.drawable.Drawable?, color: ColorStateList) {
-        when (d) {
-            is android.graphics.drawable.RippleDrawable -> d.setColor(color)
-            is android.graphics.drawable.LayerDrawable -> {
-                for (i in 0 until d.numberOfLayers) tintRipple(d.getDrawable(i), color)
+    private fun applyRippleSlot(view: View, foreground: Boolean, white: Boolean) {
+        val tagKey = if (foreground) com.duanjuwu.watch.R.id.tag_ripple_original_fg
+        else com.duanjuwu.watch.R.id.tag_ripple_original_bg
+        val slot = if (foreground) view.foreground else view.background
+        val saved = view.getTag(tagKey) as? OriginalRipple
+        if (white) {
+            if (saved != null) {
+                // 已经换过：确保仍是我们的白色水波纹（别的逻辑没把它改掉）
+                if (slot !== saved.glass) {
+                    if (foreground) view.foreground = saved.glass else view.background = saved.glass
+                }
+                return
             }
-            is android.graphics.drawable.InsetDrawable -> tintRipple(d.drawable, color)
-            is android.graphics.drawable.StateListDrawable -> {
-                for (i in 0 until d.stateCount) tintRipple(d.getStateDrawable(i), color)
+            if (slot !is android.graphics.drawable.RippleDrawable) return
+            // 只替换「纯水波纹」（selectableItemBackground / borderless）。
+            // 带内容图层的自定义 ripple 保守走 setColor，避免丢内容。
+            val glass = if (slot.numberOfLayers <= 1) {
+                createWhiteRipple()
+            } else {
+                slot.setColor(ColorStateList.valueOf(RIPPLE_WHITE))
+                slot
             }
-            else -> Unit
+            if (foreground) view.foreground = glass else view.background = glass
+            view.setTag(tagKey, OriginalRipple(slot, glass))
+        } else {
+            if (saved == null) return
+            if (foreground) view.foreground = saved.original else view.background = saved.original
+            view.setTag(tagKey, null)
         }
     }
+
+    private fun createWhiteRipple(): android.graphics.drawable.RippleDrawable {
+        val color = ColorStateList.valueOf(RIPPLE_WHITE)
+        // bounded 矩形水波纹：与原 selectableItemBackground 的行内反馈一致
+        return android.graphics.drawable.RippleDrawable(
+            color,
+            null,
+            android.graphics.drawable.ColorDrawable(0xFFFFFFFF.toInt()),
+        )
+    }
+
+    private const val RIPPLE_WHITE = 0x40FFFFFF.toInt()
 
     /** 列表滚动出来的新子项也要补色：挂一次 child-attach 监听即可。 */
     private fun hookRecyclerViews(root: View, strength: Float) {

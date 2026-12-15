@@ -73,6 +73,17 @@ class SettingsActivity : WatchDisplayActivity() {
     // 导致标题/图标/开关/滑块仍是金黄。现在恢复默认 true，前景随玻璃风格统一灰化。
     // glassAccentBlocks=false / glassMarkedBlocksOnly=true 保留，整块玻璃布局不变。
 
+    /**
+     * 2.22.22-beta：主设置页关掉了 glassAccentBlocks（避免控件碎成小块玻璃），
+     * 但左上角返回键仍用原生 bg_control_button，按压态是 accent_soft 金黄；
+     * 玻璃风格下补成半透明玻璃块，点击反馈随 GlassAccentDrawable 变成灰白。
+     * 原生风格调用同一方法会按记录的原背景还原。
+     */
+    override fun onGlassApplied() {
+        if (!::binding.isInitialized) return
+        binding.backButton.applyGlassAccentBlock(10f)
+    }
+
     private lateinit var binding: ActivitySettingsBinding
     private lateinit var toolbarClock: WatchToolbarClock
     private val container get() = (application as HongguoWatchApp).container

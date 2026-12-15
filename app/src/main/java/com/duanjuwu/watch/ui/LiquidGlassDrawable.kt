@@ -747,7 +747,12 @@ fun View.applyGlassChips(
         // Button 用 backgroundTint=accent（如首页「搜索」）：背景 drawable 不是 accent 资源，
         // 但 tint 默认色是金黄。这类也走玻璃替换——清掉金黄 tint + 挂半透明白玻璃。
         val byAccentTint = isAccentTint(v.backgroundTintList)
-        if (byBackground || byAccentTint) {
+        // 2.22.22-beta：原生风格下也必须处理「已经是 GlassAccentDrawable」的控件——
+        // 此前 byBackground 因 isGlassDrawable 为 false 直接跳过它，切回原生时
+        // 强调块（个性化页 chip / 底部「完成」/ 分段胶囊等）既不再绘制也没还原原背景，
+        // 整块消失。这里无条件把这类 View 交给 applyGlassAccentBlock：
+        // 玻璃态幂等跳过，原生态按 tag_original_accent_bg 精确还原。
+        if (bg is GlassAccentDrawable || byBackground || byAccentTint) {
             // 2.22.14-beta：祖先已是一整块玻璃时改走内嵌态（常态透明、只在按压/选中显形），
             // 不再让每个相连的子控件各自成一块玻璃。
             v.applyGlassAccentBlock(radiusDp, embedded = mergeInside && v.hasGlassAncestor())
