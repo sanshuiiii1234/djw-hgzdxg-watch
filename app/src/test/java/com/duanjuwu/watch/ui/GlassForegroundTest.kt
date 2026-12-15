@@ -10,11 +10,26 @@ import org.junit.Test
 class GlassForegroundTest {
 
     @Test
-    fun frostedColorKeepsRgbWhite() {
-        val c = GlassForeground.frostedColor(0xFFFF3B30.toInt())
+    fun neutralTextBecomesFrostedWhite() {
+        // 中性灰/白正文：RGB 映射为白，只留半透明层级。
+        val c = GlassForeground.frostedColor(0xFF9AA0A6.toInt())
         assertEquals(0xFF, c and 0xFF)
         assertEquals(0xFF, (c ushr 8) and 0xFF)
         assertEquals(0xFF, (c ushr 16) and 0xFF)
+    }
+
+    @Test
+    fun accentColorKeepsItsHue() {
+        // 强调色（金黄 #FFC93C）：保留原色相，不被抹成灰白。
+        val accent = 0xFFFFC93C.toInt()
+        val c = GlassForeground.frostedColor(accent, 1f)
+        assertEquals(0x3C, c and 0xFF)
+        assertEquals(0xC9, (c ushr 8) and 0xFF)
+        assertEquals(0xFF, (c ushr 16) and 0xFF)
+        // 强度降低只降 alpha，不改色相。
+        val half = GlassForeground.frostedColor(accent, 0.5f)
+        assertEquals(0x3C, half and 0xFF)
+        assertEquals(true, ((c ushr 24) and 0xFF) >= ((half ushr 24) and 0xFF))
     }
 
     @Test

@@ -10,6 +10,7 @@ import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
 import java.util.WeakHashMap
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -44,6 +45,9 @@ object GlassForeground {
     private const val FROSTED_ALPHA_MIN = 0.60f
     private const val FROSTED_ALPHA_MAX = 0.95f
 
+    /** 色度差阈值：max-min 超过它即视为强调色（金黄等），保留原色相不染白。 */
+    private const val ACCENT_SATURATION_MIN = 40
+
     /**
      * 描边半径（px）：随字号增大但 clamp，避免小字糊成一团、大字描边过细。
      * 纯函数。
@@ -67,8 +71,12 @@ object GlassForeground {
     }
 
     /**
-     * 把原色映射成「白色半透明」：RGB 恒为白，alpha 取原色明度映射到
-     * [FROSTED_ALPHA_MIN, FROSTED_ALPHA_MAX]，这样主文字/次要文字/强调色的层级不会丢。
+     * 把原色映射成玻璃上的前景色（2.22.5-beta 修正）：
+ *  - 强调色（金黄等有色相的强调色，如 #FFC93C）：保留原色 RGB，只按强度调 alpha，
+      不再抹成灰白——用户反馈「黄色图标/文字被渲染成灰色透明，太违和」。
+     *  - 中性色（黑白灰正文）：RGB 映射为白，alpha 按明度落到 [MIN, MAX]，保留层级。
+     *
+     * 判定强调色：饱和度足够高（max-min 超过阈值）且不是接近黑/白的低明度色。
      * 纯函数，便于 JVM 单测。
      */
     fun frostedColor(original: Int, strength: Float = 1f): Int {
@@ -78,8 +86,16 @@ object GlassForeground {
         val b = original and 0xFF
         // 透明度接近全透明的原色（占位/隐藏态）保持原样，不强行提亮。
         if (a < 0x40) return original
-        val brightness = max(r, max(g, b)) / 255f
         val s = strength.coerceIn(0f, 1f)
+        val hi = max(r, max(g, b))
+        val lo = min(r, min(g, b))
+        val brightness = hi / 255f
+        // 有色度且明度不太低 → 视为强调色：保留原 RGB，只按强度调 alpha。
+        val isAccent = (hi - lo) >= ACCENT_SATURATION_MIN
+        if (isAccent) {
+            val alphaInt = (a * s).roundToInt().coerceIn(0x40, 0xFF)
+            return (alphaInt shl 24) or (r shl 16) or (g shl 8) or b
+        }
         val alpha = (FROSTED_ALPHA_MIN + (FROSTED_ALPHA_MAX - FROSTED_ALPHA_MIN) * brightness) * s
         val alphaInt = (alpha * 255f).roundToInt().coerceIn(0x40, 0xFF)
         return (alphaInt shl 24) or 0x00FFFFFF
@@ -149,11 +165,13 @@ object GlassForeground {
         }
         val base = originalText[view] ?: return
         view.setTextColor(frostedColor(base.color, strength))
-        // compound 图标（底栏用 drawableTop）：有图标才染，避免无谓重建。
+        // compound 图标（底栏用 drawableTop）：跟随文字原色染色——
+        // 2.22.5-beta：之前恒染白，把选中态的金色 tab 图标也染成灰白。现在用文字原色
+        // 经 frostedColor 映射，金字配金图标、白字配白图标，不再违和。
         val hasCompound = view.compoundDrawables.any { it != null }
         if (hasCompound) {
             view.compoundDrawableTintList =
-                ColorStateList.valueOf(frostedColor(0xFFFFFFFF.toInt(), strength))
+                ColorStateList.valueOf(frostedColor(base.color, strength))
         }
     }
 

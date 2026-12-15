@@ -37,13 +37,13 @@ object WatchAlertDialogs {
                 WatchUi.dialogContentWidthPx(activity),
                 WindowManager.LayoutParams.WRAP_CONTENT,
             )
-            // 2.22.4-beta：玻璃风格下对话框也挂通透玻璃，与页内面板一致；原生还原实底。
-            // window 背景必须先置透明，否则 theme 自带的实底 panel 会盖住 decorView 的玻璃。
+            // 2.22.5-beta：玻璃风格下 window 背景置透明，真正的玻璃挂到 decorView；
+            // 并在布局完成后递归清掉内部容器自带的实色背景（?attr/colorBackground），
+            // 否则 MaterialComponents 的内容面板会盖在玻璃之上，弹窗仍是实心黑。
             if (PersonalGlassMode.glassEnabled) {
                 window.setBackgroundDrawable(
                     android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT),
                 )
-                window.decorView.applyGlassStyle(12f, R.drawable.bg_alert_dialog)
             } else {
                 window.setBackgroundDrawableResource(R.drawable.bg_alert_dialog)
             }
@@ -56,11 +56,32 @@ object WatchAlertDialogs {
         // 弹窗从略小放大淡入，和页内卡片 / 面板的手感统一
         val decor = dialog.window?.decorView
         decor?.post {
-            if (decor != null) {
-                WatchMotion.popIn(decor, fromScale = 0.92f, durationMs = WatchMotion.sheetEnterDuration())
+            if (decor == null) return@post
+            if (PersonalGlassMode.glassEnabled) {
+                decor.applyGlassStyle(12f, R.drawable.bg_alert_dialog)
+                clearOpaquePanelBackgrounds(decor)
             }
+            WatchMotion.popIn(decor, fromScale = 0.92f, durationMs = WatchMotion.sheetEnterDuration())
         }
         return dialog
+    }
+
+    /**
+     * 玻璃弹窗：递归清掉 decorView 内部「容器」的实色背景，让 decorView 的玻璃透出后面画面。
+     * 只处理 ViewGroup（实色面板一定是容器），且不碰 decorView 自身（它已是玻璃）与
+     * TextView/ImageView 等叶子（保留各自文字/图标色）。ListView 行背景是 selector，不受影响。
+     */
+    private fun clearOpaquePanelBackgrounds(view: View) {
+        if (view !is ViewGroup) return
+        val bg = view.background
+        if (bg is android.graphics.drawable.ColorDrawable &&
+            bg.color != android.graphics.Color.TRANSPARENT
+        ) {
+            view.background = null
+        }
+        for (i in 0 until view.childCount) {
+            clearOpaquePanelBackgrounds(view.getChildAt(i))
+        }
     }
 
     /** 包装 ListView adapter，保证每一行 text1 / TextView 为浅色，并保留勾选。 */

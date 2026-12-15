@@ -26,6 +26,16 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.22.5-beta",
+            date = "2026-12-15",
+            headline = "强调色不再被染灰：黄色图标文字保留金黄；修复弹窗实心未覆盖",
+            notes = listOf(
+                "修复玻璃风格下黄色(accent)图标/文字被渲染成灰白半透明、很违和——强调色保留原色相，只按强度调透明度",
+                "底栏选中态金色 compound 图标跟随文字色，不再被染白",
+                "修复弹窗（清空历史/播放线路/画质设置等）内部实色面板盖住玻璃层导致仍是实心的问题",
+            ),
+        ),
+        AppRelease(
             versionName = "2.22.4-beta",
             date = "2026-12-15",
             headline = "修复封面全白加载不出来；全局玻璃覆盖账号统计块、更新面板与弹窗",
