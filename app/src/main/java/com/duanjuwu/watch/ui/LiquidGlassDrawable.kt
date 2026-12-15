@@ -368,6 +368,13 @@ fun View.applyGlassStyle(radiusDp: Float, originalResId: Int, alphaBoost: Int = 
     if (getTag(tagKey) == null) {
         setTag(tagKey, androidx.core.content.ContextCompat.getDrawable(context, originalResId))
     }
+    // 2.22.14-beta：另外记下 View **真正原本**的背景（可能是 selector / ripple / null）。
+    // tag_original_background 记的是传入的资源（实心卡片），合并小玻璃时若按它还原，
+    // 行会变成一块实心黑块，比小玻璃更糟。
+    val trueKey = R.id.tag_true_original_background
+    if (getTag(trueKey) == null && !isGlassDrawable(background)) {
+        setTag(trueKey, OriginalViewBackground(background))
+    }
     if (PersonalGlassMode.glassEnabled) {
         val d = resources.displayMetrics.density
         val existing = background as? LiquidGlassDrawable
@@ -381,6 +388,9 @@ fun View.applyGlassStyle(radiusDp: Float, originalResId: Int, alphaBoost: Int = 
         if (original != null && background !== original) background = original
     }
 }
+
+/** 记忆 View 真正原本的背景；用包装对象区分「未记录」与「原背景为 null」。 */
+internal class OriginalViewBackground(val drawable: Drawable?)
 
 /**
  * 把一棵视图树里所有「分组卡片」按当前风格挂玻璃或还原。
@@ -448,7 +458,7 @@ private fun isGlassDrawable(d: android.graphics.drawable.Drawable?): Boolean =
  *
  * 已处理过的 View 用 tag 记住原背景，重复调用不会把玻璃误存成原背景。
  */
-fun View.applyGlassToBlocks(blockRes: List<Int>, radiusDp: Float) {
+fun View.applyGlassToBlocks(blockRes: List<Int>, radiusDp: Float, mergeInside: Boolean = false) {
     if (blockRes.isEmpty()) return
     val targetColors = blockRes.flatMap { res ->
         solidFillColors(androidx.core.content.ContextCompat.getDrawable(context, res))
@@ -462,7 +472,13 @@ fun View.applyGlassToBlocks(blockRes: List<Int>, radiusDp: Float) {
         val byMarker = v.tag?.toString() == marker
         val byBackground = !isGlassDrawable(bg) &&
             solidFillColors(bg).any { it in targetColors }
-        if (handled || byMarker || byBackground) {
+        // 2.22.14-beta：祖先已经是一整块玻璃时，后代不再各自挂玻璃（用户反馈
+        // 「取消所有的相连小玻璃块，换成大的一整块」）。显式打标记的分组卡片例外——
+        // 它是用户要的那块大玻璃本身。
+        val insideGlass = mergeInside && !byMarker && v.hasGlassAncestor()
+        if (insideGlass) {
+            v.restoreNativeBackground()
+        } else if (handled || byMarker || byBackground) {
             v.applyGlassStyle(radiusDp, firstRes)
         }
         if (v is android.view.ViewGroup) {
@@ -484,6 +500,12 @@ fun View.applyGlassToBlocks(blockRes: List<Int>, radiusDp: Float) {
 class GlassAccentDrawable(
     private val density: Float,
     val radiusDp: Float,
+    /**
+     * 2.22.14-beta：内嵌态。祖先已经是一整块玻璃时，子控件不该再各自成块
+     * （用户反馈「取消所有的相连小玻璃块，换成大的一整块」）。内嵌态下常态
+     * **完全不画**，只在按压 / 选中时显形，保留点击反馈但不再有一圈独立玻璃。
+     */
+    val embedded: Boolean = false,
 ) : Drawable() {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -499,6 +521,8 @@ class GlassAccentDrawable(
         if (b.isEmpty) return
         val host = callback as? android.view.View
         val highlight = host?.isSelected == true || host?.isPressed == true
+        // 内嵌态：常态透明，只在按压 / 选中时给一点反馈。
+        if (embedded && !highlight) return
         paint.color = glassAccentColor(highlight)
         val rad = radiusDp * density
         rect.set(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat())
@@ -544,18 +568,23 @@ internal fun glassAccentColor(highlighted: Boolean): Int {
  * ② Button 用 backgroundTint=accent（首页搜索按钮）——玻璃风格下清掉金黄 tint，
  * 让下面挂的半透明白玻璃透出，原生风格精确还原 tint。
  */
-fun View.applyGlassAccentBlock(radiusDp: Float) {
+fun View.applyGlassAccentBlock(radiusDp: Float, embedded: Boolean = false) {
     val tagKey = R.id.tag_original_accent_bg
     val tintKey = R.id.tag_original_tint
     if (PersonalGlassMode.glassEnabled) {
         val existing = background as? GlassAccentDrawable
-        if (existing != null && kotlin.math.abs(existing.radiusDp - radiusDp) < 0.5f) return
+        if (existing != null &&
+            kotlin.math.abs(existing.radiusDp - radiusDp) < 0.5f &&
+            existing.embedded == embedded
+        ) {
+            return
+        }
         if (existing == null) {
             setTag(tagKey, background)
             setTag(tintKey, OriginalViewTint(backgroundTintList))
         }
         backgroundTintList = null // 去掉金黄/深灰 tint，让玻璃 Drawable 透出
-        background = GlassAccentDrawable(resources.displayMetrics.density, radiusDp)
+        background = GlassAccentDrawable(resources.displayMetrics.density, radiusDp, embedded)
     } else {
         val original = getTag(tagKey) as? Drawable
         if (original != null && background !== original) background = original
@@ -565,6 +594,22 @@ fun View.applyGlassAccentBlock(radiusDp: Float) {
             setTag(tintKey, null)
         }
     }
+}
+
+/**
+ * 2.22.14-beta：祖先链上是否已经有一整块玻璃。
+ *
+ * 用户反馈「取消所有的相连小玻璃块，换成大的一整块」——同一张分组卡片里的行/按钮
+ * 不该各自再成一块玻璃。判断到根为止，任意一层祖先挂着 [LiquidGlassDrawable] 即为 true。
+ */
+private fun View.hasGlassAncestor(): Boolean {
+    var p: android.view.ViewParent? = parent
+    while (p is View) {
+        val pv: View = p
+        if (isGlassDrawable(pv.background)) return true
+        p = pv.parent
+    }
+    return false
 }
 
 /** 记忆强调块染色前的原 backgroundTintList；用包装对象区分「未处理」与「原值为 null」。 */
@@ -580,7 +625,15 @@ internal class OriginalViewTint(val tint: android.content.res.ColorStateList?)
 fun View.restoreNativeBackground() {
     when (val bg = background) {
         is LiquidGlassDrawable -> {
-            background = getTag(R.id.tag_original_background) as? Drawable
+            // 2.22.14-beta：优先还原 View 真正原本的背景（selector / ripple / null）。
+            // 旧路径用 tag_original_background（传入的实心卡片资源），会把行还原成一块
+            // 实心黑块——合并小玻璃时正是要避免这个。
+            val trueOriginal = getTag(R.id.tag_true_original_background) as? OriginalViewBackground
+            background = if (trueOriginal != null) {
+                trueOriginal.drawable
+            } else {
+                getTag(R.id.tag_original_background) as? Drawable
+            }
         }
         is GlassAccentDrawable -> {
             background = getTag(R.id.tag_original_accent_bg) as? Drawable
@@ -620,6 +673,29 @@ fun View.applyGlassToMarkedBlocks(blockRes: List<Int>, radiusDp: Float) {
 }
 
 /**
+ * 2.22.14-beta：兜底合并 —— 把「祖先已经是整块玻璃」的 View 上残留的小玻璃一律还原。
+ *
+ * 用户反馈「取消所有的相连小玻璃块，换成大的一整块」。页面里玻璃可能来自多条路径
+ * （[applyGlassToBlocks] / [applyGlassChips] / 子类直接调 [applyGlassStyle]），
+ * 逐条路径加判断容易漏；这里在全部挂载跑完之后统一扫一遍，只要祖先链上已有玻璃
+ * 就把当前 View 的玻璃还原成原生背景。
+ *
+ * 显式打了 `tag_glass_block` 标记的分组卡片不还原——那正是用户要的那块大玻璃。
+ */
+fun View.mergeGlassIntoAncestors() {
+    val marker = context.getString(R.string.tag_glass_block)
+    fun walk(v: View) {
+        if (v.tag?.toString() != marker && v.hasGlassAncestor()) {
+            v.restoreNativeBackground()
+        }
+        if (v is android.view.ViewGroup) {
+            for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+    }
+    walk(this)
+}
+
+/**
  * 递归给一棵视图树里所有「金黄/深灰实心块」整体替换为玻璃：按原始背景的**实心填充色**
  * 匹配 [chipRes]（如 bg_quality_chip / bg_episode_cell / bg_play_accent / bg_play_now），
  * 命中即 [View.applyGlassAccentBlock]。
@@ -631,7 +707,12 @@ fun View.applyGlassToMarkedBlocks(blockRes: List<Int>, radiusDp: Float) {
  * 2.22.9-beta 起不再用 tint 叠加（叠在不透明实心 solid 上透不出背景），改为整体替换背景。
  * RecyclerView 会额外挂子项挂载监听，滚动出来的新档位同样生效。
  */
-fun View.applyGlassChips(chipRes: List<Int>, radiusDp: Float = 8f, excludeIds: Set<Int> = emptySet()) {
+fun View.applyGlassChips(
+    chipRes: List<Int>,
+    radiusDp: Float = 8f,
+    excludeIds: Set<Int> = emptySet(),
+    mergeInside: Boolean = false,
+) {
     if (chipRes.isEmpty()) return
     val targetColors = chipRes.flatMap { res ->
         solidFillColors(androidx.core.content.ContextCompat.getDrawable(context, res))
@@ -651,7 +732,9 @@ fun View.applyGlassChips(chipRes: List<Int>, radiusDp: Float = 8f, excludeIds: S
         // 但 tint 默认色是金黄。这类也走玻璃替换——清掉金黄 tint + 挂半透明白玻璃。
         val byAccentTint = isAccentTint(v.backgroundTintList)
         if (byBackground || byAccentTint) {
-            v.applyGlassAccentBlock(radiusDp)
+            // 2.22.14-beta：祖先已是一整块玻璃时改走内嵌态（常态透明、只在按压/选中显形），
+            // 不再让每个相连的子控件各自成一块玻璃。
+            v.applyGlassAccentBlock(radiusDp, embedded = mergeInside && v.hasGlassAncestor())
         }
         if (v is androidx.recyclerview.widget.RecyclerView) {
             if (v.getTag(R.id.tag_chip_list_hooked) != true) {
@@ -659,7 +742,12 @@ fun View.applyGlassChips(chipRes: List<Int>, radiusDp: Float = 8f, excludeIds: S
                 v.addOnChildAttachStateChangeListener(
                     object : androidx.recyclerview.widget.RecyclerView.OnChildAttachStateChangeListener {
                         override fun onChildViewAttachedToWindow(child: View) {
-                            walkChip(child, targetColors, excludeIds) { it.applyGlassAccentBlock(radiusDp) }
+                            walkChip(child, targetColors, excludeIds, mergeInside) {
+                                it.applyGlassAccentBlock(
+                                    radiusDp,
+                                    embedded = mergeInside && it.hasGlassAncestor(),
+                                )
+                            }
                         }
                         override fun onChildViewDetachedFromWindow(child: View) = Unit
                     },
@@ -691,7 +779,13 @@ internal fun isAccentColorInt(c: Int): Boolean {
     return r >= 0xD0 && g in 0x80..0xE0 && b <= 0x70
 }
 
-private fun walkChip(v: View, targetColors: Set<Int>, excludeIds: Set<Int>, act: (View) -> Unit) {
+private fun walkChip(
+    v: View,
+    targetColors: Set<Int>,
+    excludeIds: Set<Int>,
+    mergeInside: Boolean,
+    act: (View) -> Unit,
+) {
     if (excludeIds.isNotEmpty() && v.id in excludeIds) return
     val bg = v.background
     if ((!isGlassDrawable(bg) && solidFillColors(bg).any { it in targetColors }) ||
@@ -700,6 +794,8 @@ private fun walkChip(v: View, targetColors: Set<Int>, excludeIds: Set<Int>, act:
         act(v)
     }
     if (v is android.view.ViewGroup) {
-        for (i in 0 until v.childCount) walkChip(v.getChildAt(i), targetColors, excludeIds, act)
+        for (i in 0 until v.childCount) {
+            walkChip(v.getChildAt(i), targetColors, excludeIds, mergeInside, act)
+        }
     }
 }

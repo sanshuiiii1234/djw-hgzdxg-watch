@@ -144,6 +144,15 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
     protected open fun onGlassApplied() = Unit
 
     /**
+     * 2.22.14-beta：祖先已经是整块玻璃时，后代是否不再各自成块。
+     *
+     * 默认 true —— 用户反馈「取消所有的相连小玻璃块，换成大的一整块」。
+     * 播放页覆写为 false：顶栏圆角按钮、选集网格、清晰度档位仍各自成块（用户明确
+     * 要求「播放页不动」）。
+     */
+    protected open val mergeGlassBlocks: Boolean = true
+
+    /**
      * 页面里所有「卡片/面板类」实心背景跟随当前风格挂玻璃。
      * 卡片背景多写在 style 里、没有 id，逐个绑定太碎，交给遍历按背景资源统一处理。
      *
@@ -176,6 +185,7 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
                 com.duanjuwu.watch.R.drawable.bg_qr_panel,
             ),
             10f,
+            mergeInside = mergeGlassBlocks,
         )
         // 2.22.9-beta：全局金黄/深灰「实心强调块」整体替换为半透明白玻璃。
         // 用户反馈两轮「黄色没变白、页面没玻璃」的根因就是这些块是实心 selector / Button tint，
@@ -185,7 +195,16 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
         // 2.22.11-beta：主设置页通过 [glassAccentBlocks] 关掉这一层——它的控件本就长在
         // 一整块分组卡片玻璃上，各自再变玻璃会显得碎。
         if (glassAccentBlocks) {
-            root.applyGlassChips(GLASS_ACCENT_RESOURCES, 10f, glassAccentExcludeIds)
+            root.applyGlassChips(
+                GLASS_ACCENT_RESOURCES,
+                10f,
+                glassAccentExcludeIds,
+                mergeInside = mergeGlassBlocks,
+            )
+        }
+        // 2.22.14-beta：兜底合并——子类自己调 applyGlassStyle 挂的玻璃也一并收进祖先大块。
+        if (mergeGlassBlocks) {
+            root.mergeGlassIntoAncestors()
         }
         onGlassApplied()
     }

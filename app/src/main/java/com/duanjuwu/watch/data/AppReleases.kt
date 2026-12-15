@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.22.14-beta",
+            date = "2026-12-15",
+            headline = "取消相连的小玻璃块，只保留囊括所有控件的一整块大玻璃",
+            notes = listOf(
+                "分组卡片里的行、按钮不再各自变成一小块玻璃，全部融进外层那一整块大玻璃",
+                "融入后的控件保留按压 / 选中反馈（点下去才显形），常态不再有一圈独立玻璃",
+                "「关于短剧屋」等页面此前每行都是一块独立玻璃，现已合并",
+                "播放页保持不变：顶栏按钮、选集网格、清晰度档位仍各自成块",
+            ),
+        ),
+        AppRelease(
             versionName = "2.22.13-beta",
             date = "2026-12-15",
             headline = "弹幕设置只留分组大玻璃；弹窗加实提高对比度；黄色图标文字与滑块开关改灰",

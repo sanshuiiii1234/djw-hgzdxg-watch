@@ -138,6 +138,14 @@ import kotlin.math.roundToInt
  * 末集结束按 hongguoTV 模式无缝跨季连播（预取元数据，不预取流）。
  */
 class PlayerActivity : WatchDisplayActivity() {
+    /**
+     * 2.22.14-beta：播放页不合并相邻玻璃块。
+     *
+     * 用户明确要求「播放页不动」——顶栏圆角按钮、底栏胶囊、选集网格、清晰度档位
+     * 仍各自成块（它们浮在视频上，不是长在某块卡片玻璃上）。
+     */
+    override val mergeGlassBlocks: Boolean = false
+
     private lateinit var binding: ActivityPlayerBinding
     private var player: ExoPlayer? = null
     private var ijkEngine: IjkPlayerEngine? = null
