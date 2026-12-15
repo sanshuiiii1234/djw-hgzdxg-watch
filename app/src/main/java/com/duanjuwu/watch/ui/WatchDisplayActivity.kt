@@ -98,13 +98,25 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
     }
 
     /**
-     * 页面里所有用 `bg_setting_block` 做背景的分组卡片跟随当前风格。
-     * 设置页这类页面的卡片背景写在 style 里、没有 id，逐个绑定太碎，交给遍历统一处理。
+     * 页面里所有「卡片/面板类」实心背景跟随当前风格挂玻璃。
+     * 卡片背景多写在 style 里、没有 id，逐个绑定太碎，交给遍历按背景资源统一处理。
+     *
+     * 2.22.4-beta：从只覆盖 `bg_setting_block` 扩到全局常见面板背景——
+     * 账号页统计块（bg_stat_tile）、更新页/评论区面板（bg_panel）、二维码面板（bg_qr_panel）等，
+     * 解决用户反馈的「玻璃未能全覆盖」。控件类小背景（按钮/chip/角标）不改，保持可点击反馈。
      */
     protected fun applyGlassBlocks() {
         val root = (findViewById<android.view.View>(android.R.id.content) as? android.view.ViewGroup)
             ?.getChildAt(0) ?: return
-        root.applyGlassToBlocks(com.duanjuwu.watch.R.drawable.bg_setting_block, 10f)
+        root.applyGlassToBlocks(
+            listOf(
+                com.duanjuwu.watch.R.drawable.bg_setting_block,
+                com.duanjuwu.watch.R.drawable.bg_panel,
+                com.duanjuwu.watch.R.drawable.bg_stat_tile,
+                com.duanjuwu.watch.R.drawable.bg_qr_panel,
+            ),
+            10f,
+        )
     }
 
     override fun onResume() {

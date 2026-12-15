@@ -2,7 +2,6 @@
 package com.duanjuwu.watch.ui
 
 import android.content.res.ColorStateList
-import android.graphics.drawable.BitmapDrawable
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
@@ -163,13 +162,31 @@ object GlassForeground {
             originalImage.remove(view)?.let { look -> view.imageTintList = look.tint }
             return
         }
-        // 封面 / 头像 / 贴纸等位图内容不能染白，只处理矢量图标。
+        // 2.22.4-beta 修复白屏回归：之前对所有非 BitmapDrawable 的 ImageView 挂白色 tint，
+        // Coil 加载中的封面是 shape 占位图（GradientDrawable），被染白后即使加载完成换成位图，
+        // tint 仍挂在 View 上 → 封面永久纯白。现在只处理「明确的矢量图标」：
+        //  - 位图（封面/头像/贴纸）一律跳过；
+        //  - 非矢量（shape 占位、layer-list 等）一律跳过；
+        //  - 仅 VectorDrawable（含 StateList/Inset/Layer 包裹的矢量）才染。
+        // 底栏图标是 TextView 的 compound drawable，已由 applyFrostedText 覆盖，不依赖这里。
         val drawable = view.drawable ?: return
-        if (drawable is BitmapDrawable) return
+        if (!isVectorIcon(drawable)) return
         if (!originalImage.containsKey(view)) {
             originalImage[view] = ImageLook(view.imageTintList)
         }
         view.imageTintList = ColorStateList.valueOf(frostedColor(0xFFFFFFFF.toInt(), strength))
+    }
+
+    /** 递归判断 drawable 是否为矢量图标（含常见包裹层），避免误伤封面占位图。 */
+    private fun isVectorIcon(d: android.graphics.drawable.Drawable?): Boolean = when (d) {
+        is android.graphics.drawable.VectorDrawable -> true
+        is android.graphics.drawable.StateListDrawable ->
+            d.current != null && isVectorIcon(d.current)
+        is android.graphics.drawable.InsetDrawable -> isVectorIcon(d.drawable)
+        is android.graphics.drawable.LayerDrawable ->
+            (0 until d.numberOfLayers).any { isVectorIcon(d.getDrawable(it)) }
+        is androidx.core.graphics.drawable.WrappedDrawable -> isVectorIcon(d.wrappedDrawable)
+        else -> false
     }
 
     /** 列表滚动出来的新子项也要补色：挂一次 child-attach 监听即可。 */

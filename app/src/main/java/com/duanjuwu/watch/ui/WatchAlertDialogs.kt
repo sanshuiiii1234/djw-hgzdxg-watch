@@ -37,7 +37,16 @@ object WatchAlertDialogs {
                 WatchUi.dialogContentWidthPx(activity),
                 WindowManager.LayoutParams.WRAP_CONTENT,
             )
-            window.setBackgroundDrawableResource(R.drawable.bg_alert_dialog)
+            // 2.22.4-beta：玻璃风格下对话框也挂通透玻璃，与页内面板一致；原生还原实底。
+            // window 背景必须先置透明，否则 theme 自带的实底 panel 会盖住 decorView 的玻璃。
+            if (PersonalGlassMode.glassEnabled) {
+                window.setBackgroundDrawable(
+                    android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT),
+                )
+                window.decorView.applyGlassStyle(12f, R.drawable.bg_alert_dialog)
+            } else {
+                window.setBackgroundDrawableResource(R.drawable.bg_alert_dialog)
+            }
         }
         dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isAllCaps = false
         dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.isAllCaps = false

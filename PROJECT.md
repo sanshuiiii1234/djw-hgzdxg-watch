@@ -75,6 +75,7 @@
   - 我的页「收藏 / 历史 / 离线」胶囊（`mineGridRow`，原纯黑 `#141416`）与库页分段条（`librarySegmentRow`）补挂玻璃。
   - 播放页所有弹出面板（`qualitySheet` / `speedSheet` / `moreSheet` / `aspectSheet` / `episodesSheet` / `commentsSheet`）补挂玻璃，`sheetScrim` 遮罩在玻璃风格下由 `0x99` 减淡到 `0x66`，让面板真正透出画面。
   - 刷剧切剧双圈修复：封面遮罩 `swipeCoverSpinner` 在场时 `loadingBox` 自动让位（`showLoading` 直接 GONE、延时任务不再顶起、遮罩淡出后若仍在缓冲再交还），保证屏幕正中只有一个圈。
+- **封面白屏回归修复 + 全局玻璃补齐**（2.22.4-beta）：`GlassForeground.applyFrostedImage` 之前对所有非 `BitmapDrawable` 的 ImageView 挂白色 tint——Coil 加载中的封面是 shape 占位图，被染白后即使换成位图 tint 仍在 View 上，导致首页封面/推荐位纯白（看似「加载不出来」）。改为只对矢量图标（`VectorDrawable` 及常见包裹层）染色，封面/头像/占位一律跳过。玻璃覆盖从只匹配 `bg_setting_block` 扩到 `bg_panel` / `bg_stat_tile` / `bg_qr_panel`（账号页统计块、更新页版本卡、二维码面板），确认弹窗 `WatchAlertDialogs` 在玻璃风格下 window 背景置透明 + decorView 挂玻璃，原生风格还原实底。
 
 ### 2.3 播放与画质
 - 双内核：Media3 / IJK + FFmpeg；软解/硬解可选；双击播停、0.75–2 倍速、长按 2x、进度/亮度/音量手势、双指缩放、防误触锁定。
@@ -146,10 +147,10 @@
 | 项 | 值 |
 |---|---|
 | 最新正式版 | **`v2.12.0`**「正式版：新图标、全局动效、更新通道」，发布 2026-12-13（`releases/latest` 指向它） |
-| 最新预发布 | `v2.22.3-beta`「加载只留一个圈 + 玻璃下字体图标自动白色半透明 + 我的页与评论区全覆盖」，发布 2026-12-15；此前 `v2.22.2-beta` 玻璃性能与留白、`v2.22.1-beta` 玻璃覆盖补齐、`v2.22.0-beta` 三档视觉风格、`v2.21.2-beta` 下载提速、`v2.21.0-beta` 个性化外观、`v2.20.0-beta` 液态玻璃样张 |
-| 资产 | `hongguo-watch-2.22.3-beta-universal.apk`，18,498,653 B（含 armeabi-v7a + arm64-v8a） |
-| 本地交付 APK | `/workspace/短剧屋-2.22.3-beta-玻璃全覆盖.apk`，18,498,653 B（另有 v2.22.2-beta、v2.22.1-beta、v2.22.0-beta、v2.21.2-beta、v2.20.0-beta、v2.12.0 正式版） |
-| SHA-256 | `c80890415cabd77815e356e2c5d350e5cbf1297f0586d134c933450012370609`（2.22.3-beta 资产） |
+| 最新预发布 | `v2.22.4-beta`「修复封面全白加载不出来 + 全局玻璃覆盖账号统计块/更新面板/弹窗」，发布 2026-12-15；此前 `v2.22.3-beta` 字体图标白化与评论区覆盖、`v2.22.2-beta` 玻璃性能与留白、`v2.22.1-beta` 玻璃覆盖补齐、`v2.22.0-beta` 三档视觉风格、`v2.21.2-beta` 下载提速、`v2.21.0-beta` 个性化外观、`v2.20.0-beta` 液态玻璃样张 |
+| 资产 | `hongguo-watch-2.22.4-beta-universal.apk`，18,499,057 B（含 armeabi-v7a + arm64-v8a） |
+| 本地交付 APK | `/workspace/短剧屋-2.22.4-beta-封面修复与玻璃全覆盖.apk`，18,499,057 B（另有 v2.22.3-beta、v2.22.2-beta、v2.22.1-beta、v2.22.0-beta、v2.21.2-beta、v2.20.0-beta、v2.12.0 正式版） |
+| SHA-256 | `b009200b404577a3a721ed274d8f1f103b15a1af1eb6c29e9d37763c889cbcd5`（2.22.4-beta 资产） |
 | 签名指纹 SHA-256 | `33:B2:1E:34:D8:19:88:2B:C0:77:D9:0F:FF:82:5D:0A:59:F7:D7:C5:C2:FE:E4:2B:0F:DB:86:65:73:0D:17:60` |
 | 签名方案 | Releases/debug/无正式钥的 release 统一用 `signing/debug.keystore`（公开，可覆盖安装）；正式钥走 `WATCH_RELEASE_*` |
 | 校验文件 | 见 Release 资产与本文 SHA-256（dist 为本地临时目录，不入库） |

@@ -374,17 +374,36 @@ fun View.applyGlassStyle(radiusDp: Float, originalResId: Int) {
  * 已处理过的 View 用 tag 记住原背景，重复调用不会把「玻璃」误当成原背景存下来。
  */
 fun View.applyGlassToBlocks(blockRes: Int, radiusDp: Float) {
-    val sample = androidx.core.content.ContextCompat.getDrawable(context, blockRes) ?: return
-    val target = sample.constantState
+    val roots = listOf(blockRes)
+    applyGlassToBlocks(roots, radiusDp)
+}
+
+/**
+ * 2.22.4-beta：全局玻璃覆盖。把一组「卡片/面板类」实心背景统一挂玻璃，
+ * 避免只覆盖 bg_setting_block 导致账号页统计块、更新页版本卡、弹窗等仍是实心黑块。
+ *
+ * 匹配依据（任一命中即挂）：
+ *  1. style 打了 `tag_glass_block` 标记；
+ *  2. 原始背景是 [blockRes] 之一（按 constantState 比对，shape drawable 同资源同 state）。
+ *
+ * 已处理过的 View 用 tag 记住原背景，重复调用不会把玻璃误存成原背景。
+ */
+fun View.applyGlassToBlocks(blockRes: List<Int>, radiusDp: Float) {
+    if (blockRes.isEmpty()) return
+    val targets = blockRes.mapNotNull { res ->
+        androidx.core.content.ContextCompat.getDrawable(context, res)?.constantState
+    }.toSet()
+    if (targets.isEmpty()) return
     val marker = context.getString(R.string.tag_glass_block)
     val tagKey = R.id.tag_original_background
+    val firstRes = blockRes.first()
     fun walk(v: View) {
         val handled = v.getTag(tagKey) != null
         val bg = v.background
         val byMarker = v.tag?.toString() == marker
-        val byBackground = bg != null && bg.constantState != null && bg.constantState == target
+        val byBackground = bg != null && bg.constantState != null && bg.constantState in targets
         if (handled || byMarker || byBackground) {
-            v.applyGlassStyle(radiusDp, blockRes)
+            v.applyGlassStyle(radiusDp, firstRes)
         }
         if (v is android.view.ViewGroup) {
             for (i in 0 until v.childCount) walk(v.getChildAt(i))
