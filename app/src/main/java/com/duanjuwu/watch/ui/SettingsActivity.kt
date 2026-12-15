@@ -90,7 +90,6 @@ class SettingsActivity : WatchDisplayActivity() {
     private var currentDanmakuTextScale = 0.85f
     private var currentDanmakuSpeed = "normal"
     private var currentDanmakuMerge = true
-    private var libraryListMode = false
     private var updateChecking = false
     private var downloadDialog: AlertDialog? = null
     private var downloadProgressViews: DownloadProgressViews? = null
@@ -154,9 +153,6 @@ class SettingsActivity : WatchDisplayActivity() {
             binding.swipePersonalizeSwitch.setOnCheckedChangeListener { _, checked ->
                 lifecycleScope.launch { container.settings.setSwipePersonalize(checked) }
             }
-            libraryListMode = container.settings.libraryLayoutList.first()
-            refreshPersonalizeLabel(libraryListMode)
-            binding.personalizeButton.setOnClickListener { showPersonalizeDialog() }
             currentQuality = container.settings.maxQuality.first()
             currentKernel = container.settings.playerKernel.first()
             currentDecode = container.settings.decodePath.first()
@@ -322,8 +318,6 @@ class SettingsActivity : WatchDisplayActivity() {
         refreshVideoCacheUi()
         refreshTimeLockStatus()
         lifecycleScope.launch {
-            libraryListMode = container.settings.libraryLayoutListNow()
-            refreshPersonalizeLabel(libraryListMode)
             val danmakuOn = container.settings.danmakuEnabledNow()
             currentDanmakuEnabled = danmakuOn
             binding.danmakuSettingsStatus.setText(
@@ -1132,30 +1126,6 @@ class SettingsActivity : WatchDisplayActivity() {
         binding.danmakuOpacityButton.alpha = if (on) 1f else 0.45f
         binding.danmakuTextScaleButton.alpha = if (on) 1f else 0.45f
         binding.danmakuSpeedButton.alpha = if (on) 1f else 0.45f
-    }
-
-    private fun refreshPersonalizeLabel(listMode: Boolean) {
-        binding.personalizeStatus.setText(
-            if (listMode) R.string.layout_style_list else R.string.layout_style_waterfall,
-        )
-    }
-
-    private fun showPersonalizeDialog() {
-        val labels = listOf(
-            getString(R.string.layout_style_waterfall),
-            getString(R.string.layout_style_list),
-        )
-        showChoiceDialog(
-            R.string.settings_personalize,
-            labels,
-            if (libraryListMode) 1 else 0,
-        ) { index ->
-            libraryListMode = index == 1
-            lifecycleScope.launch {
-                container.settings.setLibraryLayoutList(libraryListMode)
-                refreshPersonalizeLabel(libraryListMode)
-            }
-        }
     }
 
     private fun showDanmakuAreaDialog() {

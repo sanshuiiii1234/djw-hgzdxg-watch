@@ -112,24 +112,24 @@ class LiquidGlassDrawable(
         rectF.set(left + inset, top + inset, right - inset, bottom - inset)
         rimPath.addRoundRect(rectF, (rad - inset).coerceAtLeast(0f), (rad - inset).coerceAtLeast(0f), Path.Direction.CW)
 
-        // 斜向流光带（暖白，宽度约 42% 卡宽）
+        // 斜向流光带（纯白，宽度约 42% 卡宽；2.22.19-beta 去掉暖黄色相）
         bandW = max(1f, w * 0.42f)
         bandShader = LinearGradient(
             0f, 0f, bandW, 0f,
             intArrayOf(
                 Color.argb(0x00, 0xFF, 0xFF, 0xFF),
-                Color.argb(0x30, 0xFF, 0xF4, 0xD8),
+                Color.argb(0x30, 0xFF, 0xFF, 0xFF),
                 Color.argb(0x00, 0xFF, 0xFF, 0xFF),
             ),
             floatArrayOf(0f, 0.5f, 1f),
             Shader.TileMode.CLAMP,
         )
-        // 暖色柔和光斑（液体折射的暗示）
+        // 柔和光斑（液体折射的暗示；2.22.19-beta 改为纯白，不再带暖黄）
         glowShader = RadialGradient(
             0f, 0f, max(w, h) * 0.62f,
             intArrayOf(
-                Color.argb(0x24, 0xFF, 0xE6, 0xB8),
-                Color.argb(0x00, 0xFF, 0xE6, 0xB8),
+                Color.argb(0x24, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x00, 0xFF, 0xFF, 0xFF),
             ),
             floatArrayOf(0f, 1f),
             Shader.TileMode.CLAMP,

@@ -36,7 +36,8 @@ class PersonalizationActivity : WatchDisplayActivity() {
         listOf(
             binding.styleOriginalChip,
             binding.styleGlassChip,
-            binding.styleBlurChip,
+            binding.layoutWaterfallChip,
+            binding.layoutListChip,
             binding.pickButton,
             binding.clearButton,
             binding.saveButton,
@@ -44,6 +45,7 @@ class PersonalizationActivity : WatchDisplayActivity() {
     }
     private val settings get() = (application as HongguoWatchApp).container.settings
 
+    private var libraryListMode = false
     private var hasPhoto = false
     private var glassFg = true
     private var liveGlass = true
@@ -73,9 +75,8 @@ class PersonalizationActivity : WatchDisplayActivity() {
 
         binding.styleOriginalChip.setOnClickListener { chooseStyle(PersonalGlassMode.STYLE_ORIGINAL) }
         binding.styleGlassChip.setOnClickListener { chooseStyle(PersonalGlassMode.STYLE_GLASS) }
-        binding.styleBlurChip.setOnClickListener {
-            Toast.makeText(this, R.string.visual_style_blur_soon, Toast.LENGTH_SHORT).show()
-        }
+        binding.layoutWaterfallChip.setOnClickListener { chooseLayout(false) }
+        binding.layoutListChip.setOnClickListener { chooseLayout(true) }
 
         binding.glassFgSwitch.setOnCheckedChangeListener { _, checked ->
             glassFg = checked
@@ -91,12 +92,14 @@ class PersonalizationActivity : WatchDisplayActivity() {
             glassFg = settings.personalGlassForeground.first()
             liveGlass = settings.personalLiveGlass.first()
             visualStyle = settings.visualStyle.first()
+            libraryListMode = settings.libraryLayoutListNow()
             // 有照片就解码一份并持有：原生风格下也保留在内存，切到玻璃时无需再读盘。
             currentBitmap = withContext(Dispatchers.IO) { PersonalBackground.decode(this@PersonalizationActivity) }
             binding.glassFgSwitch.isChecked = glassFg
             binding.liveGlassSwitch.isChecked = liveGlass
             PersonalGlassMode.style = visualStyle
             renderStyleChips()
+            renderLayoutChips()
             applyCustomizationVisibility()
             refreshStatus()
             refreshPreview()
@@ -117,7 +120,7 @@ class PersonalizationActivity : WatchDisplayActivity() {
         )
     }
 
-    /** 三档风格切换：原生不显示照片；玻璃可自定义背景；高斯模糊暂不可选。 */
+    /** 两档风格切换：原生不显示照片；透明玻璃可自定义背景。 */
     private fun chooseStyle(style: Int) {
         visualStyle = style
         PersonalGlassMode.style = style
@@ -131,40 +134,53 @@ class PersonalizationActivity : WatchDisplayActivity() {
             bitmap = currentBitmap,
         )
         renderStyleChips()
+        renderLayoutChips()
         applyCustomizationVisibility()
         refreshPreview()
     }
 
     /** 高亮当前风格芯片，并更新风格说明文案。 */
     private fun renderStyleChips() {
-        val glass = PersonalGlassMode.glassEnabled
-        fun mark(chip: android.widget.TextView, on: Boolean) {
-            chip.isSelected = on
-            if (glass) {
-                // 2.22.15-beta：玻璃风格下三档 chip 已换成灰白玻璃块，金黄字不再适配；
-                // 选中用亮白、未选用灰白，靠块的 highlight + 加粗区分选中态。
-                chip.setTextColor(
-                    GlassForeground.frostedColor(
-                        if (on) 0xFFFFFFFF.toInt() else 0xFF9A9A9A.toInt(),
-                    ),
-                )
-            } else if (on) {
-                chip.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.bg))
-            } else {
-                chip.setTextColor(
-                    androidx.core.content.ContextCompat.getColorStateList(this, R.color.chip_text),
-                )
-            }
-        }
-        mark(binding.styleOriginalChip, visualStyle == PersonalGlassMode.STYLE_ORIGINAL)
-        mark(binding.styleGlassChip, visualStyle == PersonalGlassMode.STYLE_GLASS)
-        mark(binding.styleBlurChip, false)
+        markChip(binding.styleOriginalChip, visualStyle == PersonalGlassMode.STYLE_ORIGINAL)
+        markChip(binding.styleGlassChip, visualStyle == PersonalGlassMode.STYLE_GLASS)
         binding.styleHint.text = getString(
             when (visualStyle) {
                 PersonalGlassMode.STYLE_GLASS -> R.string.visual_style_glass_hint
                 else -> R.string.visual_style_original_hint
             },
         )
+    }
+
+    /** 2.22.19-beta：原设置页「个性化显示」入口合并至此——库页布局样式（瀑布流 / 列表）。 */
+    private fun chooseLayout(listMode: Boolean) {
+        libraryListMode = listMode
+        lifecycleScope.launch { settings.setLibraryLayoutList(listMode) }
+        renderLayoutChips()
+    }
+
+    private fun renderLayoutChips() {
+        markChip(binding.layoutWaterfallChip, !libraryListMode)
+        markChip(binding.layoutListChip, libraryListMode)
+    }
+
+    /** 芯片选中态：玻璃风格下靠灰白块 highlight + 亮白字，原生风格下用原金黄选中色。 */
+    private fun markChip(chip: android.widget.TextView, on: Boolean) {
+        chip.isSelected = on
+        if (PersonalGlassMode.glassEnabled) {
+            // 2.22.15-beta：玻璃风格下 chip 已换成灰白玻璃块，金黄字不再适配；
+            // 选中用亮白、未选用灰白，靠块的 highlight + 加粗区分选中态。
+            chip.setTextColor(
+                GlassForeground.frostedColor(
+                    if (on) 0xFFFFFFFF.toInt() else 0xFF9A9A9A.toInt(),
+                ),
+            )
+        } else if (on) {
+            chip.setTextColor(androidx.core.content.ContextCompat.getColor(this, R.color.bg))
+        } else {
+            chip.setTextColor(
+                androidx.core.content.ContextCompat.getColorStateList(this, R.color.chip_text),
+            )
+        }
     }
 
     /** 原生风格隐藏「选照片 / 描边字 / 实时流光」区块；玻璃风格显示。 */

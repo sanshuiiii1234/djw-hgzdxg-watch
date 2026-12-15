@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.22.19-beta",
+            date = "2026-12-15",
+            headline = "反馈特效改纯白，去掉高斯模糊选项",
+            notes = listOf(
+                "点击水波纹、滚动边缘反馈统一改成半透明白（主题 colorControlHighlight / colorEdgeEffect），不再跟随金黄强调色",
+                "玻璃卡片的流光带与光斑由暖黄改为纯白，去掉残留的黄色相",
+                "个性化外观页移除「高斯模糊」占位选项，只保留「原生」与「透明玻璃」两档风格",
+                "设置页「个性化显示」（库页瀑布流 / 列表）合并进「个性化」页，作为布局样式双档选项；设置页只保留一个「个性化」入口",
+            ),
+        ),
+        AppRelease(
             versionName = "2.22.18-beta",
             date = "2026-12-15",
             headline = "回退 2.22.17 全局删玻璃，修复更新日志返回后出现分格线",

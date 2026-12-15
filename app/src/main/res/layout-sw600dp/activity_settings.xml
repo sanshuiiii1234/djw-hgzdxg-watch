@@ -241,26 +241,6 @@
                 </LinearLayout>
 
                 <LinearLayout
-                    android:id="@+id/personalizeButton"
-                    style="@style/Widget.HongguoWatch.SettingsAction">
-
-                    <ImageView
-                        style="@style/Widget.HongguoWatch.SettingsIcon"
-                        android:src="@drawable/ic_tab_home_gold" />
-
-                    <TextView
-                        style="@style/Widget.HongguoWatch.SettingsRowTitle"
-                        android:text="@string/settings_personalize" />
-
-                    <TextView
-                        android:id="@+id/personalizeStatus"
-                        style="@style/Widget.HongguoWatch.SettingsValue" />
-
-                    <TextView
-                        style="@style/Widget.HongguoWatch.SettingsArrow" />
-                </LinearLayout>
-
-                <LinearLayout
                     android:id="@+id/danmakuSettingsButton"
                     style="@style/Widget.HongguoWatch.SettingsAction">
 

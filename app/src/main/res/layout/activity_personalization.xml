@@ -110,19 +110,6 @@
                         android:textColor="@color/chip_text"
                         android:textSize="@dimen/watch_meta" />
 
-                    <TextView
-                        android:id="@+id/styleBlurChip"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_quality_chip"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:minHeight="@dimen/watch_control_h"
-                        android:text="@string/visual_style_blur"
-                        android:textColor="@color/chip_text"
-                        android:textSize="@dimen/watch_meta" />
                 </LinearLayout>
 
                 <TextView
@@ -133,6 +120,58 @@
                     android:text="@string/visual_style_original_hint"
                     android:textColor="@color/text_secondary"
                     android:textSize="@dimen/watch_meta" />
+            </LinearLayout>
+
+            <!-- 个性化显示：库页布局样式（由设置页「个性化显示」入口合并至此） -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="@dimen/watch_pad"
+                android:background="@drawable/bg_setting_block"
+                android:orientation="vertical"
+                android:padding="@dimen/watch_pad">
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings_personalize"
+                    android:textColor="@color/accent"
+                    android:textSize="@dimen/watch_body"
+                    android:textStyle="bold" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/layoutWaterfallChip"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_quality_chip"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:minHeight="@dimen/watch_control_h"
+                        android:text="@string/layout_style_waterfall"
+                        android:textColor="@color/chip_text"
+                        android:textSize="@dimen/watch_meta" />
+
+                    <TextView
+                        android:id="@+id/layoutListChip"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_quality_chip"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:minHeight="@dimen/watch_control_h"
+                        android:text="@string/layout_style_list"
+                        android:textColor="@color/chip_text"
+                        android:textSize="@dimen/watch_meta" />
+                </LinearLayout>
             </LinearLayout>
 
             <!-- 预览区 -->
