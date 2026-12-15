@@ -23,7 +23,7 @@
 | 分支 | `main`（唯一协作分支） |
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.duanjuwu.watch`（同 `applicationId`；2026-12-14 迁移，286 文件，576 单测通过） |
-| 当前版本 | v2.12.0 / versionCode 56（正式版）；最新预发布 v2.22.25-beta / 110 |
+| 当前版本 | v2.12.0 / versionCode 56（正式版）；最新预发布 v2.22.26-beta / 111 |
 | GitHub 账号 | `sanshuiiii1234` |
 
 ⚠️ **陷阱**：本仓库还有一个远端 `origin` = `jiabenguiyin/hongguo-watch`（v0.7.1，旧包名 `com.hongguo.watch`），那是**另一条不同的版本线，不是本项目的基线**。所有推送一律用 `mine`，**永远不要 `git push origin`**，也不要把两条线合并。
@@ -59,9 +59,9 @@ git push mine main
 
 ## 三、当前状态
 
-- **最后提交**：B 端「下拉刷新与刷新圆圈随 UI 风格变色」（本轮提交，见五·B 日志）
-- **当前版本**：`2.22.25-beta` / versionCode 110（本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它）
-- **本轮特性**：用户反馈「下拉刷新以及各个位置刷新的圆圈也要随 UI 变化」。此前下拉刷新圈（`setColorSchemeResources(accent)`）与所有 indeterminate 圆形 `ProgressBar` 都写死金黄。修复：新增 `GlassForeground.applyProgressFeedback(root, white)`——`SwipeRefreshLayout` 用纯函数 `refreshSpinnerColor` 上色（玻璃=不透明白 + 深玻璃底、原生=accent 金 + `#141414` 底）；indeterminate 圆形 `ProgressBar` 用 `setIndeterminateTintList` 上白，原 tint 记在 `originalSpinners` 精确还原；水平进度条刻意不处理。接入 `applyForegroundWhenReady`、列表新挂载子项 hook、弹窗。详见 `PROJECT.md` §2.2
+- **最后提交**：B 端「刷剧页适配手机与圆屏手表」（本轮提交，见五·B 日志）
+- **当前版本**：`2.22.26-beta` / versionCode 111（本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它）
+- **本轮特性**：用户要求适配手机/手表（圆屏/方屏）/WearOS，提示参考红果终端最新版。调研：红果终端 v0.7.3 做的是圆屏与方屏分别适配，但只有单一 `layout` 目录、无手机专属 UI；本项目自动检测已完备，缺口在刷剧页只有一套布局+两档尺寸且大量硬编码。本轮范围（用户选定）：只做刷剧页、手机放大、圆屏精简、方屏保持。① `swipe_*` 从 5 项扩到 25 项并改为 `@dimen` 引用（手表基线取原值，行为零变化）；② 手机档 `values-sw360dp` 按 Material 48dp 放大（sw 优先级高于 h，覆盖 h480dp）；③ 圆屏适配走代码（限定符优先级 `sw>w>h>round`，`values-round` 同名项会被 w192dp 覆盖）：新增纯函数 `SwipeRoundLayout`，圆屏隐藏头像/热度、右栏与文案按离底高度算圆弧内收，接入 `applySwipeRoundChrome()` 并修掉 `renderSwipeChrome` 覆盖圆屏隐藏的冲突。详见 `PROJECT.md` §2.2
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
   - ⚠️ 历史提交的署名仍是 `jiabenguiyin`（不改历史，避免改写已推送的提交）；从现在起新提交用新署名。
@@ -326,3 +326,4 @@ git remote set-url mine https://<TOKEN>@github.com/sanshuiiii1234/djw-hgzdxg-wat
 | B | 17:18 | 工作后 | ✅ 待复检 | 按用户「搜索键怎么变回去了」修完并升 2.22.23-beta：定位根因是 2.22.22 的 applyRippleSlot saved!=null 分支在 applyForegroundWhenReady 四次施加中把搜索键 GlassAccentDrawable 覆盖回原生金黄水波纹；新增纯函数 shouldYieldRippleToGlass（强调块/非水波纹槽位放手+清旧标记，普通控件照常白化/还原）+ 4 条单测。单测全过、assembleRelease 成功、签名 33:B2:1E…0D:17:60、SHA `39c5e9fa…efb8f9`、18,516,761 B；交付 `/workspace/短剧屋-2.22.23-beta-修复搜索键变回金黄.apk` |
 | B | 18:35 | 工作后 | ✅ 待复检 | 按用户「玻璃 ui 下拉到边缘反馈应白色」+ 录屏修完并升 2.22.24-beta：根因是 2.22.21 撤回主题白色 colorEdgeEffect 后只补了点击水波纹按风格切换、漏掉滚动边缘发光。新增 GlassForeground.applyEdgeGlowFeedback：普通 View（ScrollView 等）API 31+ 反射调 setEdgeEffectColor、低版本反射给已创建 glow setColor；RecyclerView 用自定义 EdgeEffectFactory + 反射补已存在 glow；纯函数 edgeGlowColor 玻璃 #40FFFFFF/原生 accent 金，接入 PersonalBackgroundLayer 与弹窗，新增单测。单测全过、assembleRelease 成功、签名 33:B2:1E…0D:17:60、SHA `e3b64f80…4d1f2e`、18,517,329 B；交付 `/workspace/短剧屋-2.22.24-beta-玻璃滚动边缘反馈改白.apk` |
 | B | 20:15 | 工作后 | ✅ 待复检 | 按用户「下拉刷新以及各个位置刷新的圆圈也要随 UI 变化」修完并升 2.22.25-beta：此前 SwipeRefreshLayout（setColorSchemeResources(accent)）与所有 indeterminate 圆形 ProgressBar 写死金黄。新增 GlassForeground.applyProgressFeedback——SwipeRefreshLayout 用纯函数 refreshSpinnerColor（玻璃不透明白 + 深玻璃底、原生 accent 金 + #141414 底）；indeterminate 圆形 ProgressBar 用 setIndeterminateTintList 上白、原 tint 记 originalSpinners 精确还原；水平进度条刻意不动。接入 applyForegroundWhenReady/新挂载子项 hook/弹窗，新增单测。单测全过、assembleRelease 成功、签名 33:B2:1E…0D:17:60、SHA `0250e1b5…f9399a`、18,518,037 B；交付 `/workspace/短剧屋-2.22.25-beta-刷新圆圈随UI变色.apk` |
+| B | 20:55 | 工作后 | ✅ 待复检 | 按用户「适配手机/手表(圆屏/方屏)/WearOS，先前做过自动检测现在做对应 UI」+ 提示参考红果终端，修完并升 2.22.26-beta。调研：红果终端 v0.7.3 做圆屏与方屏分别适配，但只有单一 layout 目录、无手机专属 UI；本项目自动检测（DeviceForm 四形态 + UiVariant 五档）已完备，缺口在刷剧页只有一套布局+两档尺寸且大量硬编码。范围按用户选定：只做刷剧页、手机放大、圆屏精简、方屏保持。① swipe_* 从 5 项扩到 25 项并改 @dimen 引用（手表基线取原值，行为零变化，校验无遗漏）；② 手机档 values-sw360dp 按 Material 48dp 放大（sw 优先级高于 h，覆盖 h480dp）；③ 圆屏走代码（限定符优先级 sw>w>h>round，values-round 同名项会被 w192dp 覆盖）：新增纯函数 SwipeRoundLayout（visibility/bottomSideInset/railInset/captionInset/maxInset），圆屏隐藏头像与热度、右栏与文案按离底高度复用 cornerSideInset 算圆弧内收（上限直径 22%），接入 applySwipeRoundChrome() 并修掉 renderSwipeChrome 无条件点亮热度覆盖圆屏隐藏的冲突。新增 7 条单测。单测全过、assembleRelease 成功、签名 33:B2:1E…0D:17:60、SHA `62fc0d82…c822317`、18,522,085 B；交付 `/workspace/短剧屋-2.22.26-beta-刷剧页适配手机与圆屏.apk` |

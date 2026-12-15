@@ -39,4 +39,28 @@
     <dimen name="swipe_rail_item_pad">1.5dp</dimen>
     <dimen name="swipe_rail_label_size">8.5sp</dimen>
     <dimen name="swipe_rail_bottom_margin">18dp</dimen>
+    <!--
+      2.22.26-beta：刷剧页其余尺寸从 activity_player.xml 抽出来分档。
+      此处是手表基线（原硬编码值），手机档在 values-sw360dp 放大，圆屏档在 values-round 精简。
+    -->
+    <dimen name="swipe_rail_width">58dp</dimen>
+    <dimen name="swipe_avatar">32dp</dimen>
+    <dimen name="swipe_top_btn">34dp</dimen>
+    <dimen name="swipe_top_btn_pad">7dp</dimen>
+    <dimen name="swipe_tab_text">13sp</dimen>
+    <dimen name="swipe_tab_pad_h">9dp</dimen>
+    <dimen name="swipe_tab_line_w">14dp</dimen>
+    <dimen name="swipe_title_max_w">118dp</dimen>
+    <dimen name="swipe_chip_text">8sp</dimen>
+    <dimen name="swipe_desc_text">10sp</dimen>
+    <dimen name="swipe_expand_text">9sp</dimen>
+    <dimen name="swipe_cta_h">32dp</dimen>
+    <dimen name="swipe_cta_pad_h">12dp</dimen>
+    <dimen name="swipe_cta_text">12sp</dimen>
+    <dimen name="swipe_caption_pad_start">12dp</dimen>
+    <dimen name="swipe_caption_pad_end">62dp</dimen>
+    <dimen name="swipe_caption_pad_bottom">26dp</dimen>
+    <dimen name="swipe_card_pad_end">60dp</dimen>
+    <dimen name="swipe_card_pad_bottom">44dp</dimen>
+    <dimen name="swipe_card_meta_text">9sp</dimen>
 </resources>

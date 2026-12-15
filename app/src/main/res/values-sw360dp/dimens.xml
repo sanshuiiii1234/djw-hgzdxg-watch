@@ -29,4 +29,45 @@
     <dimen name="splash_mark_max_size">200dp</dimen>
     <dimen name="splash_title_size">24sp</dimen>
     <dimen name="splash_subtitle_size">14sp</dimen>
+
+    <!--
+      2.22.26-beta：刷剧页手机档。
+      此前刷剧页尺寸只在 values（手表基线）与 values-h480dp（42dp）两档，手机上右栏
+      图标 23dp / 文字 9sp 偏小、触控区不足 48dp。sw 优先级高于 h，这里覆盖 h480dp。
+
+      放大原则：可点面积 ≥48dp（Material 推荐），图标/字号按手机阅读距离放大，
+      底部文案区留出右栏让位宽度（caption_pad_end = rail_width + 间距）。
+    -->
+    <!-- 右栏：整体加宽，6 个操作每项 ≥48dp 可点高度 -->
+    <dimen name="swipe_rail_width">72dp</dimen>
+    <dimen name="swipe_rail_item_min">48dp</dimen>
+    <dimen name="swipe_rail_icon">26dp</dimen>
+    <dimen name="swipe_rail_item_pad">4dp</dimen>
+    <dimen name="swipe_rail_label_size">11sp</dimen>
+    <dimen name="swipe_rail_bottom_margin">32dp</dimen>
+    <dimen name="swipe_avatar">40dp</dimen>
+
+    <!-- 顶部：返回 / 更多按 40dp 触控区，频道字号放大 -->
+    <dimen name="swipe_top_btn">40dp</dimen>
+    <dimen name="swipe_top_btn_pad">9dp</dimen>
+    <dimen name="swipe_tab_text">16sp</dimen>
+    <dimen name="swipe_tab_pad_h">14dp</dimen>
+    <dimen name="swipe_tab_line_w">18dp</dimen>
+
+    <!-- 底部文案：标题可显示更多字，简介/按钮放大 -->
+    <dimen name="swipe_title_max_w">220dp</dimen>
+    <dimen name="swipe_chip_text">10sp</dimen>
+    <dimen name="swipe_desc_text">13sp</dimen>
+    <dimen name="swipe_expand_text">12sp</dimen>
+    <dimen name="swipe_cta_h">40dp</dimen>
+    <dimen name="swipe_cta_pad_h">16dp</dimen>
+    <dimen name="swipe_cta_text">14sp</dimen>
+    <dimen name="swipe_caption_pad_start">16dp</dimen>
+    <dimen name="swipe_caption_pad_end">88dp</dimen>
+    <dimen name="swipe_caption_pad_bottom">36dp</dimen>
+
+    <!-- 上下切剧卡片：与底部文案区同宽口径 -->
+    <dimen name="swipe_card_pad_end">86dp</dimen>
+    <dimen name="swipe_card_pad_bottom">56dp</dimen>
+    <dimen name="swipe_card_meta_text">12sp</dimen>
 </resources>

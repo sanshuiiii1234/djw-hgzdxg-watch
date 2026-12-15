@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.22.26-beta",
+            date = "2026-12-15",
+            headline = "刷剧页适配手机与圆屏手表",
+            notes = listOf(
+                "手机端刷剧页放大：右栏操作按 48dp 触控标准加宽加大，图标与文字更易读",
+                "圆屏手表刷剧页精简：右栏与底部文案收进圆弧内不再被裁切，隐藏头像与热度给操作让位",
+                "方屏手表与 WearOS 保持现有布局不变",
+                "设备形态自动识别（手机/方屏表/圆屏表/WearOS）沿用既有检测，无需手动设置",
+            ),
+        ),
+        AppRelease(
             versionName = "2.22.25-beta",
             date = "2026-12-15",
             headline = "下拉刷新与刷新圆圈随 UI 风格变色",

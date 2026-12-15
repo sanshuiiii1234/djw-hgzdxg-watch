@@ -4270,6 +4270,43 @@ class PlayerActivity : WatchDisplayActivity() {
             lp.topMargin = pad.top + WatchUi.dp(this, 8f)
             binding.swipeMore.layoutParams = lp
         }
+        applySwipeRoundChrome()
+    }
+
+    /**
+     * 2.22.26-beta：刷剧页圆屏精简。
+     *
+     * 圆屏下右栏与底部文案都贴左右下角，会被圆弧裁掉一截（既点不到也读不全）。
+     * 这里按各元素离底边的高度算出圆弧内收量并整体内收，同时隐藏头像/热度这类
+     * 次要信息，把空间让给真正要点的操作。方屏（含大圆角）保持原布局不变。
+     */
+    private fun applySwipeRoundChrome() {
+        val round = WatchUi.useRoundLayout(this)
+        val metrics = resources.displayMetrics
+        val radius = if (round) minOf(metrics.widthPixels, metrics.heightPixels) / 2 else 0
+        val cap = SwipeRoundLayout.maxInset(minOf(metrics.widthPixels, metrics.heightPixels))
+
+        // 次要信息让位：圆屏隐藏头像与热度，保留点赞/收藏/评论/换一批/不感兴趣。
+        val vis = SwipeRoundLayout.visibility(round)
+        binding.swipeAvatar.visibility = if (vis.avatar) View.VISIBLE else View.GONE
+        binding.swipeHeatBox.visibility = if (vis.heat) View.VISIBLE else View.GONE
+
+        // 右栏：贴右下角，按其底边离屏底的高度内收。
+        val railGap = WatchUi.dp(this, 18f)
+        val railInset = SwipeRoundLayout.railInset(radius, railGap, cap)
+        (binding.swipeRail.layoutParams as? FrameLayout.LayoutParams)?.let { lp ->
+            val want = if (round) railInset + WatchUi.dp(this, 2f) else WatchUi.dp(this, 2f)
+            if (lp.marginEnd != want) {
+                lp.marginEnd = want
+                binding.swipeRail.layoutParams = lp
+            }
+        }
+
+        // 文案区：底边贴得更近，取其自身底边处的内收，保证最下面一行也读得全。
+        val captionInset = SwipeRoundLayout.captionInset(radius, WatchUi.dp(this, 26f), cap)
+        val startPad = WatchUi.dp(this, 12f)
+        val endPad = resources.getDimensionPixelSize(R.dimen.swipe_caption_pad_end) + captionInset
+        binding.swipeCaption.setPadding(startPad, binding.swipeCaption.paddingTop, endPad, binding.swipeCaption.paddingBottom)
     }
 
     /**
@@ -4356,7 +4393,9 @@ class PlayerActivity : WatchDisplayActivity() {
             if (count > 0L) ChaseUpdatePolicy.formatCollectCount(count) else ""
         }
         binding.swipeHeatText.text = heat.ifBlank { getString(R.string.swipe_heat) }
-        binding.swipeHeatBox.visibility = View.VISIBLE
+        // 2.22.26-beta：圆屏精简时热度整项让位（applySwipeRoundChrome 决定），这里不能无条件点亮。
+        binding.swipeHeatBox.visibility =
+            if (SwipeRoundLayout.visibility(WatchUi.useRoundLayout(this)).heat) View.VISIBLE else View.GONE
     }
 
     /** 追剧状态：本地库查询，异步回来时确认还是同一部，避免连滑后串台。 */
