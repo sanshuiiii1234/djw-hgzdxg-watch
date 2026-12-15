@@ -33,7 +33,6 @@ object RemoteUpdate {
     private val MIRRORS = listOf(
         "https://ghfast.top/",
         "https://gh-proxy.com/",
-        "https://ghproxy.net/",
     )
 
     /**

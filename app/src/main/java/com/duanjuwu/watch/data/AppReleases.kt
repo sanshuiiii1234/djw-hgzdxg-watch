@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.22.16-beta",
+            date = "2026-12-15",
+            headline = "更新包下载提速：4 段并行 + 双镜像同时拉，速度叠加",
+            notes = listOf(
+                "根因：此前竞速只是选出「第一条吐出数据的线路」，中选后仍用单连接下载，镜像限速时一路只有几十 KB/s",
+                "改为 HTTP Range 分段并行：安装包切成 4 段，分摊到两条镜像同时下载，进度与速度按总字节实时汇总",
+                "下载完成后按序拼回整包，再做大小与 SHA-256 双校验，校验不过自动回退单连接竞速重新下载",
+                "移除 20 秒无响应的失效镜像 ghproxy.net，只保留实测可用的 ghfast.top 与 gh-proxy.com",
+            ),
+        ),
+        AppRelease(
             versionName = "2.22.15-beta",
             date = "2026-12-15",
             headline = "底栏选中高亮块恢复、筛选弹窗玻璃化、控件与金黄补齐灰化",

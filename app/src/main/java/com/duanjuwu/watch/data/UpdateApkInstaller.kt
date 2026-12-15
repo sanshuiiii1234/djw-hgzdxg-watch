@@ -19,6 +19,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * 将 GitHub Release APK 下载到应用私有目录，再经 FileProvider 调起系统安装。
@@ -299,6 +300,32 @@ object UpdateApkInstaller {
         if (candidates.isEmpty()) throw IllegalStateException("空下载地址")
         clearStaleParts(target)
 
+        // 优先尝试分段并行：按 Range 切段、分摊到多条镜像同时拉取，速度叠加。
+        // 总长未知 / 镜像不支持 Range / 分段失败时，自动回退到下面的单连接竞速。
+        if (expectedSize > 0L) {
+            val segmented = try {
+                downloadSegmented(
+                    target = target,
+                    candidates = candidates,
+                    expectedSize = expectedSize,
+                    expectedSha256 = expectedSha256,
+                    cancel = cancel,
+                    onStage = onStage,
+                    onProgress = onProgress,
+                    onSpeed = onSpeed,
+                )
+            } catch (e: InterruptedException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "segmented download failed: ${e.message}")
+                null
+            }
+            if (segmented != null) return segmented
+            if (cancel.get()) throw InterruptedException("cancelled")
+            onProgress(0)
+            onSpeed(0L)
+        }
+
         val pool = Executors.newFixedThreadPool(candidates.size) { r ->
             Thread(r, "update-download").apply { isDaemon = true }
         }
@@ -374,6 +401,232 @@ object UpdateApkInstaller {
         } finally {
             pool.shutdownNow()
         }
+    }
+
+    /**
+     * 分段并行下载：按 [DownloadSegments.plan] 把文件切成若干段，每段用独立连接
+     * + `Range: bytes=start-end` 请求，分摊到多条镜像（仅镜像，GitHub 直连留给回退竞速）。
+     * 全部段完成后按序拼接并通过大小 / SHA-256 校验才算成功。
+     *
+     * 返回 null 表示「不适用或失败」，调用方回退到单连接竞速；
+     * 用户取消时抛 [InterruptedException]。
+     */
+    private fun downloadSegmented(
+        target: File,
+        candidates: List<String>,
+        expectedSize: Long,
+        expectedSha256: String?,
+        cancel: AtomicBoolean,
+        onStage: (attempt: Int, total: Int) -> Unit,
+        onProgress: (percent: Int) -> Unit,
+        onSpeed: (bytesPerSecond: Long) -> Unit,
+    ): File? {
+        val segments = DownloadSegments.plan(expectedSize) ?: return null
+        val mirrors = candidates.filterNot { it.startsWith("https://github.com/") }
+        if (mirrors.isEmpty()) return null
+        val dir = target.parentFile ?: return null
+        val parts = segments.map { File(dir, "${target.name}.seg${it.index}.part") }
+        parts.forEach { runCatching { it.delete() } }
+
+        val done = AtomicLong(0L)
+        val stopped = AtomicBoolean(false)
+        val segCalls = java.util.concurrent.ConcurrentHashMap.newKeySet<okhttp3.Call>()
+        val progressLock = Any()
+        var lastPercent = -1
+        var lastTick = SystemClock.elapsedRealtime()
+        var lastSampledBytes = 0L
+        var smoothedSpeed = 0L
+
+        fun report(force: Boolean = false) {
+            synchronized(progressLock) {
+                val total = done.get()
+                val percent = ((total * 100L) / expectedSize).toInt().coerceIn(0, 99)
+                if (force || percent != lastPercent) {
+                    lastPercent = percent
+                    onProgress(percent)
+                }
+                val now = SystemClock.elapsedRealtime()
+                val elapsed = now - lastTick
+                if (elapsed >= SPEED_SAMPLE_MS) {
+                    val instant = (total - lastSampledBytes) * 1000L / elapsed
+                    smoothedSpeed = if (smoothedSpeed <= 0L) {
+                        instant
+                    } else {
+                        (smoothedSpeed * 6 + instant * 4) / 10
+                    }
+                    onSpeed(smoothedSpeed)
+                    lastTick = now
+                    lastSampledBytes = total
+                }
+            }
+        }
+
+        val pool = Executors.newFixedThreadPool(segments.size) { r ->
+            Thread(r, "update-seg").apply { isDaemon = true }
+        }
+        try {
+            if (cancel.get()) throw InterruptedException("cancelled")
+            onStage(1, mirrors.size)
+            onProgress(0)
+            onSpeed(0L)
+
+            val futures = segments.mapIndexed { i, seg ->
+                pool.submit {
+                    val part = parts[i]
+                    var lastError: Exception? = null
+                    for (round in 0 until mirrors.size) {
+                        if (cancel.get()) throw InterruptedException("cancelled")
+                        if (stopped.get()) return@submit
+                        val url = mirrors[(i + round) % mirrors.size]
+                        if (part.exists()) part.delete()
+                        var written = 0L
+                        try {
+                            val request = Request.Builder()
+                                .url(url)
+                                .header("Accept", "application/octet-stream")
+                                .header("User-Agent", "HongguoWatch/${BuildConfig.VERSION_NAME}")
+                                .header("Range", "bytes=${seg.start}-${seg.endInclusive}")
+                                .get()
+                                .build()
+                            val call = http.newCall(request)
+                            segCalls.add(call)
+                            activeCalls.add(call)
+                            try {
+                                call.execute().use { response ->
+                                    if (response.code != 206) {
+                                        throw IllegalStateException("不支持分段（HTTP ${response.code}）")
+                                    }
+                                    if (!DownloadSegments.contentRangeMatches(
+                                            response.header("Content-Range"),
+                                            seg.start,
+                                            seg.endInclusive,
+                                            expectedSize,
+                                        )
+                                    ) {
+                                        throw IllegalStateException("分片范围不匹配")
+                                    }
+                                    val body = response.body ?: throw IllegalStateException("空响应")
+                                    val declared = body.contentLength()
+                                    if (declared > 0L && declared != seg.length) {
+                                        throw IllegalStateException("分片长度不匹配（$declared ≠ ${seg.length}）")
+                                    }
+                                    body.byteStream().use { input ->
+                                        FileOutputStream(part).use { output ->
+                                            val buf = ByteArray(16 * 1024)
+                                            while (true) {
+                                                if (cancel.get()) throw InterruptedException("cancelled")
+                                                if (stopped.get()) throw InterruptedException("stopped")
+                                                val n = input.read(buf)
+                                                if (n < 0) break
+                                                output.write(buf, 0, n)
+                                                written += n
+                                                if (written > seg.length) {
+                                                    throw IllegalStateException("分片超出范围")
+                                                }
+                                                done.addAndGet(n.toLong())
+                                                report()
+                                            }
+                                            output.flush()
+                                        }
+                                    }
+                                }
+                            } finally {
+                                segCalls.remove(call)
+                                activeCalls.remove(call)
+                            }
+                            if (written != seg.length) {
+                                throw IllegalStateException("分片不完整（$written ≠ ${seg.length}）")
+                            }
+                            lastError = null
+                            return@submit
+                        } catch (e: InterruptedException) {
+                            done.addAndGet(-written)
+                            runCatching { part.delete() }
+                            throw e
+                        } catch (e: Exception) {
+                            done.addAndGet(-written)
+                            runCatching { part.delete() }
+                            lastError = e
+                            Log.w(
+                                TAG,
+                                "segment ${seg.index} via mirror ${(i + round) % mirrors.size} failed: ${e.message}",
+                            )
+                        }
+                    }
+                    // 这条分段所有镜像都失败：终止整次分段下载，交给回退逻辑
+                    stopped.set(true)
+                    throw lastError ?: IllegalStateException("分段下载失败")
+                }
+            }
+
+            for (future in futures) {
+                while (true) {
+                    if (cancel.get()) throw InterruptedException("cancelled")
+                    try {
+                        future.get(200, TimeUnit.MILLISECONDS)
+                        break
+                    } catch (_: java.util.concurrent.TimeoutException) {
+                        // 继续等这一轮，200ms 后再检查取消
+                    } catch (e: java.util.concurrent.ExecutionException) {
+                        val cause = e.cause
+                        if (cancel.get()) throw InterruptedException("cancelled")
+                        throw (cause as? Exception) ?: IllegalStateException("分段下载失败")
+                    }
+                }
+            }
+        } catch (e: InterruptedException) {
+            stopped.set(true)
+            segCalls.forEach { runCatching { it.cancel() } }
+            parts.forEach { runCatching { it.delete() } }
+            throw InterruptedException("cancelled")
+        } catch (e: Exception) {
+            stopped.set(true)
+            segCalls.forEach { runCatching { it.cancel() } }
+            parts.forEach { runCatching { it.delete() } }
+            Log.w(TAG, "segmented download aborted: ${e.message}")
+            return null
+        } finally {
+            pool.shutdownNow()
+        }
+
+        if (cancel.get()) {
+            parts.forEach { runCatching { it.delete() } }
+            throw InterruptedException("cancelled")
+        }
+
+        // 按序拼接各段
+        val merged = File(dir, "${target.name}.merge.part")
+        runCatching { merged.delete() }
+        try {
+            FileOutputStream(merged).use { out ->
+                for (seg in segments) {
+                    val part = parts[seg.index]
+                    if (!part.exists() || part.length() != seg.length) {
+                        throw IllegalStateException("分片缺失（${seg.index}）")
+                    }
+                    FileInputStream(part).use { input -> input.copyTo(out, 32 * 1024) }
+                }
+            }
+        } catch (e: Exception) {
+            runCatching { merged.delete() }
+            parts.forEach { runCatching { it.delete() } }
+            Log.w(TAG, "segmented merge failed: ${e.message}")
+            return null
+        }
+        parts.forEach { runCatching { it.delete() } }
+        if (target.exists()) target.delete()
+        if (!merged.renameTo(target)) {
+            merged.copyTo(target, overwrite = true)
+            merged.delete()
+        }
+        if (!isAcceptableApk(target, expectedSize, expectedSha256)) {
+            val got = if (target.exists()) target.length() else -1L
+            target.delete()
+            Log.w(TAG, "segmented verify failed: got=$got expected=$expectedSize")
+            return null
+        }
+        onProgress(100)
+        return target
     }
 
     /** 清理某目标安装包上次残留的临时分片（`<name>.<index>.part`）。 */

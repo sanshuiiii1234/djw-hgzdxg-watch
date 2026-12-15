@@ -23,7 +23,7 @@
 | 分支 | `main`（唯一协作分支） |
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.duanjuwu.watch`（同 `applicationId`；2026-12-14 迁移，286 文件，576 单测通过） |
-| 当前版本 | v2.12.0 / versionCode 56（正式版）；最新预发布 v2.21.2-beta / 84 |
+| 当前版本 | v2.12.0 / versionCode 56（正式版）；最新预发布 v2.22.16-beta / 101 |
 | GitHub 账号 | `sanshuiiii1234` |
 
 ⚠️ **陷阱**：本仓库还有一个远端 `origin` = `jiabenguiyin/hongguo-watch`（v0.7.1，旧包名 `com.hongguo.watch`），那是**另一条不同的版本线，不是本项目的基线**。所有推送一律用 `mine`，**永远不要 `git push origin`**，也不要把两条线合并。
@@ -59,9 +59,9 @@ git push mine main
 
 ## 三、当前状态
 
-- **最后提交**：B 端「底栏选中高亮块恢复 + 筛选玻璃化 + 控件/金黄补齐灰化」（本轮提交，见五·B 日志）
-- **当前版本**：`2.22.15-beta` / versionCode 100（本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它）
-- **本轮特性**：用户 4 条 + AskUserQuestion 确认两处方向——底栏「也去金黄」（要恢复明显选中块但不要金胶囊）、设置页金黄「全部改灰半透明」。① 底栏：新增 `bg_top_tab_active_glass`（灰白半透明+白描边），`highlightBottomTabs`/`replayBottomTabSelection` 选中 Tab 挂该块+白字、未选透明+灰字，tabBar 整块玻璃不变；② 筛选弹窗：`HistoryFilterSheet` 独立 Dialog 从不走统一入口是真凶，show 时 window 透明+关 dim、面板加实玻璃（alphaBoost=100），抽出通用 `View.clearOpaqueBackgrounds()`，`applyFilterGlass` 三次施加，`fillChips` 重建 chip 同步挂玻璃+去金黄字；③ 个性化外观页：`PersonalizationActivity` 覆写 `onGlassApplied()` 给三档 chip+选照片/恢复/完成按钮挂 `GlassAccentDrawable`，`renderStyleChips` 字色改亮白/灰白；④ 设置页：移除 `frostedForeground=false` 覆写让 `applyFrosted`+`applyAccentControls` 生效，金黄标题/图标/开关/滑块全改灰，`glassAccentBlocks=false`/`glassMarkedBlocksOnly=true` 保留整块玻璃布局。详见 `PROJECT.md` §2.2
+- **最后提交**：B 端「更新包下载提速：4 段并行 + 双镜像同时拉」（本轮提交，见五·B 日志）
+- **当前版本**：`2.22.16-beta` / versionCode 101（本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它）
+- **本轮特性**：用户反馈「检查更新」下载只有 24 KB/s。根因是 2.21.2 的并发竞速选出线路后仍是单连接下载，镜像限速就一路慢到底。实测 ghfast.top / gh-proxy.com 均支持 Range(206)，改为：① 新增 `DownloadSegments` 纯逻辑（4 段规划 + Content-Range 校验）；② `UpdateApkInstaller.downloadSegmented` 把安装包切 4 段分摊到两条镜像同时拉，进度/速度汇总，下完拼接 + SHA-256 校验；③ 失败自动回退原竞速；④ 移除 20s 超时的 ghproxy.net。详见 `PROJECT.md` §2.2
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
   - ⚠️ 历史提交的署名仍是 `jiabenguiyin`（不改历史，避免改写已推送的提交）；从现在起新提交用新署名。
@@ -316,3 +316,4 @@ git remote set-url mine https://<TOKEN>@github.com/sanshuiiii1234/djw-hgzdxg-wat
 | B | 13:15 | 工作后 | ✅ 待复检 | 按用户 6 条反馈修完并升 2.22.13-beta：① 弹幕设置 `glassMarkedBlocksOnly=true` 只留分组大玻璃；② `LiquidGlassDrawable` 新增 `alphaBoost`，弹窗传 100（底色约 70% 不透明）提高对比度，`DetailActivity` 图片弹窗同步；③ p3 界面预览黑块根因是 `refreshPreview` 无条件 `?: GradientDrawable().apply { area.background = this }` 覆盖玻璃，玻璃风格下不再替换；④ 基类新增 `glassAccentExcludeIds`（`applyGlassChips`/`walkChip` 支持整棵子树跳过），`MainActivity` 排除 4 个底栏 Tab，选中态改亮度+加粗并在白化后 post/240ms 重放；⑤ `frostedColor` 金黄走中性灰 `0x00B8B8B8`、图标改按自身主色（`dominantColor` 4x4 渲染取色）判定、新增 `applyAccentControls` 灰化 SeekBar/SwitchCompat/CompoundButton 的 tint（保留开关两态，原 tint 记 `originalControls` 还原）；⑥ `AccountSyncActivity` 排除 `syncLocalButton` 后用 `onGlassApplied` 挂真液态玻璃。单测全过、assembleRelease 成功、签名 33:B2:1E…0D:17:60、SHA `1ba84eb5…60a711`、18,508,497 B |
 | B | 14:05 | 工作后 | ✅ 待复检 | 按用户「取消所有的相连小玻璃块，换成大的一整块」修完并升 2.22.14-beta（用户选定：仅组内相邻小块合并、播放页不动）：① `applyGlassToBlocks`/`applyGlassChips`/`walkChip` 新增 `mergeInside`，命中前先 `hasGlassAncestor()` 沿 parent 链查——祖先已是整块玻璃就不再挂、已挂的 `restoreNativeBackground()`；`tag_glass_block` 标记的分组卡片例外；② `GlassAccentDrawable` 新增 `embedded` 内嵌态（常态完全不画，只在按压/选中显形，保留点击反馈）；③ 新增兜底 `mergeGlassIntoAncestors()` 收掉子类自己 `applyGlassStyle` 挂的玻璃；④ 修还原隐患：`applyGlassStyle` 的 `tag_original_background` 记的是传入的实心卡片资源，合并时按它还原行会变实心黑块，新增 `tag_true_original_background` + `OriginalViewBackground` 记真正原本的背景（selector/ripple/null），`restoreNativeBackground()` 优先用它；⑤ 基类新增可覆写 `mergeGlassBlocks`（默认 true），`PlayerActivity` 覆写 false。单测全过、assembleRelease 成功、签名 33:B2:1E…0D:17:60、SHA `34ef4f0b…2828f4`、18,509,813 B |
 | B | 14:45 | 工作后 | ✅ 待复检 | 按用户 4 条反馈修完并升 2.22.15-beta（AskUserQuestion 确认：底栏也去金黄但要恢复明显选中块、设置页全部改灰）：① 底栏新增 `bg_top_tab_active_glass`（灰白半透明+白描边），`highlightBottomTabs`/`replayBottomTabSelection` 选中挂块+白字未选透明+灰字；② 筛选 `HistoryFilterSheet` 独立 Dialog 从不走统一入口，show 时 window 透明+关 FLAG_DIM_BEHIND、面板 `applyGlassStyle(alphaBoost=100)`，新增通用 `View.clearOpaqueBackgrounds()`、`applyFilterGlass`（同步+post+240ms），`fillChips` 重建 chip 同步 `applyGlassAccentBlock`+去金黄字（选中亮白/未选灰白）；③ `PersonalizationActivity` 覆写 `onGlassApplied()` 给三档 chip+选照片/恢复/完成按钮挂玻璃块，`renderStyleChips` 玻璃风格字色亮白/灰白；④ 移除 `SettingsActivity.frostedForeground=false` 覆写，`applyFrosted`+`applyAccentControls` 生效金黄全灰，保留 `glassAccentBlocks=false`/`glassMarkedBlocksOnly=true`。单测全过、assembleRelease 成功、签名 33:B2:1E…0D:17:60、SHA `bf4610d2…a069`、18,510,961 B |
+| B | 15:05 | 工作后 | ✅ 待复检 | 按用户「太慢了」+ 检查更新下载截图（24 KB/s）修完并升 2.22.16-beta：定位根因是 2.21.2 竞速选中线路后仍单连接下单；实测 ghfast.top/gh-proxy.com 支持 Range(206)、ghproxy.net 20s 超时；新增 `DownloadSegments`（4 段规划+Content-Range 校验，含单测）、`UpdateApkInstaller.downloadSegmented`（4 段分摊双镜像并行、汇总进度速度、拼接+SHA-256 校验、失败回退）并移除失效镜像；单测全过、assembleRelease 成功、签名 33:B2:1E…0D:17:60、SHA `05dac703…b3ddf`、18,514,197 B |
