@@ -9,9 +9,11 @@ import android.widget.EdgeEffect
 import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.recyclerview.widget.RecyclerView
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import java.util.WeakHashMap
 import kotlin.math.max
 import kotlin.math.min
@@ -54,6 +56,8 @@ object GlassForeground {
     private val originalText = WeakHashMap<TextView, TextLook>()
     private val originalImage = WeakHashMap<ImageView, ImageLook>()
     private val originalControls = WeakHashMap<View, ControlLook>()
+    /** 2.22.25-beta：转圈加载圈的原始 indeterminateTint，切回原生时精确还原。 */
+    private val originalSpinners = WeakHashMap<ProgressBar, ColorStateList?>()
 
     /** 已挂过「子项挂载即补色」的 RecyclerView，避免重复注册监听。 */
     private val hookedLists = WeakHashMap<RecyclerView, Boolean>()
@@ -402,6 +406,61 @@ object GlassForeground {
         }
     }
 
+    /**
+     * 2.22.25-beta：下拉刷新圈与各处「转圈圈」加载圈的颜色按风格切换——
+     * 原生风格保持主题原本的金黄（accent），玻璃风格改成白色半透明。
+     *
+     * 只处理两类「刷新圆圈」：
+     *  - [SwipeRefreshLayout] 的下拉刷新圈（`setColorSchemeColors`）；
+     *  - 处于 indeterminate 状态的圆形 [ProgressBar]（首页中心 loading、详情页
+     *    评论/图片 loading、加载更多 footer、收藏夹/更新页 loading 等）。
+     * 水平进度条（播放进度 / 下载进度 / 观看进度）是内容指示而非「刷新圈」，
+     * 白化后反而看不清进度，**刻意不处理**。
+     *
+     * ProgressBar 原色记在 [originalSpinners]（可为 null，表示跟随主题），切回原生时
+     * 原样放回；SwipeRefreshLayout 无公开 getter 读原 scheme，原生风格按已知配置
+     * 还原为 accent 金 + bg_elevated 底，玻璃风格按纯函数 [refreshSpinnerColor] 上白。
+     * 幂等，可在多次 apply 里反复调用。
+     */
+    fun applyProgressFeedback(root: View, white: Boolean) {
+        walk(root) { view ->
+            when {
+                view is SwipeRefreshLayout -> applySwipeRefreshSpinner(view, white)
+                view is ProgressBar && view.isIndeterminate -> applyIndeterminateSpinner(view, white)
+            }
+        }
+    }
+
+    private fun applySwipeRefreshSpinner(refresh: SwipeRefreshLayout, white: Boolean) {
+        val colors = intArrayOf(refreshSpinnerColor(white, ACCENT_GOLD))
+        refresh.setColorSchemeColors(*colors)
+        if (white) {
+            // 玻璃风格：刷新圈底也换成深色半透明，和玻璃面板一致，避免白圈挂在亮照片上读不清。
+            refresh.setProgressBackgroundColorSchemeColor(SPINNER_BG_GLASS)
+        } else {
+            refresh.setProgressBackgroundColorSchemeColor(SPINNER_BG_NATIVE)
+        }
+    }
+
+    private fun applyIndeterminateSpinner(bar: ProgressBar, white: Boolean) {
+        if (white) {
+            if (!originalSpinners.containsKey(bar)) {
+                originalSpinners[bar] = bar.indeterminateTintList
+            }
+            bar.indeterminateTintList = ColorStateList.valueOf(SPINNER_WHITE)
+        } else {
+            originalSpinners.remove(bar)?.let { bar.indeterminateTintList = it }
+        }
+    }
+
+    /** 刷新/加载圆圈纯色逻辑：玻璃=不透明白（转圈要足够清晰），原生=主题金黄。 */
+    internal fun refreshSpinnerColor(white: Boolean, nativeColor: Int): Int =
+        if (white) SPINNER_WHITE else nativeColor
+
+    private const val SPINNER_WHITE = 0xFFFFFFFF.toInt()
+    private const val SPINNER_BG_GLASS = 0x66141414
+    private const val SPINNER_BG_NATIVE = 0xFF141414.toInt()
+
     private fun applyPlainViewEdgeGlow(view: View, white: Boolean) {
         val color = edgeGlowColor(white, ACCENT_GOLD)
         if (Build.VERSION.SDK_INT >= 31) {
@@ -542,6 +601,8 @@ object GlassForeground {
                         applyFrosted(child, true, strength)
                         // 新挂载的列表行同样应用当前风格的水波纹反馈色（玻璃白 / 原生金色）。
                         applyRippleFeedback(child, PersonalGlassMode.glassEnabled)
+                        // 2.22.25-beta：列表内延迟绑定的转圈圈（如加载更多 footer）按风格上色。
+                        applyProgressFeedback(child, PersonalGlassMode.glassEnabled)
                     }
 
                     override fun onChildViewDetachedFromWindow(child: View) = Unit

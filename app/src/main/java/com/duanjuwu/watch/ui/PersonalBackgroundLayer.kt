@@ -96,6 +96,8 @@ object PersonalBackgroundLayer {
             GlassForeground.applyRippleFeedback(root, whiteFeedback)
             // 2.22.24-beta：滚动到边缘的过度滚动发光 —— 同样按风格：原生金黄、玻璃白色。
             GlassForeground.applyEdgeGlowFeedback(root, whiteFeedback)
+            // 2.22.25-beta：下拉刷新圈 / 各处转圈加载圈 —— 原生金黄、玻璃白色。
+            GlassForeground.applyProgressFeedback(root, whiteFeedback)
         }
         // 2.22.10-beta：原先只靠「已布局则立即跑 / 否则等 OnGlobalLayout」+ 一次 post，
         // 实测页面 onContentChanged 阶段常两者都不触发（root 未 layout 且监听被后续

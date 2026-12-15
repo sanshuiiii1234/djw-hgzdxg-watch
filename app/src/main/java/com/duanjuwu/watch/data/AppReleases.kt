@@ -26,6 +26,16 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.22.25-beta",
+            date = "2026-12-15",
+            headline = "下拉刷新与刷新圆圈随 UI 风格变色",
+            notes = listOf(
+                "玻璃风格下，下拉刷新圈与各处转圈加载圈改为白色；原生风格保持金黄",
+                "覆盖首页下拉刷新、中心加载圈、详情页评论/图片加载、加载更多、收藏夹/更新页等所有转圈圈",
+                "水平进度条（播放/下载/观看进度）保持原样，避免影响进度可读性",
+            ),
+        ),
+        AppRelease(
             versionName = "2.22.24-beta",
             date = "2026-12-15",
             headline = "玻璃风格滚动到边缘的反馈改白色",

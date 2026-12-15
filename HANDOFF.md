@@ -23,7 +23,7 @@
 | 分支 | `main`（唯一协作分支） |
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.duanjuwu.watch`（同 `applicationId`；2026-12-14 迁移，286 文件，576 单测通过） |
-| 当前版本 | v2.12.0 / versionCode 56（正式版）；最新预发布 v2.22.24-beta / 109 |
+| 当前版本 | v2.12.0 / versionCode 56（正式版）；最新预发布 v2.22.25-beta / 110 |
 | GitHub 账号 | `sanshuiiii1234` |
 
 ⚠️ **陷阱**：本仓库还有一个远端 `origin` = `jiabenguiyin/hongguo-watch`（v0.7.1，旧包名 `com.hongguo.watch`），那是**另一条不同的版本线，不是本项目的基线**。所有推送一律用 `mine`，**永远不要 `git push origin`**，也不要把两条线合并。
@@ -59,9 +59,9 @@ git push mine main
 
 ## 三、当前状态
 
-- **最后提交**：B 端「玻璃风格滚动边缘反馈改白」（本轮提交，见五·B 日志）
-- **当前版本**：`2.22.24-beta` / versionCode 109（本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它）
-- **本轮特性**：用户反馈玻璃 UI 下把列表拉到边缘的反馈特效应为白色（实为金黄）。根因：2.22.19 曾在主题写死白色 `colorEdgeEffect`，2.22.21 撤回后只补了点击水波纹 `applyRippleFeedback` 的按风格切换，漏掉滚动边缘发光。修复：`GlassForeground.applyEdgeGlowFeedback(root, white)` 遍历视图树——普通 View（ScrollView 等）API 31+ 反射调 `setEdgeEffectColor`、低版本反射给已创建 glow `setColor`；RecyclerView 用自定义 `EdgeEffectFactory` 给懒创建 glow 上色 + 反射补已存在的。目标色纯函数 `edgeGlowColor`：玻璃 `#40FFFFFF`、原生 accent 金；同步接入弹窗。详见 `PROJECT.md` §2.2
+- **最后提交**：B 端「下拉刷新与刷新圆圈随 UI 风格变色」（本轮提交，见五·B 日志）
+- **当前版本**：`2.22.25-beta` / versionCode 110（本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它）
+- **本轮特性**：用户反馈「下拉刷新以及各个位置刷新的圆圈也要随 UI 变化」。此前下拉刷新圈（`setColorSchemeResources(accent)`）与所有 indeterminate 圆形 `ProgressBar` 都写死金黄。修复：新增 `GlassForeground.applyProgressFeedback(root, white)`——`SwipeRefreshLayout` 用纯函数 `refreshSpinnerColor` 上色（玻璃=不透明白 + 深玻璃底、原生=accent 金 + `#141414` 底）；indeterminate 圆形 `ProgressBar` 用 `setIndeterminateTintList` 上白，原 tint 记在 `originalSpinners` 精确还原；水平进度条刻意不处理。接入 `applyForegroundWhenReady`、列表新挂载子项 hook、弹窗。详见 `PROJECT.md` §2.2
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
   - ⚠️ 历史提交的署名仍是 `jiabenguiyin`（不改历史，避免改写已推送的提交）；从现在起新提交用新署名。
@@ -325,3 +325,4 @@ git remote set-url mine https://<TOKEN>@github.com/sanshuiiii1234/djw-hgzdxg-wat
 | B | 16:36 | 工作后 | ✅ 待复检 | 按用户「完成按键消失」「玻璃 ui 反馈要是白色」修完并升 2.22.22-beta：① applyGlassChips 增加 bg is GlassAccentDrawable 分支，切回原生时调用 applyGlassAccentBlock 还原玻璃强调块（完成按钮/chips/按钮恢复）；② applyRippleFeedback 改为玻璃态替换自建白色 RippleDrawable（#40FFFFFF），原 Drawable 记 tag，原生态放回金黄；③ SettingsActivity onGlassApplied 给返回键挂玻璃强调块，按压反馈去金黄。单测全过、assembleRelease 成功、签名 33:B2:1E…0D:17:60、SHA `69047a19…479f`、18,516,589 B |
 | B | 17:18 | 工作后 | ✅ 待复检 | 按用户「搜索键怎么变回去了」修完并升 2.22.23-beta：定位根因是 2.22.22 的 applyRippleSlot saved!=null 分支在 applyForegroundWhenReady 四次施加中把搜索键 GlassAccentDrawable 覆盖回原生金黄水波纹；新增纯函数 shouldYieldRippleToGlass（强调块/非水波纹槽位放手+清旧标记，普通控件照常白化/还原）+ 4 条单测。单测全过、assembleRelease 成功、签名 33:B2:1E…0D:17:60、SHA `39c5e9fa…efb8f9`、18,516,761 B；交付 `/workspace/短剧屋-2.22.23-beta-修复搜索键变回金黄.apk` |
 | B | 18:35 | 工作后 | ✅ 待复检 | 按用户「玻璃 ui 下拉到边缘反馈应白色」+ 录屏修完并升 2.22.24-beta：根因是 2.22.21 撤回主题白色 colorEdgeEffect 后只补了点击水波纹按风格切换、漏掉滚动边缘发光。新增 GlassForeground.applyEdgeGlowFeedback：普通 View（ScrollView 等）API 31+ 反射调 setEdgeEffectColor、低版本反射给已创建 glow setColor；RecyclerView 用自定义 EdgeEffectFactory + 反射补已存在 glow；纯函数 edgeGlowColor 玻璃 #40FFFFFF/原生 accent 金，接入 PersonalBackgroundLayer 与弹窗，新增单测。单测全过、assembleRelease 成功、签名 33:B2:1E…0D:17:60、SHA `e3b64f80…4d1f2e`、18,517,329 B；交付 `/workspace/短剧屋-2.22.24-beta-玻璃滚动边缘反馈改白.apk` |
+| B | 20:15 | 工作后 | ✅ 待复检 | 按用户「下拉刷新以及各个位置刷新的圆圈也要随 UI 变化」修完并升 2.22.25-beta：此前 SwipeRefreshLayout（setColorSchemeResources(accent)）与所有 indeterminate 圆形 ProgressBar 写死金黄。新增 GlassForeground.applyProgressFeedback——SwipeRefreshLayout 用纯函数 refreshSpinnerColor（玻璃不透明白 + 深玻璃底、原生 accent 金 + #141414 底）；indeterminate 圆形 ProgressBar 用 setIndeterminateTintList 上白、原 tint 记 originalSpinners 精确还原；水平进度条刻意不动。接入 applyForegroundWhenReady/新挂载子项 hook/弹窗，新增单测。单测全过、assembleRelease 成功、签名 33:B2:1E…0D:17:60、SHA `0250e1b5…f9399a`、18,518,037 B；交付 `/workspace/短剧屋-2.22.25-beta-刷新圆圈随UI变色.apk` |

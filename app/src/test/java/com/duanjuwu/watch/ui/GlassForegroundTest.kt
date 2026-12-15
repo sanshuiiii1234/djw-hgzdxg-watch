@@ -186,4 +186,17 @@ class GlassForegroundTest {
         // 原生：原样返回金黄主题色。
         assertEquals(accentGold, native)
     }
+
+    @Test
+    fun refreshSpinnerIsWhiteInGlassAndGoldInNative() {
+        // 2.22.25-beta：下拉刷新圈 / 转圈加载圈，玻璃风格改不透明白（转圈需清晰），
+        // 原生风格还原为金黄主题色。用户反馈"下拉刷新和各个位置的刷新圆圈也要随 UI 变"。
+        val accentGold = 0xFFFFC93C.toInt()
+        val glass = GlassForeground.refreshSpinnerColor(true, accentGold)
+        val native = GlassForeground.refreshSpinnerColor(false, accentGold)
+        // 玻璃：不透明白。
+        assertEquals(0xFFFFFFFF.toInt(), glass)
+        // 原生：原样返回金黄主题色。
+        assertEquals(accentGold, native)
+    }
 }
