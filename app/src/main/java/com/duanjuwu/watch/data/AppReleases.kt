@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.22.17-beta",
+            date = "2026-12-15",
+            headline = "修复底栏图标消失，删除相连小块玻璃只保留整块大玻璃",
+            notes = listOf(
+                "底栏四个 Tab 图标消失根因：前景取主色时把图标 Drawable 缩到 4×4 后没有真正恢复（getBounds 返回的是内部可变 Rect），修复后图标恢复显示并保持灰白半透明",
+                "更新日志等列表行不再每行各成一块小玻璃：selectableItemBackground 的水波纹白色 mask 被误当成卡片实色，现整体跳过水波纹背景",
+                "高度较小的自动玻璃块（单行卡片、账号入口、继续播放、我的页三宫格胶囊等）直接去掉玻璃回归透明，只保留大头像卡、分组卡片等大块玻璃；显示设置页的界面预览面板豁免保留",
+                "切回原生风格时仍按记录的真正原背景精确还原，不影响已有玻璃与灰化效果",
+            ),
+        ),
+        AppRelease(
             versionName = "2.22.16-beta",
             date = "2026-12-15",
             headline = "更新包下载提速：4 段并行 + 双镜像同时拉，速度叠加",

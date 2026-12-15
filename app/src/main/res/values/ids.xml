@@ -8,4 +8,6 @@
     <item name="tag_original_tint" type="id" />
     <item name="tag_chip_list_hooked" type="id" />
     <item name="tag_true_original_background" type="id" />
+    <item name="tag_auto_glass_block" type="id" />
+    <item name="tag_glass_stripped" type="id" />
 </resources>

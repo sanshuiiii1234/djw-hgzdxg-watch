@@ -238,7 +238,9 @@ object GlassForeground {
             size, size, android.graphics.Bitmap.Config.ARGB_8888,
         )
         val canvas = android.graphics.Canvas(bitmap)
-        val saved = drawable.bounds
+        // getBounds() 返回的是 Drawable 内部那个可变 Rect（不是拷贝）——必须先复制保存，
+        // 否则 setBounds(0,0,4,4) 会把保存值一起改掉，恢复后图标永远只剩 4×4 像素（看不见）。
+        val saved = android.graphics.Rect(drawable.bounds)
         drawable.setBounds(0, 0, size, size)
         drawable.draw(canvas)
         drawable.bounds = saved
