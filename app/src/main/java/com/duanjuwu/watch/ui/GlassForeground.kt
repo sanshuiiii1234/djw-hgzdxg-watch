@@ -375,14 +375,38 @@ object GlassForeground {
 
     private class OriginalRipple(val original: android.graphics.drawable.Drawable?, val glass: android.graphics.drawable.Drawable?)
 
+    /**
+     * 2.22.23-beta 纯函数：玻璃强调块已接管的 View，水波纹反馈必须放手。
+     *
+     * [accentTagged]：该 View 已由 applyGlassAccentBlock 挂过强调玻璃（首页「搜索」按钮、
+     * 完成键、chip 等；切回原生后标记仍保留），其背景/按压反馈由玻璃强调块自行管理。
+     * [slotIsRipple]：当前背景/前景是否仍是 RippleDrawable。
+     *
+     * 返回 true 表示本次 applyRippleSlot 不得接管该槽位（并清掉可能残留的旧 ripple 标记）。
+     * 2.22.22 的回归正是漏掉了这条判断：saved != null 时无条件把背景写回 saved.glass，
+     * 而 applyForegroundWhenReady 有同步/布局/post/240ms 四次施加，晚到的那次会把搜索按钮
+     * 已挂好的 GlassAccentDrawable 覆盖回原生水波纹（金黄 tint 仍在），于是「搜索键变回去了」。
+     *
+     * [white]：玻璃风格才让位给强调块；原生风格仍要把之前替换的水波纹原样还原，故不因
+     * accentTagged 放手。槽位已非 RippleDrawable（玻璃强调块/面板）时两种风格都必须放手。
+     */
+    internal fun shouldYieldRippleToGlass(accentTagged: Boolean, slotIsRipple: Boolean, white: Boolean): Boolean =
+        !slotIsRipple || (white && accentTagged)
+
     private fun applyRippleSlot(view: View, foreground: Boolean, white: Boolean) {
         val tagKey = if (foreground) com.duanjuwu.watch.R.id.tag_ripple_original_fg
         else com.duanjuwu.watch.R.id.tag_ripple_original_bg
         val slot = if (foreground) view.foreground else view.background
         val saved = view.getTag(tagKey) as? OriginalRipple
+        // 强调玻璃块 / 已被换成非水波纹的槽位：绝不再写回，清掉旧标记后放手。
+        val accentTagged = view.getTag(com.duanjuwu.watch.R.id.tag_original_accent_bg) != null
+        if (shouldYieldRippleToGlass(accentTagged, slot is android.graphics.drawable.RippleDrawable, white)) {
+            if (saved != null) view.setTag(tagKey, null)
+            return
+        }
         if (white) {
             if (saved != null) {
-                // 已经换过：确保仍是我们的白色水波纹（别的逻辑没把它改掉）
+                // 已经换过：仅当槽位仍是我们自己的白色水波纹时确保颜色；否则放手不覆盖。
                 if (slot !== saved.glass) {
                     if (foreground) view.foreground = saved.glass else view.background = saved.glass
                 }

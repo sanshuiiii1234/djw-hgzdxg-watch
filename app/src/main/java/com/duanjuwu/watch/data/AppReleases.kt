@@ -26,6 +26,15 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.22.23-beta",
+            date = "2026-12-15",
+            headline = "修复搜索按钮变回实心金黄",
+            notes = listOf(
+                "修复透明玻璃风格下首页「搜索」按钮又变回实心金黄：点击反馈的白色水波纹替换此前会在多次施加时把按钮已挂好的玻璃强调背景误覆盖回原生水波纹（金黄 tint 仍在），现在强调玻璃块与面板一律不再被水波纹反馈接管，玻璃按钮保持通透",
+                "普通可点控件（列表行、设置项等）玻璃风格下仍是半透明白色水波纹反馈、原生风格仍是金黄，切风格还原不受影响",
+            ),
+        ),
+        AppRelease(
             versionName = "2.22.22-beta",
             date = "2026-12-15",
             headline = "修复切回原生控消失、玻璃风格点击反馈改白色",

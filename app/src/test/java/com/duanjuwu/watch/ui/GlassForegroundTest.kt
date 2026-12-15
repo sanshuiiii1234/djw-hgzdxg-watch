@@ -120,4 +120,54 @@ class GlassForegroundTest {
         // 否则会把视频渐变遮罩 / 无背景的 View 误判成需要玻璃化的实心块。
         assertEquals(emptyList<Int>(), solidFillColors(null))
     }
+
+    @Test
+    fun rippleFeedbackYieldsToGlassAccentBlock() {
+        // 2.22.23-beta 回归：首页「搜索」按钮打过强调玻璃标记后，玻璃风格的水波纹反馈
+        // 必须放手，不能把已挂好的 GlassAccentDrawable 又写回原生水波纹（否则按钮变回金黄）。
+        val yield = GlassForeground.shouldYieldRippleToGlass(
+            accentTagged = true, slotIsRipple = false, white = true,
+        )
+        assertEquals(true, yield)
+    }
+
+    @Test
+    fun rippleFeedbackYieldsWhenSlotIsNotRippleInEitherStyle() {
+        // 槽位已非 RippleDrawable（玻璃强调块/面板）时，两种风格都不得写回。
+        assertEquals(
+            true,
+            GlassForeground.shouldYieldRippleToGlass(
+                accentTagged = false, slotIsRipple = false, white = true,
+            ),
+        )
+        assertEquals(
+            true,
+            GlassForeground.shouldYieldRippleToGlass(
+                accentTagged = false, slotIsRipple = false, white = false,
+            ),
+        )
+    }
+
+    @Test
+    fun rippleFeedbackStillRestoresNativeRippleForAccentBlock() {
+        // 原生风格下，打过强调标记但槽位已是原生 RippleDrawable 时仍要照常还原金黄水波纹，
+        // 不能因 accentTagged 放手（否则原生反馈丢失）。
+        assertEquals(
+            false,
+            GlassForeground.shouldYieldRippleToGlass(
+                accentTagged = true, slotIsRipple = true, white = false,
+            ),
+        )
+    }
+
+    @Test
+    fun rippleFeedbackTakesPlainRippleInGlassStyle() {
+        // 普通可点控件（非强调块）在玻璃风格下仍要接管成白色水波纹。
+        assertEquals(
+            false,
+            GlassForeground.shouldYieldRippleToGlass(
+                accentTagged = false, slotIsRipple = true, white = true,
+            ),
+        )
+    }
 }
