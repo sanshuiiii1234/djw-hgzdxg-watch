@@ -116,6 +116,10 @@ class EpisodeAdapter(
                 }
             }
 
+            // 2.22.8-beta：玻璃风格下把选集格的金黄/深灰实心 selector 转成半透明灰，
+            // 透出后面画面、又不丢选中态层级；原生风格还原原 selector。
+            binding.episodeNumber.applyGlassChipTint()
+
             when (cache) {
                 EpisodeCacheUi.READY -> {
                     binding.episodeStatus.visibility = View.VISIBLE

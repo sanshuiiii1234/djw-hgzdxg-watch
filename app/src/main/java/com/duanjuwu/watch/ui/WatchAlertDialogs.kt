@@ -70,17 +70,57 @@ object WatchAlertDialogs {
      * 玻璃弹窗：递归清掉 decorView 内部「容器」的实色背景，让 decorView 的玻璃透出后面画面。
      * 只处理 ViewGroup（实色面板一定是容器），且不碰 decorView 自身（它已是玻璃）与
      * TextView/ImageView 等叶子（保留各自文字/图标色）。ListView 行背景是 selector，不受影响。
+     *
+     * 2.22.8-beta 修复「弹窗仍实心」：旧实现只清 ColorDrawable，但 MaterialComponents 的
+     * 内容面板背景来自 ?attr/colorBackground（@color/bg_elevated 经主题包装后常是
+     * GradientDrawable / InsetDrawable / LayerDrawable），一律漏掉 → 弹窗实心黑盖住玻璃。
+     * 现在改用 [isOpaquePanelBackground] 判定任意实色 Drawable，包裹层递归拆开判断。
      */
     private fun clearOpaquePanelBackgrounds(view: View) {
         if (view !is ViewGroup) return
         val bg = view.background
-        if (bg is android.graphics.drawable.ColorDrawable &&
-            bg.color != android.graphics.Color.TRANSPARENT
-        ) {
+        if (bg != null && isOpaquePanelBackground(bg)) {
             view.background = null
         }
         for (i in 0 until view.childCount) {
             clearOpaquePanelBackgrounds(view.getChildAt(i))
+        }
+    }
+
+    /**
+     * 判断一个 Drawable 是否是「盖住玻璃的实色面板背景」。纯逻辑、可 JVM 单测的部分抽到
+     * [opaquePanelAlpha]：取该 Drawable 在默认状态下的实色填充 alpha，0 表示不该清。
+     *
+     * 保守策略：只清已知类型的非透明填充；selector（StateListDrawable / RippleDrawable）
+     * 是列表行/按钮的点击态，保留；玻璃自身更是保留。
+     */
+    private fun isOpaquePanelBackground(d: android.graphics.drawable.Drawable): Boolean {
+        if (d is LiquidGlassDrawable) return false
+        if (d is android.graphics.drawable.StateListDrawable ||
+            d is android.graphics.drawable.RippleDrawable
+        ) return false
+        return opaquePanelAlpha(d) > 0
+    }
+
+    /**
+     * 取 Drawable 默认态的实色填充 alpha（0..255），供 [isOpaquePanelBackground] 使用。
+     * 递归拆 Inset/Layer；ColorDrawable 取 color alpha；GradientDrawable 视为不透明实色
+     * （弹窗面板的 shape solid）；其余未知类型保守返回 0（不清，避免误伤）。
+     */
+    internal fun opaquePanelAlpha(d: android.graphics.drawable.Drawable?): Int {
+        if (d == null) return 0
+        return when (d) {
+            is android.graphics.drawable.ColorDrawable -> (d.color ushr 24) and 0xFF
+            is android.graphics.drawable.InsetDrawable -> opaquePanelAlpha(d.drawable)
+            is android.graphics.drawable.LayerDrawable -> {
+                var maxAlpha = 0
+                for (i in 0 until d.numberOfLayers) {
+                    maxAlpha = maxOf(maxAlpha, opaquePanelAlpha(d.getDrawable(i)))
+                }
+                maxAlpha
+            }
+            is android.graphics.drawable.GradientDrawable -> 0xFF // shape solid 面板
+            else -> 0
         }
     }
 

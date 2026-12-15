@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.22.8-beta",
+            date = "2026-12-15",
+            headline = "金黄图标文字改半透明灰；设置弹窗与播放页选项块补齐玻璃覆盖",
+            notes = listOf(
+                "纠正强调色方向：玻璃风格下金黄色图标与文字统一改成半透明中性灰，按原色明度映射灰阶，不再保留扎眼的金黄",
+                "修复设置页字体大小/解码方式/画质/播放线路等弹窗仍是实心黑：内容面板的 GradientDrawable/InsetDrawable/LayerDrawable 实色背景现在会被彻底清除，玻璃透出后面画面",
+                "播放页选集格、清晰度档、倍速档、画面档、更多选项行改成半透明灰玻璃块，透出画面同时保留选中态层级；选集格随 RecyclerView 滚动自动补色",
+                "弹窗内的列表文字与单选圈同步走半透明灰前景，原生风格完整还原原样",
+            ),
+        ),
+        AppRelease(
             versionName = "2.22.7-beta",
             date = "2026-12-15",
             headline = "播放页控件也渲染液态玻璃；照片背景加兜底自愈",

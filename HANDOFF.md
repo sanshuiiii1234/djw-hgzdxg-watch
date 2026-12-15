@@ -59,9 +59,9 @@ git push mine main
 
 ## 三、当前状态
 
-- **最后提交**：A 端「修复个性化照片背景不显示」（本轮提交，见五·C 日志）；此前 A 端 `v2.21.0-beta` 个性化外观、B 端 `v2.20.0-beta` 液态玻璃样张
-- **当前版本**：`2.22.7-beta` / versionCode 92（本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它）
-- **本轮特性**：修复「已启用照片背景但页面仍纯黑」——根因是 `PersonalBackgroundLayer.install` 把照片铺在 window 背景，被页面根布局 `@color/bg` + `PageAnim.ensureOpaque` 给 content 容器填的 `@color/bg` + `mineContent` 不透明底三层盖住；改为铺在 `android.R.id.content` 内容容器层 + 页面根布局临时置透明（原背景可还原）+ 三套 `activity_main` 去掉 `mineContent` 底色。详见 `PROJECT.md` §2.2·C
+- **最后提交**：B 端「金黄转半透明灰 + 设置弹窗与播放页选项块玻璃补齐」（本轮提交，见五·B 日志）
+- **当前版本**：`2.22.8-beta` / versionCode 93（本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它）
+- **本轮特性**：用户纠偏——玻璃下金黄图标文字要「半透明灰」不是保留色相（推翻 2.22.5）。① `frostedColor` 按感知亮度把金黄映射到中性半透明灰，compound 图标跟随；② 设置页 `setSingleChoiceItems` 弹窗仍实心的根因是 `clearOpaquePanelBackgrounds` 只清 ColorDrawable、漏了 MaterialComponents 的 GradientDrawable/Inset/Layer 面板背景，改 `opaquePanelAlpha` 递归拆包裹层；③ 播放页选集格/清晰度/倍速/画面/更多选项块用 `applyGlassChips`+`backgroundTintList`（选中偏亮灰、未选中更通透）改半透明灰玻璃。详见 `PROJECT.md` §2.2
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
   - ⚠️ 历史提交的署名仍是 `jiabenguiyin`（不改历史，避免改写已推送的提交）；从现在起新提交用新署名。
@@ -308,3 +308,4 @@ git remote set-url mine https://<TOKEN>@github.com/sanshuiiii1234/djw-hgzdxg-wat
 | B | 08:40 | 工作后 | ✅ 待复检 | 按用户录屏两点反馈修完并升 2.22.5-beta：① **黄色图标/文字变灰违和**——`frostedColor` 之前把所有颜色 RGB 抹成纯白，金黄强调色（accent #FFC93C）被染成灰白；改为按色度判定（max-min≥40）保留强调色原 RGB、只按强度调 alpha，中性色才映射白半透明；底栏选中态金色 compound 图标改为跟随文字原色（不再恒染白），新增 `accentColorKeepsItsHue` 等单测；② **弹窗仍未覆盖**——2.22.4 给 dialog decorView 挂玻璃但 MaterialComponents 内容容器自带实色背景盖住它，改为 show 后 post 递归 `clearOpaquePanelBackgrounds` 清掉内部容器实色（只动 ViewGroup），玻璃真正透出；597 单测 0 失败、`assembleRelease` 成功、签名 33:B2:1E…0D:17:60、SHA `4cba7ec6…a4c5cada`、18,499,677 B |
 | B | 08:45 | 工作后 | ✅ 待复检 | 按用户反馈修完并升 2.22.6-beta：原生切玻璃后照片背景不立即启用——`importPhoto` 先 invalidate，`saveAndFinish` 从空 snapshot 读到 path=""/bitmap=null 写回缓存，返回页面 hasPhoto=false 不铺，须重启才恢复；改为个性化页持有真实 currentBitmap/currentPath，选图/切风格/保存直接 update（不兜 snapshot、不 invalidate），snapshot 的 bitmap 改用快照自身 style 判断避免吞图，原生期间也持有已解码照片切玻璃即时铺出；单测全过、`assembleRelease` 成功、签名 33:B2:1E…0D:17:60、SHA `8bc68c93…721b0dbf1`、18,500,113 B |
 | B | 08:55 | 工作后 | ✅ 待复检 | 按用户两点反馈修完并升 2.22.7-beta：① **播放页控件未渲染**——顶栏返回/画质/弹幕/评论/更多、中区锁定/倍速、底栏选集/全屏/旋转、刷剧返回/更多逐个 applyGlassStyle（各自原背景还原），黄色按钮/渐变遮罩/侧边meter刻意不染；② **背景仍没铺**——加兜底自愈：Snapshot.wantsPhoto（玻璃+path非空）为真但 bitmap null 时，applyLookSnapshot 同步 ensureBitmap 补解码回填，首帧必铺；单测全过（新增3条Snapshot测试）、assembleRelease 成功、签名33:B2:1E…0D:17:60、SHA `e6c2eead…3f860f`、18,500,669 B |
+| B | 09:40 | 工作后 | ✅ 待复检 | 按用户两点纠偏修完并升 2.22.8-beta：① **金黄方向反了**——用户明确「是把金黄图标改半透明灰、不是保留色相」（推翻 2.22.5），`frostedColor` 用感知亮度把金黄映射到中性半透明灰 [0x96,0xC4]/alpha≤0xE6，compound 图标跟随文字一起灰；② **图片/视频页面没玻璃覆盖**——设置页 setSingleChoiceItems 弹窗仍实心黑，根因 `clearOpaquePanelBackgrounds` 只清 ColorDrawable、漏 MaterialComponents 的 Gradient/Inset/Layer 面板背景，改 `opaquePanelAlpha` 递归拆包裹层；播放页选集格/清晰度/倍速/画面/更多选项块用 `applyGlassChips`+`backgroundTintList` 改半透明灰玻璃（选中偏亮、未选中通透，保留层级），选集格 EpisodeAdapter.bind 逐格染 + RV 挂载兜底；单测全过（新增 glassChipColor 半透明灰测试 + 改 accent 单测）、assembleRelease 成功、签名 33:B2:1E…0D:17:60、SHA `73a8f86e…70d`、18,502,377 B |

@@ -747,9 +747,13 @@ class PlayerActivity : WatchDisplayActivity() {
      * [applyGlassStyle]，保证原生风格能精确还原（遍历统一首资源会把不同形状还原错）。
      *
      * 刻意不挂：
-     *  - 播放大圆（bg_play_accent）、画质 chip（bg_quality_chip）：黄色强调色，染玻璃会丢失刚修好的保留色相；
+     *  - 播放大圆（bg_play_accent）、进度条：核心播放控件，保留原样避免弱化操作焦点；
+     *    其上的金黄图标文字由 GlassForeground 统一转半透明灰（2.22.8-beta）；
      *  - 顶栏/底栏渐变遮罩（bg_control_bar_top/bottom）：用来压暗视频保证文字可读，染玻璃会让视频泛白看不清；
      *  - 侧边亮度/音量条（bg_side_meter）：细长进度条，玻璃无意义。
+     *
+     * 注意：面板内部的清晰度/选集等「选项块」由 [applyGlassChipsOnSheets] 单独染成半透明灰，
+     * 不在这里处理。
      */
     private fun applyGlassControls() {
         if (!::binding.isInitialized) return
@@ -797,10 +801,30 @@ class PlayerActivity : WatchDisplayActivity() {
             binding.commentsSheet,
         )
         sheets.forEach { it.applyGlassStyle(8f, R.drawable.bg_panel) }
+        // 2.22.8-beta：面板内部的选项块（清晰度/倍速/画面/更多行、选集格）原本是
+        // 金黄/深灰实心 selector。玻璃风格统一改成半透明灰，透出后面的画面；原生还原。
+        applyGlassChipsOnSheets()
         // 遮罩在玻璃风格下减淡，让面板真正透出后面的画面。
         binding.sheetScrim.setBackgroundColor(
             if (PersonalGlassMode.glassEnabled) 0x66000000.toInt() else 0x99000000.toInt(),
         )
+    }
+
+    /** 给播放页 sheet 内的选项块挂半透明灰玻璃染色（含动态 RecyclerView 子项兜底）。 */
+    private fun applyGlassChipsOnSheets() {
+        val chipResources = listOf(
+            R.drawable.bg_quality_chip,
+            R.drawable.bg_episode_cell,
+            R.drawable.bg_control_button,
+            R.drawable.bg_lock_chip,
+        )
+        listOf(
+            binding.qualitySheet,
+            binding.speedSheet,
+            binding.moreSheet,
+            binding.aspectSheet,
+            binding.episodesSheet,
+        ).forEach { it.applyGlassChips(chipResources) }
     }
 
     /**

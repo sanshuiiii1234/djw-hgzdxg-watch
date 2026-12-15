@@ -4,4 +4,6 @@
     <item name="tag_motion_runner" type="id" />
     <item name="tag_press_feedback" type="id" />
     <item name="tag_original_background" type="id" />
+    <item name="tag_original_tint" type="id" />
+    <item name="tag_chip_list_hooked" type="id" />
 </resources>

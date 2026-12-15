@@ -411,3 +411,101 @@ fun View.applyGlassToBlocks(blockRes: List<Int>, radiusDp: Float) {
     }
     walk(this)
 }
+
+/**
+ * 玻璃风格下「选项块」（选集格 / 清晰度档 / 倍速档 / 画面档）的半透明灰染色。
+ *
+ * 2.22.8-beta：这些块原本是 selector（选中态金黄 #FFC93C 实心、未选中深灰 #1C1C1E），
+ * 用户反馈两点：① 金黄色太扎眼要改成半透明灰；② 页面没有透明玻璃覆盖、看不到后面画面。
+ * 因此玻璃模式下：
+ *  - 选中态 → 偏亮的半透明灰玻璃（GG_GLASS_SELECTED），既和未选中拉开层级，又不再是金黄；
+ *  - 未选中 → 更通透的半透明灰玻璃（GG_GLASS_NORMAL），能透出后面的画面。
+ * 原生风格还原原 selector（保留金黄强调）。用 backgroundTintList 覆盖 selector 的
+ * 实色填充，配合 alpha < 0xFF 让玻璃面板透出；圆角由原 selector shape 提供。
+ *
+ * 颜色由纯函数 [glassChipColor] 计算，便于 JVM 单测。
+ */
+private val GG_GLASS_SELECTED: Int get() = glassChipColor(true)
+private val GG_GLASS_NORMAL: Int get() = glassChipColor(false)
+
+/** 选项块半透明灰：selected 更亮（alpha 更高、灰阶更浅），normal 更通透。纯函数。 */
+internal fun glassChipColor(selected: Boolean): Int {
+    val gray = if (selected) 0xB8 else 0x78
+    val alpha = if (selected) 0xE0 else 0x99
+    return (alpha shl 24) or (gray shl 16) or (gray shl 8) or gray
+}
+
+private val glassChipTintList: android.content.res.ColorStateList by lazy {
+    val states = arrayOf(
+        intArrayOf(android.R.attr.state_selected),
+        intArrayOf(android.R.attr.state_pressed),
+        IntArray(0),
+    )
+    val selected = glassChipColor(true)
+    val pressed = glassChipColor(true)
+    val normal = glassChipColor(false)
+    android.content.res.ColorStateList(states, intArrayOf(selected, pressed, normal))
+}
+
+/** 记忆选项块染色前的原 tintList；用包装对象区分「未处理」与「原值为 null」。 */
+private class OriginalChipTint(val tint: android.content.res.ColorStateList?)
+
+/**
+ * 给单个「选项块」按当前风格挂/还原半透明灰染色。幂等。
+ * 用 [R.id.tag_original_tint] 记住原 tintList，关闭时精确还原。
+ */
+fun View.applyGlassChipTint() {
+    val tagKey = R.id.tag_original_tint
+    if (PersonalGlassMode.glassEnabled) {
+        if (getTag(tagKey) == null) setTag(tagKey, OriginalChipTint(backgroundTintList))
+        backgroundTintList = glassChipTintList
+    } else {
+        val marker = getTag(tagKey) as? OriginalChipTint ?: return
+        backgroundTintList = marker.tint
+        setTag(tagKey, null)
+    }
+}
+
+/**
+ * 递归给一棵视图树里所有「选项块」挂玻璃染色：按原始背景 constantState 匹配
+ * [chipRes]（如 bg_quality_chip / bg_episode_cell / bg_control_button），命中即染色。
+ * RecyclerView 会额外挂子项挂载监听，滚动出来的新档位同样生效。
+ */
+fun View.applyGlassChips(chipRes: List<Int>) {
+    if (chipRes.isEmpty()) return
+    val targets = chipRes.mapNotNull { res ->
+        androidx.core.content.ContextCompat.getDrawable(context, res)?.constantState
+    }.toSet()
+    if (targets.isEmpty()) return
+    fun applyTo(v: View) {
+        val bg = v.background
+        if (bg != null && bg.constantState != null && bg.constantState in targets) {
+            v.applyGlassChipTint()
+        }
+        if (v is androidx.recyclerview.widget.RecyclerView) {
+            if (v.getTag(R.id.tag_chip_list_hooked) != true) {
+                v.setTag(R.id.tag_chip_list_hooked, true)
+                v.addOnChildAttachStateChangeListener(
+                    object : androidx.recyclerview.widget.RecyclerView.OnChildAttachStateChangeListener {
+                        override fun onChildViewAttachedToWindow(child: View) {
+                            walkChip(child, targets) { it.applyGlassChipTint() }
+                        }
+                        override fun onChildViewDetachedFromWindow(child: View) = Unit
+                    },
+                )
+            }
+        }
+        if (v is android.view.ViewGroup) {
+            for (i in 0 until v.childCount) applyTo(v.getChildAt(i))
+        }
+    }
+    applyTo(this)
+}
+
+private fun walkChip(v: View, targets: Set<android.graphics.drawable.Drawable.ConstantState>, act: (View) -> Unit) {
+    val bg = v.background
+    if (bg != null && bg.constantState != null && bg.constantState in targets) act(v)
+    if (v is android.view.ViewGroup) {
+        for (i in 0 until v.childCount) walkChip(v.getChildAt(i), targets, act)
+    }
+}
