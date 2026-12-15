@@ -665,13 +665,6 @@ class MainActivity : WatchDisplayActivity() {
         binding.mineGridRow.applyGlassStyle(24f, R.drawable.bg_mine_seg_bar)
         // 库页分段条同样是实心面板。
         binding.librarySegmentRow.applyGlassStyle(8f, R.drawable.bg_panel)
-        // 2.22.17-beta：我的页三宫格胶囊（约 46dp）与上方卡片是相连的小玻璃块，
-        // 按「只保留大块的」统一删除，只留顶部大头像卡这一整块玻璃。
-        if (PersonalGlassMode.glassEnabled) {
-            binding.mineGridRow.stripGlassBlockToTransparent()
-        } else {
-            binding.mineGridRow.setTag(R.id.tag_glass_stripped, null)
-        }
         // 头图横卡在 RecyclerView 里，单独刷新它，保持滚动位置不变。
         if (::adapter.isInitialized) adapter.refreshGlassStyle()
     }

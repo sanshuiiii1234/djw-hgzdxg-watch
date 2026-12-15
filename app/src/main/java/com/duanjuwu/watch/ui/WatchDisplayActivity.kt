@@ -153,14 +153,6 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
     protected open val mergeGlassBlocks: Boolean = true
 
     /**
-     * 2.22.17-beta：「删除相连小玻璃块」时豁免的 id。
-     *
-     * 默认空集：高度 < 84dp 的自动玻璃块会被去掉玻璃（回归透明），只保留大块。
-     * 个别页面里「本身矮但属于主要面板」的块（如显示设置页的界面预览）在此排除。
-     */
-    protected open val smallGlassKeepIds: Set<Int> = emptySet()
-
-    /**
      * 页面里所有「卡片/面板类」实心背景跟随当前风格挂玻璃。
      * 卡片背景多写在 style 里、没有 id，逐个绑定太碎，交给遍历按背景资源统一处理。
      *
@@ -215,12 +207,6 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
             root.mergeGlassIntoAncestors()
         }
         onGlassApplied()
-        // 2.22.17-beta：删除相连的小玻璃块，只保留大块（高度小的自动玻璃块置透明）。
-        // 首次进入时根布局还没测量（height=0），所以同步跑一次 + 布局完成前再跑一次。
-        if (PersonalGlassMode.glassEnabled && mergeGlassBlocks) {
-            root.stripSmallAutoGlassBlocks(smallGlassKeepIds)
-            root.post { root.stripSmallAutoGlassBlocks(smallGlassKeepIds) }
-        }
     }
 
     companion object {

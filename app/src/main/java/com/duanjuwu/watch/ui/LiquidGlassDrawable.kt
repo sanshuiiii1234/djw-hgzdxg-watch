@@ -384,7 +384,15 @@ fun View.applyGlassStyle(radiusDp: Float, originalResId: Int, alphaBoost: Int = 
         ) return
         background = LiquidGlassDrawable(d, radiusDp * d, alphaBoost)
     } else {
-        val original = getTag(tagKey) as? android.graphics.drawable.Drawable
+        // 2.22.18-beta：优先还原 View **真正原本**的背景。自动推断挂玻璃的路径传进来的
+        // originalResId 统一是 firstRes（如 bg_setting_block），若原背景是水波纹/别的面板，
+        // 原生风格下会被替换成一块实心卡片背景（正是「更新日志返回后出现分格线」的成因）。
+        val trueOriginal = getTag(trueKey) as? OriginalViewBackground
+        val original = if (trueOriginal != null) {
+            trueOriginal.drawable
+        } else {
+            getTag(tagKey) as? android.graphics.drawable.Drawable
+        }
         if (original != null && background !== original) background = original
     }
 }
@@ -479,20 +487,9 @@ fun View.applyGlassToBlocks(blockRes: List<Int>, radiusDp: Float, mergeInside: B
         // 「取消所有的相连小玻璃块，换成大的一整块」）。显式打标记的分组卡片例外——
         // 它是用户要的那块大玻璃本身。
         val insideGlass = mergeInside && !byMarker && v.hasGlassAncestor()
-        val stripped = v.getTag(R.id.tag_glass_stripped) == true
         if (insideGlass) {
             v.restoreNativeBackground()
-        } else if (stripped && PersonalGlassMode.glassEnabled) {
-            // 2.22.17-beta：「小块玻璃」已被删除（背景置透明），保持透明不再重新挂。
         } else if (handled || byMarker || byBackground) {
-            if (!PersonalGlassMode.glassEnabled) {
-                // 原生风格：清掉「已删除小玻璃」标记，下面 applyGlassStyle 负责还原原背景。
-                if (stripped) v.setTag(R.id.tag_glass_stripped, null)
-            } else if (!byMarker) {
-                // 标记为「自动推断出的块」：供 stripSmallAutoGlassBlocks 按尺寸删除小块玻璃。
-                // 显式打了 tag_glass_block 的分组大卡片不受尺寸限制。
-                v.setTag(R.id.tag_auto_glass_block, true)
-            }
             v.applyGlassStyle(radiusDp, firstRes)
         }
         if (v is android.view.ViewGroup) {
@@ -500,60 +497,6 @@ fun View.applyGlassToBlocks(blockRes: List<Int>, radiusDp: Float, mergeInside: B
         }
     }
     walk(this)
-}
-
-/**
- * 2.22.17-beta：删除「相连的小玻璃块」，只保留大块。
- *
- * 用户反馈「小块玻璃还在，直接删除所有这种相连的小玻璃块，只保留大块的」——
- * 单行/单条目的自动玻璃块（如我的页「账号与同步」「继续播放」、更新日志每一行）
- * 视觉上是一串碎玻璃，应直接去掉玻璃背景回归透明（文字直接浮在照片/背景上）；
- * 高度较大的卡片（大头像卡、设置分组卡等）才是要保留的「大块」。
- *
- * 只处理 [applyGlassToBlocks] 自动推断出来的块（打了 tag_auto_glass_block），
- * 显式 tag_glass_block 分组卡与子类手动 applyGlassStyle 的控件（底栏、搜索框等）不动。
- */
-fun View.stripSmallAutoGlassBlocks(
-    exemptIds: Set<Int> = emptySet(),
-    maxHeightDp: Float = 84f,
-) {
-    if (!PersonalGlassMode.glassEnabled) return
-    val marker = context.getString(R.string.tag_glass_block)
-    val maxPx = maxHeightDp * resources.displayMetrics.density
-    fun walk(v: View) {
-        val auto = v.getTag(R.id.tag_auto_glass_block) == true
-        if (auto && v.tag?.toString() != marker && v.id !in exemptIds &&
-            v.background is LiquidGlassDrawable && v.height in 1 until maxPx.toInt()
-        ) {
-            v.stripGlassBlockToTransparent()
-        }
-        if (v is android.view.ViewGroup) {
-            for (i in 0 until v.childCount) walk(v.getChildAt(i))
-        }
-    }
-    walk(this)
-}
-
-/**
- * 2.22.17-beta：删除单个块的玻璃背景（玻璃风格下置透明；原生风格恢复原背景）。
- * 原背景记在 [R.id.tag_true_original_background] 里，切回原生风格仍能还原。
- */
-fun View.stripGlassBlockToTransparent() {
-    if (PersonalGlassMode.glassEnabled) {
-        val trueKey = R.id.tag_true_original_background
-        if (getTag(trueKey) == null && !isGlassDrawable(background)) {
-            setTag(trueKey, OriginalViewBackground(background))
-        }
-        if (background is LiquidGlassDrawable) {
-            background = null
-            setTag(R.id.tag_glass_stripped, true)
-        }
-    } else {
-        setTag(R.id.tag_glass_stripped, null)
-        val original = (getTag(R.id.tag_true_original_background) as? OriginalViewBackground)?.drawable
-            ?: getTag(R.id.tag_original_background) as? Drawable
-        if (original != null && background !== original) background = original
-    }
 }
 
 /**

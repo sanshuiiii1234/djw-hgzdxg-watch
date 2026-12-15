@@ -12,12 +12,6 @@ import kotlin.math.roundToInt
 
 class DisplaySettingsActivity : WatchDisplayActivity() {
     override val useCustomDisplaySize: Boolean = false
-
-    /**
-     * 2.22.17-beta：界面预览块只有 72dp，但它是本页的主要预览面板，
-     * 不算「相连的小玻璃块」，按统一规则删除小块玻璃时豁免。
-     */
-    override val smallGlassKeepIds: Set<Int> = setOf(R.id.previewArea)
     private lateinit var binding: ActivityDisplaySettingsBinding
     private lateinit var current: WatchDisplaySettings
     private lateinit var initial: WatchDisplaySettings

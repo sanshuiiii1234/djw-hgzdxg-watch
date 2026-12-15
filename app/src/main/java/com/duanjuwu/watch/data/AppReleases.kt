@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.22.18-beta",
+            date = "2026-12-15",
+            headline = "回退 2.22.17 全局删玻璃，修复更新日志返回后出现分格线",
+            notes = listOf(
+                "回退 2.22.17-beta 对所有小块玻璃一刀切删除的改动：我的页、设置页等原有玻璃卡片样式恢复，仅保留底栏图标显示修复",
+                "更新日志分格线根因：列表行用原生 selectableItemBackground（水波纹）做点击反馈，其白色 mask 被误当成实心填充匹配到白色面板；首次进入时列表行尚未挂载所以没有分格，从更新内容页返回后 applyGlassBlocks 重新遍历才给每行挂上背景",
+                "修复：solidFillColors() 跳过 RippleDrawable，列表行不再被误挂玻璃或卡片背景",
+                "同时修正原生风格还原：优先还原 View 真正原本的背景，避免自动匹配的块被统一替换成第一张面板资源",
+            ),
+        ),
+        AppRelease(
             versionName = "2.22.17-beta",
             date = "2026-12-15",
             headline = "修复底栏图标消失，删除相连小块玻璃只保留整块大玻璃",
