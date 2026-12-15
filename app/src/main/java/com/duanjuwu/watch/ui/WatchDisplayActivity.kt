@@ -118,6 +118,15 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
     protected open val frostedForeground: Boolean = true
 
     /**
+     * 页面是否只给「标记过的分组卡片」挂玻璃。
+     *
+     * 默认 false：按背景色值推断（账号统计块、更新面板等都能覆盖到）。
+     * 主设置页覆写为 true —— 用户反馈「分的玻璃太多了，取消单独的小块玻璃，
+     * 只保留囊括所有控件的大块平滑玻璃」，分组内的行不再各自变成一小块玻璃。
+     */
+    protected open val glassMarkedBlocksOnly: Boolean = false
+
+    /**
      * 页面里所有「卡片/面板类」实心背景跟随当前风格挂玻璃。
      * 卡片背景多写在 style 里、没有 id，逐个绑定太碎，交给遍历按背景资源统一处理。
      *
@@ -128,6 +137,19 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
     protected fun applyGlassBlocks() {
         val root = (findViewById<android.view.View>(android.R.id.content) as? android.view.ViewGroup)
             ?.getChildAt(0) ?: return
+        if (glassMarkedBlocksOnly) {
+            // 只认显式标记的分组卡片，其余已挂的玻璃一律还原成原生背景。
+            root.applyGlassToMarkedBlocks(
+                listOf(
+                    com.duanjuwu.watch.R.drawable.bg_setting_block,
+                    com.duanjuwu.watch.R.drawable.bg_panel,
+                    com.duanjuwu.watch.R.drawable.bg_stat_tile,
+                    com.duanjuwu.watch.R.drawable.bg_qr_panel,
+                ),
+                10f,
+            )
+            return
+        }
         root.applyGlassToBlocks(
             listOf(
                 com.duanjuwu.watch.R.drawable.bg_setting_block,

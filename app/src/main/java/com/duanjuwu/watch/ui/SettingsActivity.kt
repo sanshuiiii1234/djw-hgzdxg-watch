@@ -60,6 +60,14 @@ class SettingsActivity : WatchDisplayActivity() {
      */
     override val glassAccentBlocks: Boolean = false
 
+    /**
+     * 2.22.12-beta：主设置页只给 5 张带标记的分组卡片挂玻璃。
+     * 用户反馈「分的玻璃太多了，取消单独的小块玻璃，只保留囊括所有控件的大块平滑玻璃」——
+     * 历史上按背景色值推断会把分组里的每一行也挂上一块小玻璃，这里改成只认标记，
+     * 并把行上已经挂过的玻璃还原回原生背景。
+     */
+    override val glassMarkedBlocksOnly: Boolean = true
+
     /** 文字/图标保持原生纯白与纯灰层级，不做白色半透明化。 */
     override val frostedForeground: Boolean = false
 

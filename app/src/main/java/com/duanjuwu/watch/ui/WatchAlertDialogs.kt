@@ -86,6 +86,20 @@ object WatchAlertDialogs {
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.let { GlassForeground.applyFrosted(it, true, 1f) }
                 dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.let { GlassForeground.applyFrosted(it, true, 1f) }
                 dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.let { GlassForeground.applyFrosted(it, true, 1f) }
+                // 2.22.12-beta：ListView 滚动 / 数据变化时新 inflate 出来的行同样要清实色背景。
+                dialog.listView?.let { list ->
+                    val listener = object : ViewGroup.OnHierarchyChangeListener {
+                        override fun onChildViewAdded(parent: View?, child: View?) {
+                            child?.let { clearOpaquePanelBackgrounds(it) }
+                        }
+
+                        override fun onChildViewRemoved(parent: View?, child: View?) = Unit
+                    }
+                    if (list.getTag(R.id.tag_chip_list_hooked) != true) {
+                        list.setTag(R.id.tag_chip_list_hooked, true)
+                        list.setOnHierarchyChangeListener(listener)
+                    }
+                }
             }
         }
         applyDialogGlass()
@@ -98,24 +112,27 @@ object WatchAlertDialogs {
     }
 
     /**
-     * 玻璃弹窗：递归清掉 decorView 内部「容器」的实色背景，让 decorView 的玻璃透出后面画面。
-     * 只处理 ViewGroup（实色面板一定是容器），且不碰 decorView 自身（它已是玻璃）与
-     * TextView/ImageView 等叶子（保留各自文字/图标色）。ListView 行背景是 selector，不受影响。
+     * 玻璃弹窗：递归清掉 decorView 整棵视图树里「所有」的实色背景，让 decorView 的玻璃透出后面画面。
      *
-     * 2.22.10-beta 根因修复：旧实现靠 `opaquePanelAlpha` 逐类型判定，但弹窗主题是
-     * `Theme.MaterialComponents.Dialog.Alert`，内容面板背景是 **MaterialShapeDrawable**，
-     * 落在 `else -> 0` 保守分支 → **从未被清掉**（用户连续反馈「弹窗还是黑的」的真凶）。
-     * 现在玻璃风格下改为**白名单保留**：只保留 selector / ripple（点击反馈）与自己的玻璃，
-     * 其余容器背景一律清空——弹窗内部本就不该再有实色面板。
+     * 2.22.12-beta 根因修复：此前只处理 ViewGroup（`if (view !is ViewGroup) return`），
+     * 但弹窗主题 `Theme.HongguoWatch.AlertDialog` 里有 `android:background=@color/bg_elevated`，
+     * **这个主题属性会让树里每一个没有显式背景的叶子 View（标题 TextView、列表行 TextView 等）
+     * 也拿到一份实心黑底**——所以用户截图里弹窗标题与列表项仍是一块块黑（2.22.10/2.22.11
+     * 连续两版「弹窗还是黑的」的真凶）。现在叶子也一起清。
+     *
+     * 2.22.10-beta 根因修复：旧实现靠 `opaquePanelAlpha` 逐类型判定，但内容面板背景是
+     * **MaterialShapeDrawable**，落在 `else -> 0` 保守分支 → 从未被清掉。现在玻璃风格下改为
+     * **白名单保留**：只保留 selector / ripple（点击反馈）与自己的玻璃，其余一律清空。
      */
     private fun clearOpaquePanelBackgrounds(view: View) {
-        if (view !is ViewGroup) return
         val bg = view.background
         if (bg != null && shouldClearPanelBackground(bg)) {
             view.background = null
         }
-        for (i in 0 until view.childCount) {
-            clearOpaquePanelBackgrounds(view.getChildAt(i))
+        if (view is ViewGroup) {
+            for (i in 0 until view.childCount) {
+                clearOpaquePanelBackgrounds(view.getChildAt(i))
+            }
         }
     }
 

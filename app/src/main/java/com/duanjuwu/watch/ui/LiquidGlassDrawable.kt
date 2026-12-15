@@ -549,7 +549,56 @@ fun View.applyGlassAccentBlock(radiusDp: Float) {
 }
 
 /** 记忆强调块染色前的原 backgroundTintList；用包装对象区分「未处理」与「原值为 null」。 */
-private class OriginalViewTint(val tint: android.content.res.ColorStateList?)
+internal class OriginalViewTint(val tint: android.content.res.ColorStateList?)
+
+/**
+ * 把单个 View 上已挂的玻璃 / 强调玻璃还原成原生背景（幂等）。
+ *
+ * 2.22.12-beta：主设置页用户反馈「分的玻璃太多了，取消单独的小块玻璃，只保留囊括所有控件的
+ * 大块平滑玻璃」。历史版本里行级控件被 [applyGlassToBlocks] / [applyGlassChips] 挂过玻璃，
+ * 只靠「以后不再挂」不够——已挂的必须显式还原，否则它们仍是一块块小玻璃。
+ */
+fun View.restoreNativeBackground() {
+    when (val bg = background) {
+        is LiquidGlassDrawable -> {
+            background = getTag(R.id.tag_original_background) as? Drawable
+        }
+        is GlassAccentDrawable -> {
+            background = getTag(R.id.tag_original_accent_bg) as? Drawable
+            val tint = getTag(R.id.tag_original_tint) as? OriginalViewTint
+            if (tint != null) {
+                backgroundTintList = tint.tint
+                setTag(R.id.tag_original_tint, null)
+            }
+        }
+        else -> Unit
+    }
+}
+
+/**
+ * 2.22.12-beta：只给「带 `tag_glass_block` 标记的分组卡片」挂玻璃，
+ * 树里其余 View 上已挂的玻璃 / 强调玻璃一律还原成原生背景。
+ *
+ * 用户反馈「分的玻璃太多了，取消单独的小块玻璃，只保留囊括所有控件的大块平滑玻璃」。
+ * 与 [applyGlassToBlocks] 的区别是：不再按背景色值推断（那条路径会把分组内的行也挂上玻璃），
+ * 只认显式标记；标记之外的玻璃一律还原，保证页面只剩几块大玻璃。
+ */
+fun View.applyGlassToMarkedBlocks(blockRes: List<Int>, radiusDp: Float) {
+    if (blockRes.isEmpty()) return
+    val marker = context.getString(R.string.tag_glass_block)
+    val firstRes = blockRes.first()
+    fun walk(v: View) {
+        if (v.tag?.toString() == marker) {
+            v.applyGlassStyle(radiusDp, firstRes)
+        } else {
+            v.restoreNativeBackground()
+        }
+        if (v is android.view.ViewGroup) {
+            for (i in 0 until v.childCount) walk(v.getChildAt(i))
+        }
+    }
+    walk(this)
+}
 
 /**
  * 递归给一棵视图树里所有「金黄/深灰实心块」整体替换为玻璃：按原始背景的**实心填充色**
