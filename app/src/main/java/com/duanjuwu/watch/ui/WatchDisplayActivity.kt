@@ -120,6 +120,33 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
             ),
             10f,
         )
+        // 2.22.9-beta：全局金黄/深灰「实心强调块」整体替换为半透明白玻璃。
+        // 用户反馈两轮「黄色没变白、页面没玻璃」的根因就是这些块是实心 selector / Button tint，
+        // 之前的 tint 叠加与文字染色都碰不到它们。这里在基类统一覆盖所有 15 个页面：
+        // 播放大圆、立即播放、搜索按钮、选集格、清晰度/倍速档、筛选确认等全部透出背景。
+        root.applyGlassChips(GLASS_ACCENT_RESOURCES, 10f)
+    }
+
+    companion object {
+        /** 需要在玻璃风格下整体替换为半透明白玻璃的金黄/深灰实心块资源。 */
+        private val GLASS_ACCENT_RESOURCES = listOf(
+            com.duanjuwu.watch.R.drawable.bg_play_accent,
+            com.duanjuwu.watch.R.drawable.bg_play_now,
+            com.duanjuwu.watch.R.drawable.bg_quality_chip,
+            com.duanjuwu.watch.R.drawable.bg_episode_cell,
+            com.duanjuwu.watch.R.drawable.bg_episode_download_selected,
+            com.duanjuwu.watch.R.drawable.bg_episode_cached,
+            com.duanjuwu.watch.R.drawable.bg_control_button,
+            com.duanjuwu.watch.R.drawable.bg_lock_chip,
+            com.duanjuwu.watch.R.drawable.bg_swipe_cta,
+            com.duanjuwu.watch.R.drawable.bg_history_filter_confirm,
+            com.duanjuwu.watch.R.drawable.bg_history_filter_chip,
+            com.duanjuwu.watch.R.drawable.bg_detail_tag,
+            com.duanjuwu.watch.R.drawable.bg_top_tab_active,
+            com.duanjuwu.watch.R.drawable.bg_banner_dot,
+            com.duanjuwu.watch.R.drawable.bg_hot_rank,
+            com.duanjuwu.watch.R.drawable.bg_update_badge,
+        )
     }
 
     override fun onResume() {

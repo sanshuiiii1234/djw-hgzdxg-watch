@@ -19,23 +19,20 @@ class GlassForegroundTest {
     }
 
     @Test
-    fun accentColorBecomesTranslucentGray() {
-        // 2.22.8 纠偏：金色/黄色强调色不再保留色相，转成中性半透明灰，避免玻璃上扎眼违和。
+    fun accentColorBecomesFrostedWhite() {
+        // 2.22.9 最终纠偏：金色/黄色强调色也统一转成白色半透明（用户要的是白色半透明，
+        // 2.22.5 保留色相 / 2.22.8 转灰都是偏差）。RGB 必须是纯白，只留半透明。
         val accent = 0xFFFFC93C.toInt()
         val c = GlassForeground.frostedColor(accent, 1f)
-        val r = (c ushr 16) and 0xFF
-        val g = (c ushr 8) and 0xFF
-        val b = c and 0xFF
-        // RGB 三通道相等（中性灰），且落在偏亮但不过曝的区间。
-        assertEquals(r, g)
-        assertEquals(g, b)
-        assertEquals(true, r in 0x96..0xC4)
-        // alpha 半透明：低于全不透明，但仍在可读下限之上。
+        assertEquals(0xFF, c and 0xFF)
+        assertEquals(0xFF, (c ushr 8) and 0xFF)
+        assertEquals(0xFF, (c ushr 16) and 0xFF)
+        // 金黄明度高 → alpha 落在偏高的白色区间，视觉上接近纯白。
         val alpha = (c ushr 24) and 0xFF
-        assertEquals(true, alpha in 0x40..0xE6)
-        // 强度降低只降 alpha，灰阶不变。
+        assertEquals(true, alpha in 0xC0..0xFF)
+        // 强度降低只降 alpha，白色 RGB 不变。
         val half = GlassForeground.frostedColor(accent, 0.5f)
-        assertEquals(r, (half ushr 16) and 0xFF)
+        assertEquals(0xFF, half and 0xFF)
         assertEquals(true, alpha > ((half ushr 24) and 0xFF))
     }
 
@@ -76,24 +73,31 @@ class GlassForegroundTest {
     }
 
     @Test
-    fun glassChipsAreTranslucentNeutralGray() {
-        // 2.22.8：选项块（选集格/清晰度档）金黄实心改成半透明中性灰，透出玻璃后面的画面。
-        val selected = glassChipColor(true)
-        val normal = glassChipColor(false)
-        // 三通道相等（中性灰，无色相）。
-        fun isNeutral(c: Int): Boolean {
-            val r = (c ushr 16) and 0xFF
-            val g = (c ushr 8) and 0xFF
-            val b = c and 0xFF
-            return r == g && g == b
-        }
-        assertEquals(true, isNeutral(selected))
-        assertEquals(true, isNeutral(normal))
-        // 都是半透明（alpha < 0xFF）。
+    fun glassAccentBlocksAreTranslucentGlass() {
+        // 2.22.9：金黄实心块（选集格/清晰度档/播放大圆/立即播放）整体替换为通透玻璃，
+        // 透出背景、给上面的白色半透明文字留对比度。
+        val selected = glassAccentColor(true)
+        val normal = glassAccentColor(false)
+        // 中性灰阶（三通道相等，无色相）。
+        val rs = (selected ushr 16) and 0xFF
+        val gs = (selected ushr 8) and 0xFF
+        val bs = selected and 0xFF
+        assertEquals(rs, gs)
+        assertEquals(gs, bs)
+        // 都是半透明（alpha < 0xFF），能透出背景。
         assertEquals(true, ((selected ushr 24) and 0xFF) < 0xFF)
         assertEquals(true, ((normal ushr 24) and 0xFF) < 0xFF)
         // 选中态比未选中态更实、更亮，保留层级。
         assertEquals(true, ((selected ushr 24) and 0xFF) > ((normal ushr 24) and 0xFF))
-        assertEquals(true, (selected and 0xFF) > (normal and 0xFF))
+        assertEquals(true, rs > ((normal ushr 16) and 0xFF))
+    }
+
+    @Test
+    fun accentTintIsDetected() {
+        // 首页「搜索」按钮用 backgroundTint=@color/accent，需被识别并替换成玻璃。
+        assertEquals(true, isAccentColorInt(0xFFFFC93C.toInt()))
+        assertEquals(true, isAccentColorInt(0xFFD9A800.toInt())) // accent_dim
+        assertEquals(false, isAccentColorInt(0xFFFFFFFF.toInt()))
+        assertEquals(false, isAccentColorInt(0xFF1C1C1E.toInt()))
     }
 }

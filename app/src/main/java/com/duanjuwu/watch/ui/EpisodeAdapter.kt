@@ -116,9 +116,11 @@ class EpisodeAdapter(
                 }
             }
 
-            // 2.22.8-beta：玻璃风格下把选集格的金黄/深灰实心 selector 转成半透明灰，
-            // 透出后面画面、又不丢选中态层级；原生风格还原原 selector。
-            binding.episodeNumber.applyGlassChipTint()
+            // 2.22.9-beta：玻璃风格下把选集格的金黄/深灰实心 selector **整体替换**为
+            // 半透明白玻璃块（tint 叠加在不透明实心 solid 上透不出背景，2.22.8 无效的根因）。
+            // 选中态由 isSelected（上方已设）驱动玻璃块高亮；原生风格还原原 selector。
+            // 每次 bind 都会先 setBackgroundResource，故这里每帧重新挂玻璃块（函数幂等）。
+            binding.episodeNumber.applyGlassAccentBlock(8f)
 
             when (cache) {
                 EpisodeCacheUi.READY -> {

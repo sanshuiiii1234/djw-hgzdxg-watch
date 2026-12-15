@@ -60,6 +60,24 @@ object WatchAlertDialogs {
             if (PersonalGlassMode.glassEnabled) {
                 decor.applyGlassStyle(12f, R.drawable.bg_alert_dialog)
                 clearOpaquePanelBackgrounds(decor)
+                // 2.22.9-beta：弹窗内的文字/图标/按钮此前从未走白化链路（用户反馈
+                // 「黄色没变白」的一部分），这里对弹窗视图树补一次强制白色半透明前景；
+                // 列表行由 ensureListContrast 处理，这里覆盖标题/按钮/自定义 View 等。
+                GlassForeground.applyFrosted(decor, true, 1f)
+                // 弹窗内的金黄实心块/按钮（如筛选确认）同样整体替换成半透明白玻璃。
+                decor.applyGlassChips(
+                    listOf(
+                        R.drawable.bg_play_now,
+                        R.drawable.bg_history_filter_confirm,
+                        R.drawable.bg_history_filter_chip,
+                    ),
+                    8f,
+                )
+                // 标题/列表项在 ensureListContrast 里被钉成 text_primary（不透明白），
+                // 这里再补一次 frosted 覆盖，确保统一半透明。
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.let { GlassForeground.applyFrosted(it, true, 1f) }
+                dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.let { GlassForeground.applyFrosted(it, true, 1f) }
+                dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.let { GlassForeground.applyFrosted(it, true, 1f) }
             }
             WatchMotion.popIn(decor, fromScale = 0.92f, durationMs = WatchMotion.sheetEnterDuration())
         }
@@ -127,7 +145,14 @@ object WatchAlertDialogs {
     /** 包装 ListView adapter，保证每一行 text1 / TextView 为浅色，并保留勾选。 */
     fun ensureListContrast(dialog: AlertDialog) {
         val listView = dialog.listView ?: return
-        val color = ContextCompat.getColor(dialog.context, R.color.text_primary)
+        val baseColor = ContextCompat.getColor(dialog.context, R.color.text_primary)
+        // 2.22.9-beta：玻璃风格下列表项文字也统一成白色半透明（此前被钉成不透明白，
+        // 与页面其它前景不一致、且 listView.post 会晚于 decor 白化把它染回不透明）。
+        val color = if (PersonalGlassMode.glassEnabled) {
+            GlassForeground.frostedColor(baseColor)
+        } else {
+            baseColor
+        }
         val current = listView.adapter ?: return
         if (current is HighContrastListAdapter) {
             tintVisible(listView, color)

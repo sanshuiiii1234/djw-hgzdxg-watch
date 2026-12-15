@@ -45,20 +45,6 @@ object GlassForeground {
     private const val FROSTED_ALPHA_MIN = 0.60f
     private const val FROSTED_ALPHA_MAX = 0.95f
 
-    /** 色度差阈值：max-min 超过它即视为强调色（金黄等），需专门转成半透明灰。 */
-    private const val ACCENT_SATURATION_MIN = 40
-
-    /**
-     * 强调色（金黄 #FFC93C 等）在玻璃下要转成「半透明灰」而非保留色相——
-     * 用户 2.22.8 明确纠偏：保留金黄在玻璃背景上太扎眼、违和，改成中性半透明灰
-     * 才能融进磨砂层。灰色明度取原色明度映射到一个偏亮但不过曝的区间，
-     * 保证在任意照片上都读得清、又不会像纯白那样跳。
-     */
-    private const val ACCENT_GRAY_MIN = 0x96
-    private const val ACCENT_GRAY_MAX = 0xC4
-    /** 强调色灰的 alpha 上限略低于中性白字，弱化存在感。 */
-    private const val ACCENT_ALPHA_MAX = 0xE6
-
     /**
      * 描边半径（px）：随字号增大但 clamp，避免小字糊成一团、大字描边过细。
      * 纯函数。
@@ -82,13 +68,11 @@ object GlassForeground {
     }
 
     /**
-     * 把原色映射成玻璃上的前景色（2.22.8-beta 纠偏）：
-     *  - 强调色（金黄等有色相的强调色，如 #FFC93C）：**转成中性半透明灰**，
-     *    按原色明度映射到 [ACCENT_GRAY_MIN, ACCENT_GRAY_MAX] 的灰阶，alpha 也调低一档。
-     *    用户明确纠偏：保留金黄在磨砂玻璃上太扎眼违和，要的是「半透明灰」。
-     *  - 中性色（黑白灰正文）：RGB 映射为白，alpha 按明度落到 [MIN, MAX]，保留层级。
-     *
-     * 判定强调色：饱和度足够高（max-min 超过阈值）。
+     * 把原色映射成玻璃上的前景色（2.22.9-beta 最终纠偏）：
+     * **所有不透明前景色（含金黄强调色）统一映射成白色半透明**——用户反复反馈的
+     * 真实诉求是「所有场景字体图标换成白色半透明效果」（2.22.3 起），金黄也不列外。
+     * 2.22.5 保留色相、2.22.8 转灰都是理解偏差，这次统一白化，不再有色相/灰阶分支。
+     * 层级靠原色明度映射成不同 alpha 保留：越亮的原色 → alpha 越高（越白越实）。
      * 纯函数，便于 JVM 单测。
      */
     fun frostedColor(original: Int, strength: Float = 1f): Int {
@@ -99,19 +83,9 @@ object GlassForeground {
         // 透明度接近全透明的原色（占位/隐藏态）保持原样，不强行提亮。
         if (a < 0x40) return original
         val s = strength.coerceIn(0f, 1f)
-        val hi = max(r, max(g, b))
-        val lo = min(r, min(g, b))
-        // 用感知亮度而非 max 通道，金黄色才不会被当成纯白的高明度。
+        // 感知亮度：金黄（明度高）会落到偏高 alpha，视觉上更接近纯白，符合统一白化。
         val luminance = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
-        // 有色度 → 视为强调色：转成中性半透明灰，去掉色相、弱化存在感。
-        val isAccent = (hi - lo) >= ACCENT_SATURATION_MIN
-        if (isAccent) {
-            val gray = (ACCENT_GRAY_MIN + (ACCENT_GRAY_MAX - ACCENT_GRAY_MIN) * luminance)
-                .roundToInt().coerceIn(ACCENT_GRAY_MIN, ACCENT_GRAY_MAX)
-            val alpha = (ACCENT_ALPHA_MAX * s).roundToInt().coerceIn(0x40, ACCENT_ALPHA_MAX)
-            return (alpha shl 24) or (gray shl 16) or (gray shl 8) or gray
-        }
-        val alpha = (FROSTED_ALPHA_MIN + (FROSTED_ALPHA_MAX - FROSTED_ALPHA_MIN) * (hi / 255f)) * s
+        val alpha = (FROSTED_ALPHA_MIN + (FROSTED_ALPHA_MAX - FROSTED_ALPHA_MIN) * luminance) * s
         val alphaInt = (alpha * 255f).roundToInt().coerceIn(0x40, 0xFF)
         return (alphaInt shl 24) or 0x00FFFFFF
     }
@@ -181,8 +155,8 @@ object GlassForeground {
         val base = originalText[view] ?: return
         view.setTextColor(frostedColor(base.color, strength))
         // compound 图标（底栏用 drawableTop）：跟随文字原色经 frostedColor 映射——
-        // 2.22.8-beta：金色文字与金色图标统一转成半透明灰，灰字配灰图标；
-        // 中性白字配白图标。金色不再在磨砂玻璃上扎眼。
+        // 2.22.9-beta：金色文字与金色图标统一转成白色半透明，白字配白图标；
+        // 金色不再在磨砂玻璃上扎眼（2.22.5 保留色相 / 2.22.8 转灰均为偏差）。
         val hasCompound = view.compoundDrawables.any { it != null }
         if (hasCompound) {
             view.compoundDrawableTintList =

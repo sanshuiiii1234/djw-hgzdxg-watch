@@ -413,65 +413,110 @@ fun View.applyGlassToBlocks(blockRes: List<Int>, radiusDp: Float) {
 }
 
 /**
- * 玻璃风格下「选项块」（选集格 / 清晰度档 / 倍速档 / 画面档）的半透明灰染色。
- *
- * 2.22.8-beta：这些块原本是 selector（选中态金黄 #FFC93C 实心、未选中深灰 #1C1C1E），
- * 用户反馈两点：① 金黄色太扎眼要改成半透明灰；② 页面没有透明玻璃覆盖、看不到后面画面。
- * 因此玻璃模式下：
- *  - 选中态 → 偏亮的半透明灰玻璃（GG_GLASS_SELECTED），既和未选中拉开层级，又不再是金黄；
- *  - 未选中 → 更通透的半透明灰玻璃（GG_GLASS_NORMAL），能透出后面的画面。
- * 原生风格还原原 selector（保留金黄强调）。用 backgroundTintList 覆盖 selector 的
- * 实色填充，配合 alpha < 0xFF 让玻璃面板透出；圆角由原 selector shape 提供。
- *
- * 颜色由纯函数 [glassChipColor] 计算，便于 JVM 单测。
+ * 玻璃强调块（2.22.9-beta）：播放大圆 / 选集格 / 清晰度档 / 立即播放按钮等原本是
+ * **金黄实心 selector**（#FFC93C）。用户要明确的是「透出后面画面 + 文字图标白色半透明」——
+ * 2.22.8 用 backgroundTintList 叠在不透明实心 solid 上根本透不出来（本轮「没变化」的根因），
+ * 必须**整体替换背景**。本类画一块通透的深色半透明圆角玻璃（透出背景、给白字对比度），
+ * 随宿主 View 的 isSelected/isPressed 切到更亮的选中态；原生风格由
+ * [View.applyGlassAccentBlock] 还原原 drawable，本类不绘制。
+ * 颜色由纯函数 [glassAccentColor] 计算，便于 JVM 单测。
  */
-private val GG_GLASS_SELECTED: Int get() = glassChipColor(true)
-private val GG_GLASS_NORMAL: Int get() = glassChipColor(false)
+class GlassAccentDrawable(
+    private val density: Float,
+    val radiusDp: Float,
+) : Drawable() {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1f * density
+        color = 0x80FFFFFF.toInt()
+    }
+    private val rect = RectF()
 
-/** 选项块半透明灰：selected 更亮（alpha 更高、灰阶更浅），normal 更通透。纯函数。 */
-internal fun glassChipColor(selected: Boolean): Int {
-    val gray = if (selected) 0xB8 else 0x78
-    val alpha = if (selected) 0xE0 else 0x99
-    return (alpha shl 24) or (gray shl 16) or (gray shl 8) or gray
+    override fun draw(canvas: Canvas) {
+        if (!PersonalGlassMode.glassEnabled) return
+        val b = bounds
+        if (b.isEmpty) return
+        val host = callback as? android.view.View
+        val highlight = host?.isSelected == true || host?.isPressed == true
+        paint.color = glassAccentColor(highlight)
+        val rad = radiusDp * density
+        rect.set(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat())
+        canvas.drawRoundRect(rect, rad, rad, paint)
+        if (highlight) {
+            val inset = strokePaint.strokeWidth / 2f
+            rect.set(b.left + inset, b.top + inset, b.right - inset, b.bottom - inset)
+            canvas.drawRoundRect(rect, rad, rad, strokePaint)
+        }
+    }
+
+    override fun setAlpha(alpha: Int) {
+        paint.alpha = alpha
+        strokePaint.alpha = alpha
+        invalidateSelf()
+    }
+
+    override fun setColorFilter(colorFilter: ColorFilter?) = Unit
+
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
-
-private val glassChipTintList: android.content.res.ColorStateList by lazy {
-    val states = arrayOf(
-        intArrayOf(android.R.attr.state_selected),
-        intArrayOf(android.R.attr.state_pressed),
-        IntArray(0),
-    )
-    val selected = glassChipColor(true)
-    val pressed = glassChipColor(true)
-    val normal = glassChipColor(false)
-    android.content.res.ColorStateList(states, intArrayOf(selected, pressed, normal))
-}
-
-/** 记忆选项块染色前的原 tintList；用包装对象区分「未处理」与「原值为 null」。 */
-private class OriginalChipTint(val tint: android.content.res.ColorStateList?)
 
 /**
- * 给单个「选项块」按当前风格挂/还原半透明灰染色。幂等。
- * 用 [R.id.tag_original_tint] 记住原 tintList，关闭时精确还原。
+ * 玻璃强调块颜色：通透的深色半透明玻璃（透出后面的照片/视频），选中态更亮一点。
+ *
+ * 为什么不是纯白：这些块上承载的是**白色半透明文字/图标**（frostedColor 统一白化），
+ * 纯白玻璃块配白字会白成一片看不清。深色半透明玻璃既实现「透明玻璃覆盖」（透出背景、
+ * 不再是实心黄或实心黑），又给白字足够对比度——液态玻璃的标准做法。金黄实心被替换掉。
+ * 纯函数，便于 JVM 单测。
  */
-fun View.applyGlassChipTint() {
-    val tagKey = R.id.tag_original_tint
+internal fun glassAccentColor(highlighted: Boolean): Int {
+    val alpha = if (highlighted) 0x9E else 0x5C
+    val shade = if (highlighted) 0x3A else 0x22
+    return (alpha shl 24) or (shade shl 16) or (shade shl 8) or shade
+}
+
+/**
+ * 给单个强调块按当前风格整体替换/还原背景，幂等。
+ * 用 [R.id.tag_original_background] 记住原 drawable，还原时精确取回。
+ * 同时处理两类金黄元素：① background 是 selector（bg_play_accent/bg_play_now…）；
+ * ② Button 用 backgroundTint=accent（首页搜索按钮）——玻璃风格下清掉金黄 tint，
+ * 让下面挂的半透明白玻璃透出，原生风格精确还原 tint。
+ */
+fun View.applyGlassAccentBlock(radiusDp: Float) {
+    val tagKey = R.id.tag_original_background
+    val tintKey = R.id.tag_original_tint
     if (PersonalGlassMode.glassEnabled) {
-        if (getTag(tagKey) == null) setTag(tagKey, OriginalChipTint(backgroundTintList))
-        backgroundTintList = glassChipTintList
+        val existing = background as? GlassAccentDrawable
+        if (existing != null && kotlin.math.abs(existing.radiusDp - radiusDp) < 0.5f) return
+        if (existing == null) {
+            setTag(tagKey, background)
+            setTag(tintKey, OriginalViewTint(backgroundTintList))
+        }
+        backgroundTintList = null // 去掉金黄/深灰 tint，让玻璃 Drawable 透出
+        background = GlassAccentDrawable(resources.displayMetrics.density, radiusDp)
     } else {
-        val marker = getTag(tagKey) as? OriginalChipTint ?: return
-        backgroundTintList = marker.tint
-        setTag(tagKey, null)
+        val original = getTag(tagKey) as? Drawable
+        if (original != null && background !== original) background = original
+        val marker = getTag(tintKey) as? OriginalViewTint
+        if (marker != null) {
+            backgroundTintList = marker.tint
+            setTag(tintKey, null)
+        }
     }
 }
 
+/** 记忆强调块染色前的原 backgroundTintList；用包装对象区分「未处理」与「原值为 null」。 */
+private class OriginalViewTint(val tint: android.content.res.ColorStateList?)
+
 /**
- * 递归给一棵视图树里所有「选项块」挂玻璃染色：按原始背景 constantState 匹配
- * [chipRes]（如 bg_quality_chip / bg_episode_cell / bg_control_button），命中即染色。
+ * 递归给一棵视图树里所有「金黄/深灰实心块」整体替换为玻璃：按原始背景 constantState
+ * 匹配 [chipRes]（如 bg_quality_chip / bg_episode_cell / bg_play_accent / bg_play_now），
+ * 命中即 [View.applyGlassAccentBlock]。2.22.9-beta：不再用 tint 叠加（叠在不透明实心
+ * solid 上透不出背景），改为整体替换成半透明白玻璃 Drawable。
  * RecyclerView 会额外挂子项挂载监听，滚动出来的新档位同样生效。
  */
-fun View.applyGlassChips(chipRes: List<Int>) {
+fun View.applyGlassChips(chipRes: List<Int>, radiusDp: Float = 8f) {
     if (chipRes.isEmpty()) return
     val targets = chipRes.mapNotNull { res ->
         androidx.core.content.ContextCompat.getDrawable(context, res)?.constantState
@@ -479,8 +524,12 @@ fun View.applyGlassChips(chipRes: List<Int>) {
     if (targets.isEmpty()) return
     fun applyTo(v: View) {
         val bg = v.background
-        if (bg != null && bg.constantState != null && bg.constantState in targets) {
-            v.applyGlassChipTint()
+        val byBackground = bg != null && bg.constantState != null && bg.constantState in targets
+        // Button 用 backgroundTint=accent（如首页「搜索」）：背景 drawable 不是 accent 资源，
+        // 但 tint 默认色是金黄。这类也走玻璃替换——清掉金黄 tint + 挂半透明白玻璃。
+        val byAccentTint = isAccentTint(v.backgroundTintList)
+        if (byBackground || byAccentTint) {
+            v.applyGlassAccentBlock(radiusDp)
         }
         if (v is androidx.recyclerview.widget.RecyclerView) {
             if (v.getTag(R.id.tag_chip_list_hooked) != true) {
@@ -488,7 +537,7 @@ fun View.applyGlassChips(chipRes: List<Int>) {
                 v.addOnChildAttachStateChangeListener(
                     object : androidx.recyclerview.widget.RecyclerView.OnChildAttachStateChangeListener {
                         override fun onChildViewAttachedToWindow(child: View) {
-                            walkChip(child, targets) { it.applyGlassChipTint() }
+                            walkChip(child, targets) { it.applyGlassAccentBlock(radiusDp) }
                         }
                         override fun onChildViewDetachedFromWindow(child: View) = Unit
                     },
@@ -502,9 +551,29 @@ fun View.applyGlassChips(chipRes: List<Int>) {
     applyTo(this)
 }
 
+/**
+ * 判断 View 的背景 tint 是否为金黄色强调色（如 Button 的 backgroundTint=@color/accent）。
+ * 判定：默认态颜色 r 高、g 中、b 低（金黄特征），且完全不透明。纯函数近似，便于单测。
+ */
+internal fun isAccentTint(tint: android.content.res.ColorStateList?): Boolean {
+    val c = tint?.defaultColor ?: return false
+    return isAccentColorInt(c)
+}
+
+/** [isAccentTint] 的纯函数核心，接收 ARGB 色值，便于 JVM 单测。 */
+internal fun isAccentColorInt(c: Int): Boolean {
+    if (((c ushr 24) and 0xFF) < 0xF0) return false
+    val r = (c ushr 16) and 0xFF
+    val g = (c ushr 8) and 0xFF
+    val b = c and 0xFF
+    return r >= 0xD0 && g in 0x80..0xE0 && b <= 0x70
+}
+
 private fun walkChip(v: View, targets: Set<android.graphics.drawable.Drawable.ConstantState>, act: (View) -> Unit) {
     val bg = v.background
-    if (bg != null && bg.constantState != null && bg.constantState in targets) act(v)
+    if ((bg != null && bg.constantState != null && bg.constantState in targets) || isAccentTint(v.backgroundTintList)) {
+        act(v)
+    }
     if (v is android.view.ViewGroup) {
         for (i in 0 until v.childCount) walkChip(v.getChildAt(i), targets, act)
     }
