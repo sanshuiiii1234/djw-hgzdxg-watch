@@ -53,6 +53,16 @@ import kotlinx.coroutines.withContext
 import java.net.URI
 
 class SettingsActivity : WatchDisplayActivity() {
+    /**
+     * 主设置页的控件（图标 / 文字 / 箭头 / 开关 / 返回按钮）本就长在一整块分组卡片玻璃上，
+     * 不再让每个控件各自变成一小块玻璃——那样会显得碎（用户明确要求「控件在一整块玻璃上，
+     * 而不是很多个玻璃控件凑在一块」）。控件保持原生：纯白文字、金黄开关、深灰返回按钮。
+     */
+    override val glassAccentBlocks: Boolean = false
+
+    /** 文字/图标保持原生纯白与纯灰层级，不做白色半透明化。 */
+    override val frostedForeground: Boolean = false
+
     private lateinit var binding: ActivitySettingsBinding
     private lateinit var toolbarClock: WatchToolbarClock
     private val container get() = (application as HongguoWatchApp).container

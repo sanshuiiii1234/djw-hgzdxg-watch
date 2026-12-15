@@ -44,6 +44,11 @@ object WatchAlertDialogs {
                 window.setBackgroundDrawable(
                     android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT),
                 )
+                // 2.22.11-beta：关掉系统 dim。AlertDialog 默认带 FLAG_DIM_BEHIND，
+                // 会把弹窗背后的照片整体压暗约 60%——玻璃本身已经是半透明遮罩，
+                // 再叠一层 dim 后透出来的就是一片暗色，看起来「玻璃没生效、还是黑的」。
+                window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                window.setDimAmount(0f)
             } else {
                 window.setBackgroundDrawableResource(R.drawable.bg_alert_dialog)
             }
@@ -55,8 +60,11 @@ object WatchAlertDialogs {
         dialog.listView?.post { ensureListContrast(dialog) }
         // 弹窗从略小放大淡入，和页内卡片 / 面板的手感统一
         val decor = dialog.window?.decorView
-        decor?.post {
-            if (decor == null) return@post
+        // 2.22.11-beta：玻璃挂载与清实色面板改为「同步先跑 + 布局后 + 延迟兜底」三次施加。
+        // 原先只靠 decor.post，实测部分 ROM 上 post 落在首帧绘制之后，用户看到的第一帧
+        // 仍是实心黑面板（反馈「点开后还是黑的」）。
+        fun applyDialogGlass() {
+            if (decor == null) return
             if (PersonalGlassMode.glassEnabled) {
                 decor.applyGlassStyle(12f, R.drawable.bg_alert_dialog)
                 clearOpaquePanelBackgrounds(decor)
@@ -79,8 +87,13 @@ object WatchAlertDialogs {
                 dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.let { GlassForeground.applyFrosted(it, true, 1f) }
                 dialog.getButton(AlertDialog.BUTTON_NEUTRAL)?.let { GlassForeground.applyFrosted(it, true, 1f) }
             }
+        }
+        applyDialogGlass()
+        decor?.post {
+            applyDialogGlass()
             WatchMotion.popIn(decor, fromScale = 0.92f, durationMs = WatchMotion.sheetEnterDuration())
         }
+        decor?.postDelayed({ applyDialogGlass() }, 240L)
         return dialog
     }
 

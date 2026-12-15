@@ -96,9 +96,26 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
             this,
             enabled = bitmap != null && snapshot.glassForeground,
             strength = 1f,
-            frosted = snapshot.glassEnabled,
+            frosted = snapshot.glassEnabled && frostedForeground,
         )
     }
+
+    /**
+     * 页面里「控件类小背景」（金黄/深灰实心块）是否也跟着换成玻璃。
+     *
+     * 默认 true：播放大圆、选集格、清晰度档、搜索按钮等各自透出背景。
+     * 主设置页覆写为 false —— 那里控件本来就长在一整块分组卡片玻璃上，
+     * 再让每个控件各自变成一小块玻璃会显得碎（用户反馈「不要很多个玻璃控件凑在一块」）。
+     */
+    protected open val glassAccentBlocks: Boolean = true
+
+    /**
+     * 页面文字/图标是否统一成白色半透明。
+     *
+     * 默认 true。主设置页覆写为 false —— 保持原生纯白/纯灰层级与金黄开关，
+     * 文字直接压在整块卡片玻璃上即可，不需要再降透明度。
+     */
+    protected open val frostedForeground: Boolean = true
 
     /**
      * 页面里所有「卡片/面板类」实心背景跟随当前风格挂玻璃。
@@ -124,7 +141,12 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
         // 用户反馈两轮「黄色没变白、页面没玻璃」的根因就是这些块是实心 selector / Button tint，
         // 之前的 tint 叠加与文字染色都碰不到它们。这里在基类统一覆盖所有 15 个页面：
         // 播放大圆、立即播放、搜索按钮、选集格、清晰度/倍速档、筛选确认等全部透出背景。
-        root.applyGlassChips(GLASS_ACCENT_RESOURCES, 10f)
+        //
+        // 2.22.11-beta：主设置页通过 [glassAccentBlocks] 关掉这一层——它的控件本就长在
+        // 一整块分组卡片玻璃上，各自再变玻璃会显得碎。
+        if (glassAccentBlocks) {
+            root.applyGlassChips(GLASS_ACCENT_RESOURCES, 10f)
+        }
     }
 
     companion object {
