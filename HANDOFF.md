@@ -60,7 +60,7 @@ git push mine main
 ## 三、当前状态
 
 - **最后提交**：A 端「修复个性化照片背景不显示」（本轮提交，见五·C 日志）；此前 A 端 `v2.21.0-beta` 个性化外观、B 端 `v2.20.0-beta` 液态玻璃样张
-- **当前版本**：`2.22.6-beta` / versionCode 91（本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它）
+- **当前版本**：`2.22.7-beta` / versionCode 92（本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它）
 - **本轮特性**：修复「已启用照片背景但页面仍纯黑」——根因是 `PersonalBackgroundLayer.install` 把照片铺在 window 背景，被页面根布局 `@color/bg` + `PageAnim.ensureOpaque` 给 content 容器填的 `@color/bg` + `mineContent` 不透明底三层盖住；改为铺在 `android.R.id.content` 内容容器层 + 页面根布局临时置透明（原背景可还原）+ 三套 `activity_main` 去掉 `mineContent` 底色。详见 `PROJECT.md` §2.2·C
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
@@ -307,3 +307,4 @@ git remote set-url mine https://<TOKEN>@github.com/sanshuiiii1234/djw-hgzdxg-wat
 | B | 08:15 | 工作后 | ✅ 待复检 | 按用户两点反馈修完并升 2.22.4-beta：① **封面全白/加载不出来**——2.22.3-beta 的 `applyFrostedImage` 给所有非 Bitmap 的 ImageView 挂白 tint，Coil 加载中封面是 shape 占位被染白、换图后 tint 仍在 View 上 → 纯白；改为只染矢量图标（`isVectorIcon` 递归判断 VectorDrawable / StateList / Inset / Layer / Wrapped），封面头像占位全跳过；② **玻璃未全覆盖**——`applyGlassToBlocks` 支持一组背景资源，基类覆盖扩到 bg_setting_block/bg_panel/bg_stat_tile/bg_qr_panel（账号统计块、更新页版本卡、二维码面板），`WatchAlertDialogs.show` 玻璃风格下 window 背景置透明 + decorView 挂玻璃；595 单测 0 失败、`assembleRelease` 成功、签名 33:B2:1E…0D:17:60、SHA `b009200b…889cbcd5`、18,499,057 B |
 | B | 08:40 | 工作后 | ✅ 待复检 | 按用户录屏两点反馈修完并升 2.22.5-beta：① **黄色图标/文字变灰违和**——`frostedColor` 之前把所有颜色 RGB 抹成纯白，金黄强调色（accent #FFC93C）被染成灰白；改为按色度判定（max-min≥40）保留强调色原 RGB、只按强度调 alpha，中性色才映射白半透明；底栏选中态金色 compound 图标改为跟随文字原色（不再恒染白），新增 `accentColorKeepsItsHue` 等单测；② **弹窗仍未覆盖**——2.22.4 给 dialog decorView 挂玻璃但 MaterialComponents 内容容器自带实色背景盖住它，改为 show 后 post 递归 `clearOpaquePanelBackgrounds` 清掉内部容器实色（只动 ViewGroup），玻璃真正透出；597 单测 0 失败、`assembleRelease` 成功、签名 33:B2:1E…0D:17:60、SHA `4cba7ec6…a4c5cada`、18,499,677 B |
 | B | 08:45 | 工作后 | ✅ 待复检 | 按用户反馈修完并升 2.22.6-beta：原生切玻璃后照片背景不立即启用——`importPhoto` 先 invalidate，`saveAndFinish` 从空 snapshot 读到 path=""/bitmap=null 写回缓存，返回页面 hasPhoto=false 不铺，须重启才恢复；改为个性化页持有真实 currentBitmap/currentPath，选图/切风格/保存直接 update（不兜 snapshot、不 invalidate），snapshot 的 bitmap 改用快照自身 style 判断避免吞图，原生期间也持有已解码照片切玻璃即时铺出；单测全过、`assembleRelease` 成功、签名 33:B2:1E…0D:17:60、SHA `8bc68c93…721b0dbf1`、18,500,113 B |
+| B | 08:55 | 工作后 | ✅ 待复检 | 按用户两点反馈修完并升 2.22.7-beta：① **播放页控件未渲染**——顶栏返回/画质/弹幕/评论/更多、中区锁定/倍速、底栏选集/全屏/旋转、刷剧返回/更多逐个 applyGlassStyle（各自原背景还原），黄色按钮/渐变遮罩/侧边meter刻意不染；② **背景仍没铺**——加兜底自愈：Snapshot.wantsPhoto（玻璃+path非空）为真但 bitmap null 时，applyLookSnapshot 同步 ensureBitmap 补解码回填，首帧必铺；单测全过（新增3条Snapshot测试）、assembleRelease 成功、签名33:B2:1E…0D:17:60、SHA `e6c2eead…3f860f`、18,500,669 B |

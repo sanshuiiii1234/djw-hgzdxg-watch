@@ -737,7 +737,47 @@ class PlayerActivity : WatchDisplayActivity() {
             binding.glassLetterbox.background = null
             binding.playerView.setShutterBackgroundColor(android.graphics.Color.BLACK)
         }
+        applyGlassControls()
         applyGlassSheets()
+    }
+
+    /**
+     * 播放页控件跟随风格挂玻璃（2.22.7-beta）：顶栏返回/画质/弹幕/评论/更多、中区锁定/倍速、
+     * 底栏选集/全屏/旋转、刷剧返回/更多等圆角与圆形按钮。逐个用各自原背景资源调用
+     * [applyGlassStyle]，保证原生风格能精确还原（遍历统一首资源会把不同形状还原错）。
+     *
+     * 刻意不挂：
+     *  - 播放大圆（bg_play_accent）、画质 chip（bg_quality_chip）：黄色强调色，染玻璃会丢失刚修好的保留色相；
+     *  - 顶栏/底栏渐变遮罩（bg_control_bar_top/bottom）：用来压暗视频保证文字可读，染玻璃会让视频泛白看不清；
+     *  - 侧边亮度/音量条（bg_side_meter）：细长进度条，玻璃无意义。
+     */
+    private fun applyGlassControls() {
+        if (!::binding.isInitialized) return
+        val cb = R.drawable.bg_control_button
+        val pill = R.drawable.bg_player_pill
+        val chip = R.drawable.bg_lock_chip
+        // 顶栏：圆角方钮
+        listOf(
+            binding.backButton,
+            binding.danmakuButton,
+            binding.commentsButton,
+            binding.moreButton,
+        ).forEach { it.applyGlassStyle(8f, cb) }
+        // 顶栏/底栏：胶囊按钮
+        listOf(
+            binding.qualityButton,
+            binding.episodesButton,
+            binding.watchFullButton,
+            binding.rotateButton,
+            binding.swipeBack,
+            binding.swipeMore,
+        ).forEach { it.applyGlassStyle(18f, pill) }
+        // 中区与锁定态：圆形按钮（半径会被钳制到 min(w,h)/2）
+        listOf(
+            binding.lockButton,
+            binding.speedButton,
+            binding.unlockButton,
+        ).forEach { it.applyGlassStyle(24f, chip) }
     }
 
     /**

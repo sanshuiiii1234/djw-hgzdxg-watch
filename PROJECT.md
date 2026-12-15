@@ -78,6 +78,7 @@
 - **封面白屏回归修复 + 全局玻璃补齐**（2.22.4-beta）：`GlassForeground.applyFrostedImage` 之前对所有非 `BitmapDrawable` 的 ImageView 挂白色 tint——Coil 加载中的封面是 shape 占位图，被染白后即使换成位图 tint 仍在 View 上，导致首页封面/推荐位纯白（看似「加载不出来」）。改为只对矢量图标（`VectorDrawable` 及常见包裹层）染色，封面/头像/占位一律跳过。玻璃覆盖从只匹配 `bg_setting_block` 扩到 `bg_panel` / `bg_stat_tile` / `bg_qr_panel`（账号页统计块、更新页版本卡、二维码面板），确认弹窗 `WatchAlertDialogs` 在玻璃风格下 window 背景置透明 + decorView 挂玻璃，原生风格还原实底。
 - **强调色保留 + 弹窗玻璃真覆盖**（2.22.5-beta）：`frostedColor` 之前把所有文字 RGB 抹成纯白，导致金黄强调色（#FFC93C）图标/文字变灰白半透明很违和；现按色度判定——有色相的强调色保留原 RGB、只按强度调 alpha，中性黑白灰才映射白半透明；底栏选中态金色 compound 图标改为跟随文字原色，不再恒染白。弹窗玻璃 2.22.4 未生效是因 MaterialComponents 内容容器自带实色背景盖住 decorView 玻璃，改为 show 后 post 里递归清掉内部容器实色背景（只动 ViewGroup、不动叶子/行 selector），玻璃才真正透出。
 - **照片背景即时生效**（2.22.6-beta）：原生切玻璃后背景要杀进程重启才出现——旧实现 `importPhoto` 先 `invalidate()`，`saveAndFinish` 再从空 `snapshot()` 读回 path="" / bitmap=null 写进缓存，返回页面 `hasPhoto=false` 不铺。改为个性化页持有真实解码的 `currentBitmap` / `currentPath`，选图/切风格/保存各处直接用它 `update` 缓存（不再经 snapshot 兜圈、不再 invalidate）；`PersonalLookCache.snapshot()` 的 bitmap 改用快照自身 style 判断（`glassEnabledFor(s)`），避免全局 style 未同步时把刚写入的照片吞成 null；原生风格期间也持有已解码照片，切玻璃即时铺出、无需重复解码。
+- **播放页控件玻璃 + 照片背景兜底**（2.22.7-beta）：播放页顶栏/中区/底栏的圆角与圆形按钮逐个按各自原背景挂玻璃（黄色 accent 按钮与视频遮罩、侧边 meter 刻意不染）；照片背景再加一道自愈保险——`Snapshot.wantsPhoto`（玻璃风格 + path 非空）为真但 bitmap 为 null 时，`applyLookSnapshot` 同步调 `PersonalLookCache.ensureBitmap` 补解码并回填，任何缓存/时序不一致都能首帧铺上照片，不再纯黑。新增 3 条 Snapshot 纯逻辑单测。
 
 ### 2.3 播放与画质
 - 双内核：Media3 / IJK + FFmpeg；软解/硬解可选；双击播停、0.75–2 倍速、长按 2x、进度/亮度/音量手势、双指缩放、防误触锁定。
@@ -149,10 +150,10 @@
 | 项 | 值 |
 |---|---|
 | 最新正式版 | **`v2.12.0`**「正式版：新图标、全局动效、更新通道」，发布 2026-12-13（`releases/latest` 指向它） |
-| 最新预发布 | `v2.22.6-beta`「修复原生切玻璃后照片背景不立即生效」，发布 2026-12-15；此前 `v2.22.5-beta` 强调色与弹窗玻璃、 `v2.22.4-beta` 封面白屏修复与全局覆盖、`v2.22.3-beta` 字体图标白化与评论区覆盖、`v2.22.2-beta` 玻璃性能与留白、`v2.22.1-beta` 玻璃覆盖补齐、`v2.22.0-beta` 三档视觉风格、`v2.21.2-beta` 下载提速、`v2.21.0-beta` 个性化外观、`v2.20.0-beta` 液态玻璃样张 |
-| 资产 | `hongguo-watch-2.22.6-beta-universal.apk`，18,500,113 B（含 armeabi-v7a + arm64-v8a） |
-| 本地交付 APK | `/workspace/短剧屋-2.22.6-beta-背景即时生效.apk`，18,500,113 B（另有 v2.22.5-beta、 v2.22.4-beta、v2.22.3-beta、v2.22.2-beta、v2.22.1-beta、v2.22.0-beta、v2.21.2-beta、v2.20.0-beta、v2.12.0 正式版） |
-| SHA-256 | `8bc68c93b0cc260d59faa0d15e30f525f793ab9bce8b7c12b0067ef721b0dbf1`（2.22.6-beta 资产） |
+| 最新预发布 | `v2.22.7-beta`「播放页控件玻璃 + 照片背景兜底自愈」，发布 2026-12-15；此前 `v2.22.6-beta` 照片背景即时生效、`v2.22.5-beta` 强调色与弹窗玻璃、 `v2.22.4-beta` 封面白屏修复与全局覆盖、`v2.22.3-beta` 字体图标白化与评论区覆盖、`v2.22.2-beta` 玻璃性能与留白、`v2.22.1-beta` 玻璃覆盖补齐、`v2.22.0-beta` 三档视觉风格、`v2.21.2-beta` 下载提速、`v2.21.0-beta` 个性化外观、`v2.20.0-beta` 液态玻璃样张 |
+| 资产 | `hongguo-watch-2.22.7-beta-universal.apk`，18,500,669 B（含 armeabi-v7a + arm64-v8a） |
+/workspace/短剧屋-2.22.7-beta-播放控件玻璃与背景兜底.apk`，18,500,669 B（另有 v2.22.6-beta、v2.22.5-beta、 v2.22.4-beta、v2.22.3-beta、v2.22.2-beta、v2.22.1-beta、v2.22.0-beta、v2.21.2-beta、v2.20.0-beta、v2.12.0 正式版） |
+| SHA-256 | `e6c2eead8bbc9b474af1627d7c0c9e3fe176c6ca34112596ed68d1d1b83f860f`（2.22.7-beta 资产） |
 | 签名指纹 SHA-256 | `33:B2:1E:34:D8:19:88:2B:C0:77:D9:0F:FF:82:5D:0A:59:F7:D7:C5:C2:FE:E4:2B:0F:DB:86:65:73:0D:17:60` |
 | 签名方案 | Releases/debug/无正式钥的 release 统一用 `signing/debug.keystore`（公开，可覆盖安装）；正式钥走 `WATCH_RELEASE_*` |
 | 校验文件 | 见 Release 资产与本文 SHA-256（dist 为本地临时目录，不入库） |

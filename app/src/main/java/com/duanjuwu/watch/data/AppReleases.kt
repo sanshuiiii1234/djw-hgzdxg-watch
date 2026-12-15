@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.22.7-beta",
+            date = "2026-12-15",
+            headline = "播放页控件也渲染液态玻璃；照片背景加兜底自愈",
+            notes = listOf(
+                "播放页顶栏返回/画质/弹幕/评论/更多、中区锁定/倍速、底栏选集/全屏/旋转、刷剧返回/更多等圆角与圆形控件跟随玻璃风格",
+                "逐个按各自原始背景挂载，原生风格精确还原；黄色播放按钮与画质 chip 保留强调色不变",
+                "顶栏/底栏渐变遮罩与侧边亮度音量条保持原样，不影响视频可读性",
+                "照片背景加兜底：快照声明有照片却没解码出 bitmap 时，页面落地同步补解码，任何时序不一致都能首帧铺上，不再纯黑",
+            ),
+        ),
+        AppRelease(
             versionName = "2.22.6-beta",
             date = "2026-12-15",
             headline = "修复从原生切到玻璃后照片背景不会立即启用",

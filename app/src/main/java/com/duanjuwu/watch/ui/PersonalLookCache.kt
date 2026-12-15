@@ -37,6 +37,9 @@ object PersonalLookCache {
 
         /** 是否需要铺照片：只有玻璃风格且选过照片。 */
         val hasPhoto: Boolean get() = bitmap != null
+
+        /** 声明选过照片路径（哪怕 bitmap 此刻还没解码出来）。用于页面落地时兜底补解码。 */
+        val wantsPhoto: Boolean get() = glassEnabled && path.isNotBlank()
     }
 
     @Volatile
@@ -117,6 +120,20 @@ object PersonalLookCache {
     /** 清空缓存，下次 [warm] 重读。 */
     fun invalidate() {
         ready = false
+    }
+
+    /**
+     * 兜底：快照声明有照片但 bitmap 为 null 时，同步解码一次并回填缓存。
+     * 首帧就拿到照片，避免「path 有值却因为某个时序丢了 bitmap → 背景不铺」。
+     * 解码在调用线程执行（小图、几毫秒），页面落地同步调用保证首帧就位。
+     * 返回解码出的 bitmap（成功回填）或 null（文件不存在/损坏）。
+     */
+    fun ensureBitmap(context: Context): Bitmap? {
+        if (bitmap != null) return bitmap
+        if (path.isBlank() || !PersonalGlassMode.glassEnabledFor(style)) return null
+        val decoded = PersonalBackground.decode(context)
+        if (decoded != null) bitmap = decoded
+        return decoded
     }
 
     /** 照片文件是否存在（个性化页状态展示用）。 */

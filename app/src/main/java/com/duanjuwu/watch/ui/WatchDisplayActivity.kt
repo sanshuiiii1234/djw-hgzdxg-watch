@@ -82,8 +82,11 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
     private fun applyLookSnapshot(snapshot: PersonalLookCache.Snapshot) {
         PersonalGlassMode.style = snapshot.style
         PersonalGlassMode.liveEnabled = snapshot.live
-        PersonalGlassMode.photoBackgroundActive = snapshot.hasPhoto
-        PersonalBackgroundLayer.install(this, snapshot.bitmap)
+        // 兜底：快照声明有照片却没解码出 bitmap（任何缓存/时序不一致）时同步补解码，
+        // 保证返回页面首帧就铺上照片，而不是纯黑（用户反馈「背景没改好」）。
+        val bitmap = snapshot.bitmap ?: if (snapshot.wantsPhoto) PersonalLookCache.ensureBitmap(this) else null
+        PersonalGlassMode.photoBackgroundActive = bitmap != null
+        PersonalBackgroundLayer.install(this, bitmap)
         // 分组卡片（设置类页面统一用 bg_setting_block）跟随风格：玻璃风格挂通透玻璃，原生还原。
         // 放在 install 之后，避免被背景层覆盖。
         applyGlassBlocks()
@@ -91,7 +94,7 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
         // 描边字仍由「玻璃描边字」开关 + 是否有照片决定。
         PersonalBackgroundLayer.applyForegroundWhenReady(
             this,
-            enabled = snapshot.hasPhoto && snapshot.glassForeground,
+            enabled = bitmap != null && snapshot.glassForeground,
             strength = 1f,
             frosted = snapshot.glassEnabled,
         )
