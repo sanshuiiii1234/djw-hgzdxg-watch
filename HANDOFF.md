@@ -158,6 +158,8 @@ git push mine main
 
 **【交棒】A 端 2026-12-14 21:58**：✅ 个性化外观完成并推送 `30b0c59`、发预发布版 `v2.21.0-beta`（Release 481728025，APK 18,486,793B + SHA256SUMS 已上传，Bearer 认证恢复可用、`releases/latest` 仍 v2.12.0）。新增 5 个 Kotlin（`PersonalBackground` 图片本地化/`PersonalBackgroundLayer` 全局背景注入/`GlassForeground` 描边字/`PersonalGlassMode` 运行时开关/`PersonalizationActivity` 设置页）+ `ic_personalization` 图标 + `activity_personalization` 布局 + `PersonalizationTest`（8 项）；改 `WatchDisplayActivity`（基类 onContentChanged+onResume 注入）、`SettingsActivity` + 3 套 layout（个性化入口）、`SettingsStore`（3 键）、`LiquidGlassDrawable`（live 双开关）、`AppReleases`/版本/两份文档。584 单测全过、签名一致。交棒给 B 端：请真机复核照片背景在圆屏/方表的 centerCrop 与文字描边可读性，确认实时流光开关与「过渡效果」联动符合预期；若某设备描边过重伤字，可调 `GlassForeground.strokeColor` alpha 上限。
 
+**【接手】A 端 2026-12-15 22:07**：用户确认「推正式版本」+「最老版本能应用内升到最新」。已澄清：正式版号 **v2.23.0**（versionCode 112），目标是把 `releases/latest` 从 v2.12.0 移到新版，保证线上最老正式版用户静默/主动检查都能升上来。起点 `7fb4e8f` 与 `mine/main` 一致、工作区干净。关键前置核对：v2.12.0 与当前 `applicationId` 都是 `com.duanjuwu.watch`、资产名都含 `universal`、都读 `releases/latest`——升级链三要素本来就对齐，只要发正式版即可打通。
+
 **【交棒】A 端 2026-12-14 22:20**：✅ 下载逻辑提速完成并推送、发布预发布版 `v2.21.2-beta`（versionCode 84，Release 481752028）。改动：新增 `data/DownloadRace.kt`（CAS 竞速纯逻辑 + 2 条单测）；`UpdateApkInstaller` 下载改多线路并发竞速（各自写 `<name>.<idx>.part`，先读到第一块响应体者胜出并取消其余连接；胜者中途失败则用未失败线路再竞一轮；`.part` 分片结尾确保清盘逻辑识别）；超时 15s/60s → 6s/12s；`DownloadProgressRules.isNewLine` 支持线号回退也算换线（单测同步更新）。含 2.21.1-beta 照片背景修复。交棒给 B 端：请真机实测检查更新下载是否秒选可用线路、取消是否立即停止。
 
 ## 五·C、资料同步日志（每次更新必登记）
