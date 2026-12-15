@@ -31,12 +31,25 @@ import kotlin.math.roundToInt
  */
 object GlassForeground {
     private data class Shadow(val radius: Float, val dx: Float, val dy: Float, val color: Int)
-    private data class TextLook(val colors: ColorStateList?, val color: Int, val drawableTint: ColorStateList?)
-    private data class ImageLook(val tint: ColorStateList?)
+    private data class TextLook(
+        val colors: ColorStateList?,
+        val color: Int,
+        val drawableTint: ColorStateList?,
+        val compoundAccent: Boolean,
+    )
+    private data class ImageLook(val tint: ColorStateList?, val accent: Boolean)
+    private data class ControlLook(
+        val progress: ColorStateList?,
+        val thumb: ColorStateList?,
+        val secondary: ColorStateList?,
+        val track: ColorStateList?,
+        val button: ColorStateList?,
+    )
 
     private val originals = WeakHashMap<TextView, Shadow>()
     private val originalText = WeakHashMap<TextView, TextLook>()
     private val originalImage = WeakHashMap<ImageView, ImageLook>()
+    private val originalControls = WeakHashMap<View, ControlLook>()
 
     /** 已挂过「子项挂载即补色」的 RecyclerView，避免重复注册监听。 */
     private val hookedLists = WeakHashMap<RecyclerView, Boolean>()
@@ -44,6 +57,25 @@ object GlassForeground {
     /** 白色半透明的 alpha 下限/上限：太淡在照片上读不清，太实就失去玻璃感。 */
     private const val FROSTED_ALPHA_MIN = 0.60f
     private const val FROSTED_ALPHA_MAX = 0.95f
+
+    /**
+     * 金黄前景映射成的**中性灰**（三通道相等）。
+     *
+     * 2.22.13-beta：用户要求「所有黄色图标文字改为灰色半透明，滑块同理」。
+     * 2.22.8 曾整体转灰被纠偏成白色，这次只针对**金黄强调色**去色相，
+     * 白色/灰色前景仍走白色半透明，互不干扰。
+     *
+     * [FROSTED_GRAY_RGB] 是铺满三通道的 ARGB 低 24 位——单写 `0xB8` 只有蓝通道，
+     * 会得到偏蓝的怪色。
+     */
+    private const val FROSTED_GRAY = 0xB8
+    private const val FROSTED_GRAY_RGB = 0x00B8B8B8
+
+    /** 控件（滑块/开关/单选圈）去金黄后的灰色半透明：开启/进度态与未开启态。 */
+    private const val CONTROL_ON = 0xE6D2D2D2.toInt()
+    private const val CONTROL_OFF = 0x809A9A9A.toInt()
+    private const val CONTROL_TRACK_ON = 0x99D2D2D2.toInt()
+    private const val CONTROL_TRACK_OFF = 0x4D9A9A9A.toInt()
 
     /**
      * 描边半径（px）：随字号增大但 clamp，避免小字糊成一团、大字描边过细。
@@ -68,11 +100,11 @@ object GlassForeground {
     }
 
     /**
-     * 把原色映射成玻璃上的前景色（2.22.9-beta 最终纠偏）：
-     * **所有不透明前景色（含金黄强调色）统一映射成白色半透明**——用户反复反馈的
-     * 真实诉求是「所有场景字体图标换成白色半透明效果」（2.22.3 起），金黄也不列外。
-     * 2.22.5 保留色相、2.22.8 转灰都是理解偏差，这次统一白化，不再有色相/灰阶分支。
-     * 层级靠原色明度映射成不同 alpha 保留：越亮的原色 → alpha 越高（越白越实）。
+     * 把原色映射成玻璃上的前景色：
+     * - **金黄强调色** → 中性灰半透明（2.22.13-beta，用户要求「所有黄色图标文字改为灰色半透明」）；
+     * - 其余不透明前景色 → 白色半透明（2.22.9-beta 起的统一白化）。
+     *
+     * 层级靠原色明度映射成不同 alpha 保留：越亮的原色 → alpha 越高。
      * 纯函数，便于 JVM 单测。
      */
     fun frostedColor(original: Int, strength: Float = 1f): Int {
@@ -83,11 +115,12 @@ object GlassForeground {
         // 透明度接近全透明的原色（占位/隐藏态）保持原样，不强行提亮。
         if (a < 0x40) return original
         val s = strength.coerceIn(0f, 1f)
-        // 感知亮度：金黄（明度高）会落到偏高 alpha，视觉上更接近纯白，符合统一白化。
         val luminance = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
         val alpha = (FROSTED_ALPHA_MIN + (FROSTED_ALPHA_MAX - FROSTED_ALPHA_MIN) * luminance) * s
         val alphaInt = (alpha * 255f).roundToInt().coerceIn(0x40, 0xFF)
-        return (alphaInt shl 24) or 0x00FFFFFF
+        val accent = isAccentColorInt(original)
+        val rgb = if (accent) FROSTED_GRAY_RGB else 0x00FFFFFF
+        return (alphaInt shl 24) or rgb
     }
 
     /** 递归给视图树里的 TextView 施加玻璃描边。幂等，可安全重复调用。 */
@@ -150,17 +183,19 @@ object GlassForeground {
                 view.textColors,
                 view.currentTextColor,
                 view.compoundDrawableTintList,
+                // 图标颜色看图标自己（底栏用 drawableTop 的金色图标，文字色是灰的），
+                // 不能跟着文字色走，否则金色图标永远变不成灰。
+                view.compoundDrawables.any { it != null && isAccentColorInt(dominantColor(it) ?: 0) },
             )
         }
         val base = originalText[view] ?: return
         view.setTextColor(frostedColor(base.color, strength))
-        // compound 图标（底栏用 drawableTop）：跟随文字原色经 frostedColor 映射——
-        // 2.22.9-beta：金色文字与金色图标统一转成白色半透明，白字配白图标；
-        // 金色不再在磨砂玻璃上扎眼（2.22.5 保留色相 / 2.22.8 转灰均为偏差）。
+        // compound 图标（底栏用 drawableTop）：按图标自身原色映射——
+        // 金色图标 → 灰色半透明，白色图标 → 白色半透明。
         val hasCompound = view.compoundDrawables.any { it != null }
         if (hasCompound) {
-            view.compoundDrawableTintList =
-                ColorStateList.valueOf(frostedColor(base.color, strength))
+            val source = if (base.compoundAccent) 0xFFFFC93C.toInt() else 0xFFFFFFFF.toInt()
+            view.compoundDrawableTintList = ColorStateList.valueOf(frostedColor(source, strength))
         }
     }
 
@@ -179,9 +214,114 @@ object GlassForeground {
         val drawable = view.drawable ?: return
         if (!isVectorIcon(drawable)) return
         if (!originalImage.containsKey(view)) {
-            originalImage[view] = ImageLook(view.imageTintList)
+            originalImage[view] = ImageLook(
+                view.imageTintList,
+                // 图标自身是金黄（ic_*_gold）→ 映射成灰；白色图标保持白。
+                isAccentColorInt(dominantColor(drawable) ?: 0),
+            )
         }
-        view.imageTintList = ColorStateList.valueOf(frostedColor(0xFFFFFFFF.toInt(), strength))
+        val base = originalImage[view] ?: return
+        val source = if (base.accent) 0xFFFFC93C.toInt() else 0xFFFFFFFF.toInt()
+        view.imageTintList = ColorStateList.valueOf(frostedColor(source, strength))
+    }
+
+    /**
+     * 取 Drawable 的主色（ARGB）：把图标缩到 1x1 画一次读回像素。
+     *
+     * 2.22.13-beta 需要区分「金色图标」与「白色图标」——矢量图标的金黄写在
+     * `android:fillColor` 里，运行时拿不到，只能渲染取色。失败（异常 / 全透明）
+     * 返回 null，调用方按白色处理，不会误把白图标染灰。
+     */
+    private fun dominantColor(drawable: android.graphics.drawable.Drawable): Int? = runCatching {
+        val size = 4
+        val bitmap = android.graphics.Bitmap.createBitmap(
+            size, size, android.graphics.Bitmap.Config.ARGB_8888,
+        )
+        val canvas = android.graphics.Canvas(bitmap)
+        val saved = drawable.bounds
+        drawable.setBounds(0, 0, size, size)
+        drawable.draw(canvas)
+        drawable.bounds = saved
+        val pixel = bitmap.getPixel(size / 2, size / 2)
+        bitmap.recycle()
+        // 中心点全透明（镂空图标）时退化为不透明判定失败。
+        if (((pixel ushr 24) and 0xFF) < 0x20) null else pixel
+    }.getOrNull()
+
+    /**
+     * 2.22.13-beta：把滑块 / 开关 / 单选圈的金黄 tint 换成灰色半透明。
+     *
+     * 用户要求「所有黄色图标文字改为灰色半透明，滑块同理」，并确认开关一起改。
+     * 这些控件的 thumb / track / progress 颜色来自主题 `colorControlActivated`（金黄），
+     * 既不在 [applyFrosted] 的 TextView / ImageView 覆盖范围内，也没有 background 可换，
+     * 只能直接改 tint。原始 tint 记在 [originalControls]，关闭时精确还原。
+     */
+    fun applyAccentControls(root: View, enabled: Boolean) {
+        walk(root) { view ->
+            when (view) {
+                is android.widget.SeekBar -> applyControl(view, enabled) { look, on ->
+                    view.progressTintList = if (on) onTint(look.progress, CONTROL_ON) else look.progress
+                    view.secondaryProgressTintList =
+                        if (on) onTint(look.secondary, CONTROL_OFF) else look.secondary
+                    view.thumbTintList = if (on) onTint(look.thumb, CONTROL_ON) else look.thumb
+                }
+                is androidx.appcompat.widget.SwitchCompat -> applyControl(view, enabled) { look, on ->
+                    view.thumbTintList = if (on) stateTint(look.thumb, CONTROL_ON, CONTROL_OFF) else look.thumb
+                    view.trackTintList =
+                        if (on) stateTint(look.track, CONTROL_TRACK_ON, CONTROL_TRACK_OFF) else look.track
+                }
+                is android.widget.CompoundButton -> applyControl(view, enabled) { look, on ->
+                    view.buttonTintList = if (on) stateTint(look.button, CONTROL_ON, CONTROL_OFF) else look.button
+                }
+                else -> Unit
+            }
+        }
+    }
+
+    private inline fun applyControl(
+        view: View,
+        enabled: Boolean,
+        act: (ControlLook, Boolean) -> Unit,
+    ) {
+        if (!enabled) {
+            originalControls.remove(view)?.let { act(it, false) }
+            return
+        }
+        val look = originalControls.getOrPut(view) {
+            when (view) {
+                is android.widget.SeekBar -> ControlLook(
+                    view.progressTintList, view.thumbTintList, view.secondaryProgressTintList, null, null,
+                )
+                is androidx.appcompat.widget.SwitchCompat -> ControlLook(
+                    null, view.thumbTintList, null, view.trackTintList, null,
+                )
+                is android.widget.CompoundButton -> ControlLook(
+                    null, null, null, null, view.buttonTintList,
+                )
+                else -> ControlLook(null, null, null, null, null)
+            }
+        }
+        act(look, true)
+    }
+
+    /** 只替换「金黄」的默认态；原本就是灰/白的 tint 不动，避免误伤。 */
+    private fun onTint(original: ColorStateList?, gray: Int): ColorStateList? =
+        if (original == null || isAccentColorInt(original.defaultColor)) {
+            ColorStateList.valueOf(gray)
+        } else {
+            original
+        }
+
+    /** 开关/单选圈要保留开/关两态：checked 用亮灰，未 checked 用暗灰。 */
+    private fun stateTint(original: ColorStateList?, on: Int, off: Int): ColorStateList? {
+        if (original != null && !isAccentColorInt(original.defaultColor)) return original
+        return ColorStateList(
+            arrayOf(
+                intArrayOf(android.R.attr.state_checked),
+                intArrayOf(-android.R.attr.state_checked),
+            ),
+            intArrayOf(on, off),
+        )
     }
 
     /** 递归判断 drawable 是否为矢量图标（含常见包裹层），避免误伤封面占位图。 */

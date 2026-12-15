@@ -56,6 +56,20 @@ import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 class MainActivity : WatchDisplayActivity() {
+
+    /**
+     * 底栏 4 个 Tab 不参与「金黄实心块 → 玻璃」替换。
+     *
+     * 2.22.13-beta：用户反馈「最下方胶囊取消独立玻璃，保留一整块玻璃」——tabBar 本身
+     * 已经是一整块玻璃（[applyLiquidGlassSample] 里单独挂），选中胶囊再各自变成一块
+     * 玻璃会显得碎。选中态改由文字/图标亮度 + 加粗表达（见 [highlightBottomTabs]）。
+     */
+    override val glassAccentExcludeIds: Set<Int> = setOf(
+        R.id.tabHome,
+        R.id.tabSwipe,
+        R.id.tabSettings,
+        R.id.tabSetup,
+    )
     private lateinit var binding: ActivityMainBinding
     /** 顶栏 HH:mm（首页 / 库页共用 brandRow）。 */
     private lateinit var toolbarClock: WatchToolbarClock
@@ -3420,15 +3434,57 @@ class MainActivity : WatchDisplayActivity() {
         }
     }
 
+    /** 底栏选中态记忆（全局前景白化会覆盖颜色，需要重放）。 */
+    private var lastTabHome = true
+    private var lastTabMine = false
+
+    /** 玻璃风格下把底栏选中态重放一遍（白化之后调用）。 */
+    private fun replayBottomTabSelection() {
+        if (!PersonalGlassMode.glassEnabled) return
+        val selected = GlassForeground.frostedColor(0xFFFFFFFF.toInt())
+        val idle = GlassForeground.frostedColor(0xFF9A9A9A.toInt())
+        fun apply(view: TextView, on: Boolean) {
+            view.setBackgroundResource(R.drawable.bg_top_tab_idle)
+            val color = if (on) selected else idle
+            view.setTextColor(color)
+            view.compoundDrawableTintList = ColorStateList.valueOf(color)
+            view.paint.isFakeBoldText = on
+            view.invalidate()
+        }
+        apply(binding.tabHome, lastTabHome)
+        apply(binding.tabSwipe, false)
+        apply(binding.tabSetup, false)
+        apply(binding.tabSettings, lastTabMine)
+    }
+
     private fun highlightBottomTabs(
         home: Boolean = false,
         library: Boolean = false,
         mine: Boolean = false,
     ) {
+        // 记住当前选中态：全局前景白化（applyFrosted）会在 onResume 多次重跑并覆盖
+        // 文字/图标颜色，这里需要在白化之后把选中态重放回去。
+        lastTabHome = home
+        lastTabMine = mine || library
         val muted = ContextCompat.getColor(this, R.color.text_secondary)
         val gold = ContextCompat.getColor(this, R.color.accent)
         val onGold = 0xFF1A1200.toInt() // 金色胶囊上的深色图标/文字
+        val glass = PersonalGlassMode.glassEnabled
         fun style(view: TextView, selected: Boolean) {
+            if (glass) {
+                // 2.22.13-beta：玻璃风格下底栏只保留 tabBar 一整块玻璃，选中胶囊不再
+                // 单独成块（用户反馈「最下方胶囊取消独立玻璃，保留一整块玻璃」）。
+                // 选中态改由「文字/图标更亮 + 加粗」表达，不再靠一块金黄胶囊。
+                view.setBackgroundResource(R.drawable.bg_top_tab_idle)
+                val color = GlassForeground.frostedColor(
+                    if (selected) 0xFFFFFFFF.toInt() else 0xFF9A9A9A.toInt(),
+                )
+                view.setTextColor(color)
+                view.compoundDrawableTintList = ColorStateList.valueOf(color)
+                view.paint.isFakeBoldText = selected
+                view.invalidate()
+                return
+            }
             // 短剧屋：选中 = 金色胶囊 + 深色图标/文字；未选中 = 深色底 + 金色图标 + 灰字
             view.setTextColor(if (selected) onGold else muted)
             view.setBackgroundResource(
@@ -3444,6 +3500,14 @@ class MainActivity : WatchDisplayActivity() {
         style(binding.tabSwipe, false)
         style(binding.tabSetup, false)
         style(binding.tabSettings, mine || library)
+
+        // 全局前景白化会在 onResume 多次重跑（同步 / 布局后 / post / 240ms 兜底），
+        // 每次都会把底栏文字与图标重置成统一白色。玻璃风格下选中态靠「更亮 + 加粗」
+        // 表达，必须在白化之后重放，否则选中 Tab 看起来和未选中一样。
+        if (glass) {
+            binding.tabBar.post { replayBottomTabSelection() }
+            binding.tabBar.postDelayed({ replayBottomTabSelection() }, 240L)
+        }
 
         // 切换 Tab 时选中胶囊轻弹一下（开关关闭时 bump 内部直接跳过）
         val index = when {

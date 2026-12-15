@@ -908,13 +908,28 @@ class DetailActivity : WatchDisplayActivity() {
         dialog.setOnShowListener {
             dialog.window?.let { window ->
                 window.setLayout(dialogWidth, WindowManager.LayoutParams.WRAP_CONTENT)
-                window.setBackgroundDrawableResource(R.drawable.bg_alert_dialog)
+                if (PersonalGlassMode.glassEnabled) {
+                    // 2.22.13-beta：图片查看弹窗同样走加实玻璃，与其它弹窗一致。
+                    window.setBackgroundDrawable(
+                        android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT),
+                    )
+                    window.decorView.applyGlassStyle(12f, R.drawable.bg_alert_dialog, alphaBoost = 100)
+                } else {
+                    window.setBackgroundDrawableResource(R.drawable.bg_alert_dialog)
+                }
             }
         }
         dialog.show()
         dialog.window?.let { window ->
             window.setLayout(dialogWidth, WindowManager.LayoutParams.WRAP_CONTENT)
-            window.setBackgroundDrawableResource(R.drawable.bg_alert_dialog)
+            if (PersonalGlassMode.glassEnabled) {
+                window.setBackgroundDrawable(
+                    android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT),
+                )
+                window.decorView.applyGlassStyle(12f, R.drawable.bg_alert_dialog, alphaBoost = 100)
+            } else {
+                window.setBackgroundDrawableResource(R.drawable.bg_alert_dialog)
+            }
         }
     }
 

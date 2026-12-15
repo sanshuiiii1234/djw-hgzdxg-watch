@@ -89,6 +89,8 @@ object PersonalBackgroundLayer {
         val apply = Runnable {
             GlassForeground.apply(root, enabled, strength, density)
             GlassForeground.applyFrosted(root, frosted, 1f)
+            // 2.22.13-beta：滑块 / 开关 / 单选圈的金黄 tint 同样去色，与文字图标一致。
+            GlassForeground.applyAccentControls(root, frosted)
         }
         // 2.22.10-beta：原先只靠「已布局则立即跑 / 否则等 OnGlobalLayout」+ 一次 post，
         // 实测页面 onContentChanged 阶段常两者都不触发（root 未 layout 且监听被后续

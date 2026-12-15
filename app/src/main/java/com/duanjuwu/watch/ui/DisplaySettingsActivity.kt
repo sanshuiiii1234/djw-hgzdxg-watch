@@ -144,12 +144,26 @@ class DisplaySettingsActivity : WatchDisplayActivity() {
         if (area.paddingLeft != horizontal || area.paddingTop != top || area.paddingBottom != bottom) {
             area.setPadding(horizontal, top, horizontal, bottom)
         }
-        val outline = area.background as? GradientDrawable ?: GradientDrawable().apply {
-            setColor(ContextCompat.getColor(this@DisplaySettingsActivity, R.color.bg_elevated))
-            area.background = this
+        val outline = area.background as? GradientDrawable
+        if (outline != null) {
+            outline.cornerRadius = if (round) area.height / 2f else WatchUi.dp(this, 12f).toFloat()
+            area.clipToOutline = true
+        } else if (!PersonalGlassMode.glassEnabled) {
+            // 原生风格且背景不是 GradientDrawable（理论上不会发生）：补一块实心圆角面板。
+            GradientDrawable().apply {
+                setColor(ContextCompat.getColor(this@DisplaySettingsActivity, R.color.bg_elevated))
+                cornerRadius = if (round) area.height / 2f else WatchUi.dp(this@DisplaySettingsActivity, 12f).toFloat()
+                area.background = this
+                area.clipToOutline = true
+            }
+        } else {
+            // 2.22.13-beta：玻璃风格下背景已是液态玻璃（applyGlassToBlocks 挂的），
+            // 绝不能再换成实心 GradientDrawable——那正是用户反馈「p3 界面预览还是黑色」
+            // 的根因：旧代码无条件 `?: GradientDrawable().apply { area.background = this }`，
+            // 每次 refreshPreview 都把玻璃覆盖成实心 bg_elevated。玻璃自带圆角描边，
+            // 这里只需关掉 clipToOutline（否则会按旧 outline 裁掉玻璃圆角）。
+            area.clipToOutline = false
         }
-        outline.cornerRadius = if (round) area.height / 2f else WatchUi.dp(this, 12f).toFloat()
-        area.clipToOutline = true
         val sizeFactor = density / system.densityDpi.toFloat() * current.textPercent / 100f
         binding.previewTitle.setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.watch_title) * sizeFactor)
         binding.previewBody.setTextSize(TypedValue.COMPLEX_UNIT_PX, resources.getDimension(R.dimen.watch_meta) * sizeFactor)

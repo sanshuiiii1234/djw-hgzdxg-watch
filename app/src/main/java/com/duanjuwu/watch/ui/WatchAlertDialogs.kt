@@ -23,6 +23,12 @@ import com.duanjuwu.watch.R
  * 包装 adapter 时必须保留 ListView 的单选/多选勾选态，否则设置项打开后右侧空圈。
  */
 object WatchAlertDialogs {
+    /**
+     * 弹窗玻璃的底色加实量：把页面卡片的通透底色（约 30% 不透明）抬到约 70%，
+     * 兼顾「仍是玻璃、能透出背景」与「正文清晰可读」。
+     */
+    private const val DIALOG_ALPHA_BOOST = 100
+
     fun builder(context: Context): AlertDialog.Builder =
         AlertDialog.Builder(context, R.style.Theme_HongguoWatch_AlertDialog)
 
@@ -66,12 +72,18 @@ object WatchAlertDialogs {
         fun applyDialogGlass() {
             if (decor == null) return
             if (PersonalGlassMode.glassEnabled) {
-                decor.applyGlassStyle(12f, R.drawable.bg_alert_dialog)
+                // 2.22.13-beta：弹窗玻璃加实。用户反馈「弹窗提示太过透明、不好看清」——
+                // 页面卡片用的通透玻璃（底色 alpha 约 30%）承载正文时对比度不够。
+                // alphaBoost=100 把底色抬到约 70% 不透明：仍能隐约透出背景，
+                // 但文字清晰可读。对所有走本入口的弹窗统一生效。
+                decor.applyGlassStyle(12f, R.drawable.bg_alert_dialog, alphaBoost = DIALOG_ALPHA_BOOST)
                 clearOpaquePanelBackgrounds(decor)
                 // 2.22.9-beta：弹窗内的文字/图标/按钮此前从未走白化链路（用户反馈
                 // 「黄色没变白」的一部分），这里对弹窗视图树补一次强制白色半透明前景；
                 // 列表行由 ensureListContrast 处理，这里覆盖标题/按钮/自定义 View 等。
                 GlassForeground.applyFrosted(decor, true, 1f)
+                // 2.22.13-beta：弹窗里的滑块 / 开关 / 单选圈同样去金黄，改灰色半透明。
+                GlassForeground.applyAccentControls(decor, true)
                 // 弹窗内的金黄实心块/按钮（如筛选确认）同样整体替换成半透明白玻璃。
                 decor.applyGlassChips(
                     listOf(

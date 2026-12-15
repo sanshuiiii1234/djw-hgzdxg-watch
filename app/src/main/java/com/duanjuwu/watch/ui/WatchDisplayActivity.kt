@@ -127,6 +127,23 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
     protected open val glassMarkedBlocksOnly: Boolean = false
 
     /**
+     * 这些 id 的 View（及其子树）**不**参与「金黄/深灰实心块 → 玻璃」的整体替换。
+     *
+     * 默认空集。首页覆写为底栏 4 个 Tab —— 它们长在已经是一整块玻璃的 tabBar 上，
+     * 选中胶囊再单独变成一块玻璃会显得碎（用户反馈「最下方胶囊取消独立玻璃，
+     * 保留一整块玻璃」）。
+     */
+    protected open val glassAccentExcludeIds: Set<Int> = emptySet()
+
+    /**
+     * 玻璃挂载完成后的钩子（每次 [applyGlassBlocks] 跑完都会调）。
+     *
+     * 默认无操作。子类用它给「需要真液态玻璃、而不是强调块玻璃」的控件单独挂玻璃
+     * （如账号页「同步到本机」按钮）。
+     */
+    protected open fun onGlassApplied() = Unit
+
+    /**
      * 页面里所有「卡片/面板类」实心背景跟随当前风格挂玻璃。
      * 卡片背景多写在 style 里、没有 id，逐个绑定太碎，交给遍历按背景资源统一处理。
      *
@@ -148,6 +165,7 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
                 ),
                 10f,
             )
+            onGlassApplied()
             return
         }
         root.applyGlassToBlocks(
@@ -167,8 +185,9 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
         // 2.22.11-beta：主设置页通过 [glassAccentBlocks] 关掉这一层——它的控件本就长在
         // 一整块分组卡片玻璃上，各自再变玻璃会显得碎。
         if (glassAccentBlocks) {
-            root.applyGlassChips(GLASS_ACCENT_RESOURCES, 10f)
+            root.applyGlassChips(GLASS_ACCENT_RESOURCES, 10f, glassAccentExcludeIds)
         }
+        onGlassApplied()
     }
 
     companion object {

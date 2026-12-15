@@ -28,6 +28,20 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class AccountSyncActivity : WatchDisplayActivity() {
+
+    /**
+     * 「同步到本机」不参与「金黄实心块 → 强调块玻璃」的批量替换。
+     *
+     * 2.22.13-beta：用户反馈「p5 同步到本机改为玻璃」——它原本是金黄实心块，
+     * 被批量替换成强调块玻璃后只是一块灰板，没有玻璃质感。改为在 [onGlassApplied]
+     * 里单独挂真正的液态玻璃（带流光与描边）。
+     */
+    override val glassAccentExcludeIds: Set<Int> = setOf(R.id.syncLocalButton)
+
+    /** 给「同步到本机」单独挂液态玻璃（玻璃风格）/ 还原金黄实心块（原生风格）。 */
+    override fun onGlassApplied() {
+        binding.syncLocalButton.applyGlassStyle(12f, R.drawable.bg_top_tab_active)
+    }
     private lateinit var binding: ActivityAccountSyncBinding
     private val container get() = (application as HongguoWatchApp).container
     private val account get() = container.redfruitAccount

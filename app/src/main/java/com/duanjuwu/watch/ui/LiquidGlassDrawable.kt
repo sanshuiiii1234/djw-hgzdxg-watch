@@ -50,6 +50,12 @@ import kotlin.math.sin
 class LiquidGlassDrawable(
     private val density: Float,
     val radiusPx: Float,
+    /**
+     * 底色额外加实量（0..255）。0 = 页面卡片用的通透玻璃；弹窗传约 100 让底色
+     * 落在 70% 不透明左右——弹窗上承载的是正文与选项，2.22.13-beta 用户反馈
+     * 「弹窗提示太过透明、不好看清」，需要更实的底换对比度。
+     */
+    val alphaBoost: Int = 0,
 ) : Drawable() {
 
     private val staticPaint = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -150,11 +156,7 @@ class LiquidGlassDrawable(
         val canvas = Canvas(bitmap)
         canvas.translate(-left, -top)
 
-        val blur = PersonalGlassMode.blurEnabled
-        // 风格 1/2 走「通透玻璃」：底色 alpha 大幅降低，让背后的自定义照片透出来。
-        val baseTop = if (blur) 0x4D else 0x54
-        val baseMid = if (blur) 0x38 else 0x30
-        val baseBot = if (blur) 0x59 else 0x46
+        val (baseTop, baseMid, baseBot) = baseAlphas()
         buildPaint.shader = LinearGradient(
             0f, top, 0f, top + h,
             intArrayOf(
@@ -168,7 +170,7 @@ class LiquidGlassDrawable(
         canvas.drawPath(path, buildPaint)
 
         // 顶部柔光：通透态更亮一点，玻璃边缘的折射感更强
-        val glossTop = if (blur) 0x3D else 0x4A
+        val glossTop = if (PersonalGlassMode.blurEnabled) 0x3D else 0x4A
         buildPaint.shader = LinearGradient(
             0f, top, 0f, top + h * 0.55f,
             intArrayOf(
@@ -197,6 +199,21 @@ class LiquidGlassDrawable(
     }
 
     private fun styleKey(): Int = PersonalGlassMode.style
+
+    /**
+     * 玻璃底色三段 alpha（上 / 中 / 下），已叠加 [alphaBoost]。
+     *
+     * 风格 1/2 走「通透玻璃」：底色 alpha 大幅降低，让背后的自定义照片透出来；
+     * [alphaBoost] 用于弹窗这类需要更高对比度的宿主——同一个 Drawable 既能画通透卡片
+     * 也能画加实面板，不必再造一个类。
+     */
+    private fun baseAlphas(): Triple<Int, Int, Int> {
+        val blur = PersonalGlassMode.blurEnabled
+        val top = (if (blur) 0x4D else 0x54) + alphaBoost
+        val mid = (if (blur) 0x38 else 0x30) + alphaBoost
+        val bot = (if (blur) 0x59 else 0x46) + alphaBoost
+        return Triple(top.coerceAtMost(0xF0), mid.coerceAtMost(0xF0), bot.coerceAtMost(0xF0))
+    }
 
     override fun draw(canvas: Canvas) {
         val bounds = bounds
@@ -253,10 +270,7 @@ class LiquidGlassDrawable(
 
     /** 超大卡片不缓存静态层时的逐帧兜底（仅底 + 柔光 + 描边）。 */
     private fun drawStaticFallback(canvas: Canvas) {
-        val blur = PersonalGlassMode.blurEnabled
-        val baseTop = if (blur) 0x4D else 0x54
-        val baseMid = if (blur) 0x38 else 0x30
-        val baseBot = if (blur) 0x59 else 0x46
+        val (baseTop, baseMid, baseBot) = baseAlphas()
         buildPaint.alpha = alphaValue
         buildPaint.shader = LinearGradient(
             0f, top, 0f, top + h,
@@ -345,9 +359,11 @@ fun View.applyLiquidGlass(radiusDp: Float) {
  * - 风格 1/2（玻璃）：挂上液态玻璃 Drawable。
  *
  * 用 View tag 记住原始背景的初始状态，避免重复调用时把「玻璃」当成原背景保存下来。
- * 已经是玻璃且圆角一致时不重复 new，避免每次 onResume 都重建静态层。
+ * 已经是玻璃且圆角/加实量一致时不重复 new，避免每次 onResume 都重建静态层。
+ *
+ * @param alphaBoost 底色额外加实量（0..255），弹窗用约 100 提高文字对比度。
  */
-fun View.applyGlassStyle(radiusDp: Float, originalResId: Int) {
+fun View.applyGlassStyle(radiusDp: Float, originalResId: Int, alphaBoost: Int = 0) {
     val tagKey = R.id.tag_original_background
     if (getTag(tagKey) == null) {
         setTag(tagKey, androidx.core.content.ContextCompat.getDrawable(context, originalResId))
@@ -355,8 +371,11 @@ fun View.applyGlassStyle(radiusDp: Float, originalResId: Int) {
     if (PersonalGlassMode.glassEnabled) {
         val d = resources.displayMetrics.density
         val existing = background as? LiquidGlassDrawable
-        if (existing != null && kotlin.math.abs(existing.radiusPx - radiusDp * d) < 0.5f) return
-        background = LiquidGlassDrawable(d, radiusDp * d)
+        if (existing != null &&
+            kotlin.math.abs(existing.radiusPx - radiusDp * d) < 0.5f &&
+            existing.alphaBoost == alphaBoost
+        ) return
+        background = LiquidGlassDrawable(d, radiusDp * d, alphaBoost)
     } else {
         val original = getTag(tagKey) as? android.graphics.drawable.Drawable
         if (original != null && background !== original) background = original
@@ -612,13 +631,19 @@ fun View.applyGlassToMarkedBlocks(blockRes: List<Int>, radiusDp: Float) {
  * 2.22.9-beta 起不再用 tint 叠加（叠在不透明实心 solid 上透不出背景），改为整体替换背景。
  * RecyclerView 会额外挂子项挂载监听，滚动出来的新档位同样生效。
  */
-fun View.applyGlassChips(chipRes: List<Int>, radiusDp: Float = 8f) {
+fun View.applyGlassChips(chipRes: List<Int>, radiusDp: Float = 8f, excludeIds: Set<Int> = emptySet()) {
     if (chipRes.isEmpty()) return
     val targetColors = chipRes.flatMap { res ->
         solidFillColors(androidx.core.content.ContextCompat.getDrawable(context, res))
     }.toSet()
     if (targetColors.isEmpty()) return
     fun applyTo(v: View) {
+        // 2.22.13-beta：排除名单里的 View 整棵子树跳过（如首页底栏 Tab——它们长在
+        // 已经是一整块玻璃的 tabBar 上，选中胶囊再单独成块会显得碎）。
+        if (excludeIds.isNotEmpty() && v.id in excludeIds) {
+            v.restoreNativeBackground()
+            return
+        }
         val bg = v.background
         val byBackground = !isGlassDrawable(bg) &&
             solidFillColors(bg).any { it in targetColors }
@@ -634,7 +659,7 @@ fun View.applyGlassChips(chipRes: List<Int>, radiusDp: Float = 8f) {
                 v.addOnChildAttachStateChangeListener(
                     object : androidx.recyclerview.widget.RecyclerView.OnChildAttachStateChangeListener {
                         override fun onChildViewAttachedToWindow(child: View) {
-                            walkChip(child, targetColors) { it.applyGlassAccentBlock(radiusDp) }
+                            walkChip(child, targetColors, excludeIds) { it.applyGlassAccentBlock(radiusDp) }
                         }
                         override fun onChildViewDetachedFromWindow(child: View) = Unit
                     },
@@ -666,7 +691,8 @@ internal fun isAccentColorInt(c: Int): Boolean {
     return r >= 0xD0 && g in 0x80..0xE0 && b <= 0x70
 }
 
-private fun walkChip(v: View, targetColors: Set<Int>, act: (View) -> Unit) {
+private fun walkChip(v: View, targetColors: Set<Int>, excludeIds: Set<Int>, act: (View) -> Unit) {
+    if (excludeIds.isNotEmpty() && v.id in excludeIds) return
     val bg = v.background
     if ((!isGlassDrawable(bg) && solidFillColors(bg).any { it in targetColors }) ||
         isAccentTint(v.backgroundTintList)
@@ -674,6 +700,6 @@ private fun walkChip(v: View, targetColors: Set<Int>, act: (View) -> Unit) {
         act(v)
     }
     if (v is android.view.ViewGroup) {
-        for (i in 0 until v.childCount) walkChip(v.getChildAt(i), targetColors, act)
+        for (i in 0 until v.childCount) walkChip(v.getChildAt(i), targetColors, excludeIds, act)
     }
 }

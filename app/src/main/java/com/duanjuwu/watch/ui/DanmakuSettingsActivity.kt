@@ -16,6 +16,15 @@ import kotlinx.coroutines.launch
 /** 弹幕二级设置：开关 / 透明度 / 显示区域 / 字号 / 合并重复。 */
 class DanmakuSettingsActivity : WatchDisplayActivity() {
 
+    /**
+     * 2.22.13-beta：只给带 `tag_glass_block` 标记的分组卡片挂玻璃。
+     *
+     * 用户反馈「弹幕设置玻璃块太多，取消一下，保留一整块玻璃」——此前按背景色值
+     * 推断会把分组里的每一行也挂上一块小玻璃，整页碎成五六块。改为只认分组卡片，
+     * 其余 View 上已挂的玻璃一律还原回原生。
+     */
+    override val glassMarkedBlocksOnly: Boolean = true
+
     private lateinit var binding: ActivityDanmakuSettingsBinding
     private lateinit var toolbarClock: WatchToolbarClock
     private val container get() = (application as HongguoWatchApp).container

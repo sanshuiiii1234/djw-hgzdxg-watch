@@ -19,21 +19,34 @@ class GlassForegroundTest {
     }
 
     @Test
-    fun accentColorBecomesFrostedWhite() {
-        // 2.22.9 最终纠偏：金色/黄色强调色也统一转成白色半透明（用户要的是白色半透明，
-        // 2.22.5 保留色相 / 2.22.8 转灰都是偏差）。RGB 必须是纯白，只留半透明。
+    fun accentColorBecomesFrostedGray() {
+        // 2.22.13-beta：用户要求「所有黄色图标文字改为灰色半透明，滑块同理」。
+        // 金黄强调色映射成**中性灰**半透明（三通道相等、无色相），不再是白色。
         val accent = 0xFFFFC93C.toInt()
         val c = GlassForeground.frostedColor(accent, 1f)
+        val r = (c ushr 16) and 0xFF
+        val g = (c ushr 8) and 0xFF
+        val b = c and 0xFF
+        assertEquals(r, g)
+        assertEquals(g, b)
+        // 灰阶落在中灰区间：明显不是白（< 0xF0），也不是深灰（> 0x80）。
+        assertEquals(true, r in 0x80..0xF0)
+        // 仍是半透明，能透出背景。
+        val alpha = (c ushr 24) and 0xFF
+        assertEquals(true, alpha in 0x40..0xFF)
+        // 强度降低只降 alpha，灰阶 RGB 不变。
+        val half = GlassForeground.frostedColor(accent, 0.5f)
+        assertEquals(r, (half ushr 16) and 0xFF)
+        assertEquals(true, alpha > ((half ushr 24) and 0xFF))
+    }
+
+    @Test
+    fun neutralTextStaysFrostedWhite() {
+        // 白色/灰色前景不受「黄色改灰」影响，仍是白色半透明。
+        val c = GlassForeground.frostedColor(0xFF9AA0A6.toInt())
         assertEquals(0xFF, c and 0xFF)
         assertEquals(0xFF, (c ushr 8) and 0xFF)
         assertEquals(0xFF, (c ushr 16) and 0xFF)
-        // 金黄明度高 → alpha 落在偏高的白色区间，视觉上接近纯白。
-        val alpha = (c ushr 24) and 0xFF
-        assertEquals(true, alpha in 0xC0..0xFF)
-        // 强度降低只降 alpha，白色 RGB 不变。
-        val half = GlassForeground.frostedColor(accent, 0.5f)
-        assertEquals(0xFF, half and 0xFF)
-        assertEquals(true, alpha > ((half ushr 24) and 0xFF))
     }
 
     @Test
