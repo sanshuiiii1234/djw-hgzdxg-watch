@@ -30,6 +30,9 @@ class PersonalizationActivity : WatchDisplayActivity() {
     private var glassFg = true
     private var liveGlass = true
     private var visualStyle = PersonalGlassMode.STYLE_ORIGINAL
+    /** 当前已解码的照片，始终保留（含原生风格期间），切风格/返回时直接复用，避免重复解码。 */
+    private var currentBitmap: Bitmap? = null
+    private var currentPath: String = ""
 
     private val pickLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -65,10 +68,13 @@ class PersonalizationActivity : WatchDisplayActivity() {
         }
 
         lifecycleScope.launch {
-            hasPhoto = settings.personalBgPath.first().isNotBlank()
+            currentPath = settings.personalBgPath.first()
+            hasPhoto = currentPath.isNotBlank()
             glassFg = settings.personalGlassForeground.first()
             liveGlass = settings.personalLiveGlass.first()
             visualStyle = settings.visualStyle.first()
+            // 有照片就解码一份并持有：原生风格下也保留在内存，切到玻璃时无需再读盘。
+            currentBitmap = withContext(Dispatchers.IO) { PersonalBackground.decode(this@PersonalizationActivity) }
             binding.glassFgSwitch.isChecked = glassFg
             binding.liveGlassSwitch.isChecked = liveGlass
             PersonalGlassMode.style = visualStyle
@@ -76,13 +82,13 @@ class PersonalizationActivity : WatchDisplayActivity() {
             applyCustomizationVisibility()
             refreshStatus()
             refreshPreview()
-            // 回填缓存：返回上一页时无需再读盘/解码。
+            // 回填缓存：带上真实解码的 bitmap（含原生风格下持有的），返回任意页面首帧就带背景。
             PersonalLookCache.update(
                 style = visualStyle,
-                path = settings.personalBgPath.first(),
+                path = currentPath,
                 glassForeground = glassFg,
                 live = liveGlass,
-                bitmap = PersonalLookCache.snapshot()?.bitmap,
+                bitmap = currentBitmap,
             )
         }
     }
@@ -98,13 +104,13 @@ class PersonalizationActivity : WatchDisplayActivity() {
         visualStyle = style
         PersonalGlassMode.style = style
         lifecycleScope.launch { settings.setVisualStyle(style) }
-        // 同步写缓存：返回任意页面时首帧就是新风格。
+        // 同步写缓存：切风格立即生效，且带上已持有的照片，无需回读。
         PersonalLookCache.update(
             style = style,
-            path = PersonalLookCache.snapshot()?.path.orEmpty(),
+            path = currentPath,
             glassForeground = glassFg,
             live = liveGlass,
-            bitmap = PersonalLookCache.snapshot()?.bitmap,
+            bitmap = currentBitmap,
         )
         renderStyleChips()
         applyCustomizationVisibility()
@@ -153,8 +159,12 @@ class PersonalizationActivity : WatchDisplayActivity() {
             PersonalBackgroundLayer.applyForegroundWhenReady(this, enabled = false, strength = 1f)
             return
         }
-        // 复用进程缓存里的照片，避免每次切风格都重新解码 1600px 大图。
-        val bitmap = PersonalLookCache.snapshot()?.bitmap ?: PersonalBackground.decode(this)
+        // 复用已解码的照片，避免每次切风格都重新解码 1600px 大图。
+        // 原生风格切过来时 currentBitmap 可能还没解码（当前页首帧），这里补一次并持有。
+        if (currentBitmap == null && hasPhoto) {
+            currentBitmap = PersonalBackground.decode(this)
+        }
+        val bitmap = currentBitmap
         if (bitmap != null) {
             val drawable = BitmapDrawable(resources, bitmap)
             drawable.gravity = android.view.Gravity.CENTER
@@ -181,11 +191,20 @@ class PersonalizationActivity : WatchDisplayActivity() {
                 return@launch
             }
             settings.setPersonalBgPath(file.absolutePath)
+            currentPath = file.absolutePath
+            // 立即解码新照片并持有；不再 invalidate——否则 saveAndFinish 从空 snapshot
+            // 读到的 bitmap 为 null，返回后背景不铺（「切过来不生效」的根因）。
+            currentBitmap = withContext(Dispatchers.IO) { PersonalBackground.decode(this@PersonalizationActivity) }
             hasPhoto = true
             refreshStatus()
             refreshPreview()
-            // 新照片已落盘：缓存整体失效，返回上一页时重读（保证拿到新图）。
-            PersonalLookCache.invalidate()
+            PersonalLookCache.update(
+                style = visualStyle,
+                path = currentPath,
+                glassForeground = glassFg,
+                live = liveGlass,
+                bitmap = currentBitmap,
+            )
             Toast.makeText(this@PersonalizationActivity, R.string.personalization_picked, Toast.LENGTH_SHORT).show()
         }
     }
@@ -194,6 +213,8 @@ class PersonalizationActivity : WatchDisplayActivity() {
         lifecycleScope.launch {
             withContext(Dispatchers.IO) { PersonalBackground.clear(this@PersonalizationActivity) }
             settings.setPersonalBgPath("")
+            currentPath = ""
+            currentBitmap = null
             hasPhoto = false
             refreshStatus()
             binding.previewArea.background = androidx.core.content.ContextCompat.getDrawable(this@PersonalizationActivity, R.drawable.bg_setting_block)
@@ -205,7 +226,13 @@ class PersonalizationActivity : WatchDisplayActivity() {
                 // 清照片不等于退回原生风格：玻璃风格下字体图标仍要白色半透明。
                 frosted = visualStyle != PersonalGlassMode.STYLE_ORIGINAL,
             )
-            PersonalLookCache.invalidate()
+            PersonalLookCache.update(
+                style = visualStyle,
+                path = "",
+                glassForeground = glassFg,
+                live = liveGlass,
+                bitmap = null,
+            )
             Toast.makeText(this@PersonalizationActivity, R.string.personalization_cleared, Toast.LENGTH_SHORT).show()
         }
     }
@@ -216,10 +243,10 @@ class PersonalizationActivity : WatchDisplayActivity() {
             settings.setPersonalLiveGlass(liveGlass)
             PersonalLookCache.update(
                 style = visualStyle,
-                path = PersonalLookCache.snapshot()?.path.orEmpty(),
+                path = currentPath,
                 glassForeground = glassFg,
                 live = liveGlass,
-                bitmap = PersonalLookCache.snapshot()?.bitmap,
+                bitmap = currentBitmap,
             )
             finish()
         }

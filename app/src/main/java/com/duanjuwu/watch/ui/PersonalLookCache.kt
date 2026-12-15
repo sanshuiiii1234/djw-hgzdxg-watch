@@ -68,7 +68,10 @@ object PersonalLookCache {
             path = path,
             glassForeground = glassForeground,
             live = live,
-            bitmap = if (PersonalGlassMode.glassEnabled) bitmap else null,
+            // 用快照自身的 style 判断，而不是全局 PersonalGlassMode.style：
+            // 个性化页 update 了「新风格 + 新 bitmap」，若此刻全局 style 尚未同步，
+            // 用全局判断会把刚写入的 bitmap 吞成 null → 返回页面背景不铺。
+            bitmap = if (PersonalGlassMode.glassEnabledFor(s)) bitmap else null,
         )
     }
 

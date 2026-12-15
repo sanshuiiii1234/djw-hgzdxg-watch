@@ -26,6 +26,16 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.22.6-beta",
+            date = "2026-12-15",
+            headline = "修复从原生切到玻璃后照片背景不会立即启用",
+            notes = listOf(
+                "修复选图/切风格后返回首页/设置页照片背景要杀进程重启才生效的问题——选图解码的 bitmap 现在直接进进程缓存，不再经历「失效后从空快照读回 null」",
+                "风格快照改用自身风格判断是否带照片，避免全局风格尚未同步时把刚解码的照片吞成 null",
+                "原生风格期间也持有已解码的照片，切到玻璃即时铺出，无需重复解码",
+            ),
+        ),
+        AppRelease(
             versionName = "2.22.5-beta",
             date = "2026-12-15",
             headline = "强调色不再被染灰：黄色图标文字保留金黄；修复弹窗实心未覆盖",
