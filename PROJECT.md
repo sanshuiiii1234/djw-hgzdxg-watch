@@ -2,7 +2,7 @@
 
 > **这是两个 WorkBuddy 共享的唯一权威资料源。** 任何资料/方案/数据的变更，都必须 commit + push 到 `main`，对方 pull 后生效。**禁止把改动只留在本地**（详见 `HANDOFF.md` 的同步铁律）。
 >
-> 最后整理：2026-12-15 · 对应版本 v2.23.0（**首个正式版**）· 整理方：A 端（正式版发布 + 老版本升级链验证）
+> 最后整理：2026-12-16 · 对应版本 v2.24.0（正式版）· 整理方：A 端（应用内站内通知上线）
 
 ---
 
@@ -15,7 +15,7 @@
 | 应用名 / 定位 | 短剧屋（红果短剧手表版，非官方开源客户端） |
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.duanjuwu.watch`（2026-12-14 由 `com.hongguo.watch` 迁移，`namespace` 与 `applicationId` 已统一） |
-| 当前版本 | **v2.23.0 / versionCode 112（正式版，`releases/latest` 已指向它）**；此前线上正式版 v2.12.0 / code 56 |
+| 当前版本 | **v2.24.0 / versionCode 113（正式版，`releases/latest` 已指向它）**；此前 v2.23.0 / 112、v2.12.0 / 56 |
 | 上游项目 | `jiabenguiyin/hongguo-watch`（原作者 张の梦想，GPL-3.0）；独立化计划见 `docs/independence/README.md` |
 | 短剧屋更新群 | QQ 1139828358（本分支安装包只在此 + GitHub Releases 发布） |
 | 上游交流群 | QQ 1130845653（原作者维护，与短剧屋无关） |
@@ -51,6 +51,13 @@
 - **列数自适应**：首页海报 `homePosterSpan`、瀑布 `waterfallSpan` 按档位取值（大屏 4/3，标准 3/2，手表·圆屏 2/2），替换原硬编码常量。
 - **关键修复**：`WatchDisplaySettings.withDisplayResources` 原来用空 `Configuration()`，手动缩放后会丢失 round/uiMode/orientation，导致档位与资源选择错乱；改为从当前 configuration 派生。
 - ⚠️ 资源限定符优先级：`sw`/`w` 高于 `round` 高于 `uiMode`。圆形 WearOS 表会被 `layout-round` 承接（`round` > `uiMode`），方形 WearOS 走默认布局。
+
+### 2.2·D 应用内公告 / 站内通知（v2.24.0 起）
+- **目的**：在不发 APK 的前提下向用户下发通知（新版本提示、活动告知）。以后改公告内容只需 push `notice.json`，App 冷启动拉到即生效。
+- **数据源**：仓库根目录 `notice.json`（`{"notices":[{id,title,body,min_app_version,action,action_url}]}`），raw.githubusercontent.com 读取，镜像（gh-proxy/ghfast）优先 + 直连兜底（`data/AppNotice.kt`，与更新检查同一可达策略）。`id` 唯一用于已读去重；`min_app_version` 表示「当前版本低于它才显示」（升级提示），留空则所有版本显示（活动公告）；`action` = none/update/link 决定主按钮。
+- **展示**：`ui/NoticePresenter.kt`——首页冷启动 `firstResume` 拉一次，有未读且符合版本门控的公告就弹窗（延后 900ms 错开开屏/时间锁），点「我知道了」后由 `SettingsStore.markNoticeSeen(id)` 落盘去重（逗号分隔 id 集合）；设置页新增「站内消息」入口（三套 layout 均已加），点开列全部公告可回看历史。`update` 按钮跳 `UpdateActivity`，`link` 按钮打开 `action_url`。
+- **下发流程**：改 `notice.json` → `bash scripts/publish_notice.sh "说明"`（校验 JSON + commit + push `mine main`）。**老版本（v2.10.5 等）没有本模块，收不到；用户须先升到 v2.24.0+**；这一点与「v2.10.5 无法推更新」同理，是客户端能力限制。
+- **单测**：`AppNoticeTest` 6 条（镜像顺序、版本门控、已读去重、JSON/顶层数组解析）；选择逻辑 `pickCurrent` 为纯函数。
 
 ### 2.2·C 个性化外观与全局玻璃（v2.21.0-beta 起）
 - **入口**：设置 → 显示与交互 → 「个性化」（`PersonalizationActivity`），选相册照片 / 恢复纯黑 / 前景玻璃开关 / 实时渲染开关。三套设置页 layout（默认、round、sw600dp）均已加该入口。
@@ -168,11 +175,11 @@
 
 | 项 | 值 |
 |---|---|
-| 最新正式版 | **`v2.23.0`**「正式版：全设备适配 + 个性化玻璃外观 + 下载提速」，发布 2026-12-15（Release id 483340664，`releases/latest` 指向它）；此前 v2.12.0「新图标、全局动效、更新通道」发布 2026-12-13 |
+| 最新正式版 | **`v2.24.0`**「正式版：应用内站内通知上线」，发布 2026-12-16（Release id 待补，`releases/latest` 指向它）；此前 v2.23.0「全设备适配 + 个性化玻璃外观 + 下载提速」（Release 483340664）、v2.12.0「新图标、全局动效、更新通道」发布 2026-12-13 |
 | 最新预发布 | `v2.22.26-beta`「刷剧页适配手机与圆屏手表」，发布 2026-12-15（其内容已并入正式版 v2.23.0）；此前 此前 `v2.22.25-beta` 下拉刷新与刷新圆圈随 UI 风格变色、`v2.22.24-beta` 玻璃风格滚动边缘反馈改白、`v2.22.23-beta` 修复搜索按钮变回实心金黄、`v2.22.22-beta` 修复切回原生控件消失/玻璃反馈改白、`v2.22.21-beta` 分段选中去金黄/反馈分风格（原实现有缺陷）、`v2.22.20-beta` 补齐金色图标优化、`v2.22.19-beta` 反馈特效改纯白/去掉高斯模糊/合并个性化页、`v2.22.18-beta` 回退全局删玻璃与更新日志分格线修复、`v2.22.17-beta` 修复底栏图标/删小块玻璃（已回退全局删玻璃）、`v2.22.16-beta` 下载分段并行提速、`v2.22.15-beta` 底栏高亮与筛选玻璃化、`v2.22.14-beta` 取消相连小玻璃块、`v2.22.13-beta` 弹幕设置分组玻璃与弹窗加实、`v2.22.12-beta` 设置页只留分组整块玻璃、`v2.22.11-beta` 主设置页控件回到一整块玻璃上、`v2.22.10-beta` 玻璃匹配机制修复、`v2.22.9-beta` 金黄实心块玻璃化、`v2.22.8-beta` 金黄转灰与选项块玻璃、`v2.22.7-beta` 播放页控件玻璃与背景兜底、`v2.22.6-beta` 照片背景即时生效、`v2.22.5-beta` 强调色与弹窗玻璃、 `v2.22.4-beta` 封面白屏修复与全局覆盖、`v2.22.3-beta` 字体图标白化与评论区覆盖、`v2.22.2-beta` 玻璃性能与留白、`v2.22.1-beta` 玻璃覆盖补齐、`v2.22.0-beta` 三档视觉风格、`v2.21.2-beta` 下载提速、`v2.21.0-beta` 个性化外观、`v2.20.0-beta` 液态玻璃样张 |
-| 资产 | `hongguo-watch-2.23.0-universal.apk`，18,522,637 B（含 armeabi-v7a + arm64-v8a） |
-| 本地交付 APK | `/workspace/短剧屋-v2.23.0-正式版.apk`，18,522,637 B（旧包 `/workspace/短剧屋-2.22.26-beta-刷剧页适配手机与圆屏.apk`（另有 v2.22.25-beta 刷新圆圈随UI变色、v2.22.24-beta 玻璃滚动边缘反馈改白、v2.22.23-beta 修复搜索键变回金黄、v2.22.22-beta、v2.22.21-beta、v2.22.20-beta、v2.22.19-beta、v2.22.18-beta、v2.22.17-beta、v2.22.16-beta、v2.22.15-beta、v2.22.14-beta、v2.22.13-beta、v2.22.12-beta、v2.22.11-beta、v2.22.10-beta、v2.22.9-beta、v2.22.8-beta、v2.22.7-beta、v2.22.6-beta、v2.22.5-beta、 v2.22.4-beta、v2.22.3-beta、v2.22.2-beta、v2.22.1-beta、v2.22.0-beta、v2.21.2-beta、v2.20.0-beta、v2.12.0 正式版） |
-| SHA-256 | `597d264c1ec3a2172c04b3caace965dd68a21085aff5eec961d2db8528cedef5`（v2.23.0 正式版资产） |
+| 资产 | `hongguo-watch-2.24.0-universal.apk`，18,527,177 B（含 armeabi-v7a + arm64-v8a） |
+| 本地交付 APK | `/workspace/短剧屋-v2.24.0-正式版.apk`，18,527,177 B（旧包 `/workspace/短剧屋-v2.23.0-正式版.apk`、 `/workspace/短剧屋-2.22.26-beta-刷剧页适配手机与圆屏.apk`（另有 v2.22.25-beta 刷新圆圈随UI变色、v2.22.24-beta 玻璃滚动边缘反馈改白、v2.22.23-beta 修复搜索键变回金黄、v2.22.22-beta、v2.22.21-beta、v2.22.20-beta、v2.22.19-beta、v2.22.18-beta、v2.22.17-beta、v2.22.16-beta、v2.22.15-beta、v2.22.14-beta、v2.22.13-beta、v2.22.12-beta、v2.22.11-beta、v2.22.10-beta、v2.22.9-beta、v2.22.8-beta、v2.22.7-beta、v2.22.6-beta、v2.22.5-beta、 v2.22.4-beta、v2.22.3-beta、v2.22.2-beta、v2.22.1-beta、v2.22.0-beta、v2.21.2-beta、v2.20.0-beta、v2.12.0 正式版） |
+| SHA-256 | `b3f55c13bc042e6d1a443ccad044047e20a634d588c42226681e692adb0e7455`（v2.24.0 正式版资产） |
 | 签名指纹 SHA-256 | `33:B2:1E:34:D8:19:88:2B:C0:77:D9:0F:FF:82:5D:0A:59:F7:D7:C5:C2:FE:E4:2B:0F:DB:86:65:73:0D:17:60` |
 | 签名方案 | Releases/debug/无正式钥的 release 统一用 `signing/debug.keystore`（公开，可覆盖安装）；正式钥走 `WATCH_RELEASE_*` |
 | 校验文件 | 见 Release 资产与本文 SHA-256（dist 为本地临时目录，不入库） |

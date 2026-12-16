@@ -84,6 +84,8 @@ class SettingsStore(private val context: Context) {
     private val danmakuTextScaleKey = floatPreferencesKey("danmaku_text_scale")
     private val danmakuSpeedKey = stringPreferencesKey("danmaku_speed")
     private val danmakuMergeKey = booleanPreferencesKey("danmaku_merge")
+    /** 已读公告 id（逗号分隔）；避免同一个公告重复弹。 */
+    private val seenNoticeIdsKey = stringPreferencesKey("seen_notice_ids")
 
     val wifiOnly: Flow<Boolean> = context.dataStore.data.map { it[wifiOnlyKey] ?: false }
     /** 首页+库共用：true = 列表模式；false = 三列模式（默认）。 */
@@ -174,6 +176,14 @@ class SettingsStore(private val context: Context) {
     }
     val danmakuMerge: Flow<Boolean> = context.dataStore.data.map {
         it[danmakuMergeKey] ?: true
+    }
+    /** 已读公告 id 集合。 */
+    val seenNoticeIds: Flow<Set<String>> = context.dataStore.data.map { prefs ->
+        (prefs[seenNoticeIdsKey].orEmpty())
+            .split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
     }
 
     suspend fun setWifiOnly(enabled: Boolean) {
@@ -308,6 +318,21 @@ class SettingsStore(private val context: Context) {
         context.dataStore.edit { it[danmakuSpeedKey] = normalizeDanmakuSpeed(speed) }
     }
 
+    /** 记录一个公告为已读（幂等）。 */
+    suspend fun markNoticeSeen(id: String) {
+        if (id.isBlank()) return
+        context.dataStore.edit { prefs ->
+            val current = (prefs[seenNoticeIdsKey].orEmpty())
+                .split(',')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toMutableSet()
+            if (current.add(id.trim())) {
+                prefs[seenNoticeIdsKey] = current.joinToString(",")
+            }
+        }
+    }
+
     suspend fun setDanmakuMerge(merge: Boolean) {
         context.dataStore.edit { it[danmakuMergeKey] = merge }
     }
@@ -323,6 +348,7 @@ class SettingsStore(private val context: Context) {
     suspend fun playerKernelNow(): PlayerKernel = playerKernel.first()
     suspend fun decodePathNow(): DecodePath = decodePath.first()
     suspend fun playbackRouteNow(): PlaybackRoutePreference = playbackRoute.first()
+    suspend fun seenNoticeIdsNow(): Set<String> = seenNoticeIds.first()
     suspend fun playbackProxyUrlNow(): String = playbackProxyUrl.first()
     suspend fun playbackProxyTokenNow(): String = playbackProxyToken.first()
     suspend fun metasecExperimentalNow(): Boolean = metasecExperimental.first()

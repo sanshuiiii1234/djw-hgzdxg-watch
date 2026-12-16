@@ -26,6 +26,18 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.24.0",
+            date = "2026-12-16",
+            headline = "正式版：应用内站内通知上线",
+            notes = listOf(
+                "新增应用内站内通知：新版本 / 新功能会在启动时弹窗告诉你，不再错过更新",
+                "设置 → 检查更新下方新增「站内消息」入口，随时查看历史通知",
+                "通知内容由服务端下发，无需更新安装包即可推送新消息（需先升级到本版）",
+                "通知带「去更新」直达更新页，已读自动记忆不重复打扰",
+                "包含 v2.23.0 正式版及此前全部功能",
+            ),
+        ),
+        AppRelease(
             versionName = "2.23.0",
             date = "2026-12-15",
             headline = "正式版：全设备适配 + 个性化玻璃外观 + 下载提速",

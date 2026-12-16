@@ -254,6 +254,10 @@ class SettingsActivity : WatchDisplayActivity() {
         }
         // 检查 / 下载 / 安装统一走独立页面，避免误触弹窗空白导致关闭。
         binding.checkUpdateButton.setOnClickListener { UpdateActivity.start(this) }
+        // 站内消息：拉取仓库 notice.json，列表展示历史公告（含未读）。
+        binding.inboxButton.setOnClickListener {
+            lifecycleScope.launch { NoticePresenter.showInbox(this@SettingsActivity) }
+        }
         if (intent?.getBooleanExtra(EXTRA_CHECK_UPDATE, false) == true ||
             intent?.getBooleanExtra(EXTRA_RESUME_UPDATE, false) == true
         ) {

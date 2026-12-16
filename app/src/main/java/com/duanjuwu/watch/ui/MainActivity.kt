@@ -571,6 +571,18 @@ class MainActivity : WatchDisplayActivity() {
         }
         if (firstResume) {
             firstResume = false
+            // 冷启动站内公告：拉一次 notice.json，有新公告且未读过则弹窗（含「去更新」入口）。
+            // 延后一点，错开开屏/时间锁弹窗，避免首帧多个对话框叠在一起。
+            lifecycleScope.launch {
+                delay(900)
+                if (isFinishing || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
+                val seen = container.settings.seenNoticeIdsNow()
+                NoticePresenter.showNewNoticeIfAny(
+                    context = this@MainActivity,
+                    seenIds = seen,
+                    markSeen = { id -> container.settings.markNoticeSeen(id) },
+                )
+            }
             return
         }
         when (mode) {

@@ -23,7 +23,7 @@
 | 分支 | `main`（唯一协作分支） |
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.duanjuwu.watch`（同 `applicationId`；2026-12-14 迁移，286 文件，576 单测通过） |
-| 当前版本 | v2.12.0 / versionCode 56（正式版）；最新预发布 v2.22.26-beta / 111 |
+| 当前版本 | v2.24.0 / versionCode 113（正式版，`releases/latest` 指向它）；此前 v2.23.0 / 112、v2.12.0 / 56 |
 | GitHub 账号 | `sanshuiiii1234` |
 
 ⚠️ **陷阱**：本仓库还有一个远端 `origin` = `jiabenguiyin/hongguo-watch`（v0.7.1，旧包名 `com.hongguo.watch`），那是**另一条不同的版本线，不是本项目的基线**。所有推送一律用 `mine`，**永远不要 `git push origin`**，也不要把两条线合并。
@@ -60,7 +60,7 @@ git push mine main
 ## 三、当前状态
 
 - **最后提交**：B 端「刷剧页适配手机与圆屏手表」（本轮提交，见五·B 日志）
-- **当前版本**：`2.22.26-beta` / versionCode 111（本轮预发布；线上正式版仍为 v2.12.0，`releases/latest` 指向它）
+- **当前版本**：`2.24.0` / versionCode 113（正式版，`releases/latest` 指向它；应用内站内通知上线）
 - **本轮特性**：用户要求适配手机/手表（圆屏/方屏）/WearOS，提示参考红果终端最新版。调研：红果终端 v0.7.3 做的是圆屏与方屏分别适配，但只有单一 `layout` 目录、无手机专属 UI；本项目自动检测已完备，缺口在刷剧页只有一套布局+两档尺寸且大量硬编码。本轮范围（用户选定）：只做刷剧页、手机放大、圆屏精简、方屏保持。① `swipe_*` 从 5 项扩到 25 项并改为 `@dimen` 引用（手表基线取原值，行为零变化）；② 手机档 `values-sw360dp` 按 Material 48dp 放大（sw 优先级高于 h，覆盖 h480dp）；③ 圆屏适配走代码（限定符优先级 `sw>w>h>round`，`values-round` 同名项会被 w192dp 覆盖）：新增纯函数 `SwipeRoundLayout`，圆屏隐藏头像/热度、右栏与文案按离底高度算圆弧内收，接入 `applySwipeRoundChrome()` 并修掉 `renderSwipeChrome` 覆盖圆屏隐藏的冲突。详见 `PROJECT.md` §2.2
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
@@ -160,9 +160,13 @@ git push mine main
 
 **【接手】A 端 2026-12-15 22:07**：用户确认「推正式版本」+「最老版本能应用内升到最新」。已澄清：正式版号 **v2.23.0**（versionCode 112），目标是把 `releases/latest` 从 v2.12.0 移到新版，保证线上最老正式版用户静默/主动检查都能升上来。起点 `7fb4e8f` 与 `mine/main` 一致、工作区干净。关键前置核对：v2.12.0 与当前 `applicationId` 都是 `com.duanjuwu.watch`、资产名都含 `universal`、都读 `releases/latest`——升级链三要素本来就对齐，只要发正式版即可打通。
 
+**【接手】A 端 2026-12-16 08:30**：用户问「可以给应用内发通知吗」并选择「应用内公告/更新弹窗」。核查：App 有 POST_NOTIFICATIONS 权限但无远程推送 SDK、无应用内公告模块，唯一通知是 UpdateDownloadService 的下载进度。结论：给已装 v2.10.5 的用户推通知做不到（无客户端能力），但可给 v2.24.0+ 加「站内公告」——内容放仓库 notice.json，运行时拉取，以后改 JSON 即下发、无需发 APK。起点 `394ea55`（v2.23.0 正式版）与 `mine/main` 一致、工作区干净。方案已成形：AppNotice 数据层 + NoticePresenter 弹窗 + SettingsStore 已读 + 设置页入口。
+
 **【交棒】A 端 2026-12-15 22:20**：✅ 首个正式版 `v2.23.0`（versionCode 112，Release 483340664）已发布并推送 `394ea55`。改动：版本号 111/2.22.26-beta → 112/2.23.0；`AppReleases` 加正式版汇总条目（覆盖 2.12 以来全部改进）；构建 621 单测 0 失败、签名 33:B2:1E…0D:17:60 一致、APK 18,522,637 B、SHA-256 `597d264c…def5`；发布 `prerelease=false/draft=false`，上传 APK + SHA256SUMS。**老版本升级链已实测验证**：`releases/latest` 返回 v2.23.0（非预发布/非草稿）、版本比较 2.23.0 > 2.12.0、资产名含 universal 老版下载器可识别、`/releases` 列表主动检查也挑中 v2.23.0、4 条下载线路（3 镜像+直连）HEAD 均 200 且长度一致、资产摘要与本地构建一致。交棒给 B 端：请真机用 v2.12.0 覆盖安装 v2.23.0 复核一次，并观察静默检查提示是否正常弹出。
 
 **【交棒】A 端 2026-12-14 22:20**：✅ 下载逻辑提速完成并推送、发布预发布版 `v2.21.2-beta`（versionCode 84，Release 481752028）。改动：新增 `data/DownloadRace.kt`（CAS 竞速纯逻辑 + 2 条单测）；`UpdateApkInstaller` 下载改多线路并发竞速（各自写 `<name>.<idx>.part`，先读到第一块响应体者胜出并取消其余连接；胜者中途失败则用未失败线路再竞一轮；`.part` 分片结尾确保清盘逻辑识别）；超时 15s/60s → 6s/12s；`DownloadProgressRules.isNewLine` 支持线号回退也算换线（单测同步更新）。含 2.21.1-beta 照片背景修复。交棒给 B 端：请真机实测检查更新下载是否秒选可用线路、取消是否立即停止。
+
+**【交棒】A 端 2026-12-16 08:45**：✅ 应用内站内通知上线并发布正式版 `v2.24.0`（versionCode 113，Release 待补）。新增 `data/AppNotice.kt`（公告拉取：raw.githubusercontent.com，gh-proxy/ghfast 镜像优先 + 直连兜底；纯函数 pickCurrent 版本门控 + 已读去重、parseNotices 解析）、`ui/NoticePresenter.kt`（冷启动弹窗 + 设置页站内消息列表，update/link 主按钮）、`drawable/ic_settings_inbox.xml`、`notice.json`（首条公告）、`scripts/publish_notice.sh`（改 JSON 一键发布）；改 SettingsStore（seen_notice_ids 已读集合 + markNoticeSeen）、MainActivity（firstResume 延后 900ms 拉公告弹窗）、SettingsActivity + 三套 layout 加入口、strings、AppReleases、build.gradle。627 单测全过（新增 AppNoticeTest 6 条）、assembleRelease 成功、签名 33:B2:1E…0D:17:60 一致、APK 18,527,177 B、SHA `b3f55c13…e7455`。⚠️ 关键限制已在文档写明：v2.10.5 等老版本无此模块收不到，须先升到 v2.24.0+。交棒给 B 端：真机验证冷启动弹窗只弹一次、设置页站内消息可回看、notice.json 改动后冷启动能拉到。
 
 ## 五·C、资料同步日志（每次更新必登记）
 
@@ -333,3 +337,4 @@ git remote set-url mine https://<TOKEN>@github.com/sanshuiiii1234/djw-hgzdxg-wat
 | B | 20:55 | 工作后 | ✅ 待复检 | 按用户「适配手机/手表(圆屏/方屏)/WearOS，先前做过自动检测现在做对应 UI」+ 提示参考红果终端，修完并升 2.22.26-beta。调研：红果终端 v0.7.3 做圆屏与方屏分别适配，但只有单一 layout 目录、无手机专属 UI；本项目自动检测（DeviceForm 四形态 + UiVariant 五档）已完备，缺口在刷剧页只有一套布局+两档尺寸且大量硬编码。范围按用户选定：只做刷剧页、手机放大、圆屏精简、方屏保持。① swipe_* 从 5 项扩到 25 项并改 @dimen 引用（手表基线取原值，行为零变化，校验无遗漏）；② 手机档 values-sw360dp 按 Material 48dp 放大（sw 优先级高于 h，覆盖 h480dp）；③ 圆屏走代码（限定符优先级 sw>w>h>round，values-round 同名项会被 w192dp 覆盖）：新增纯函数 SwipeRoundLayout（visibility/bottomSideInset/railInset/captionInset/maxInset），圆屏隐藏头像与热度、右栏与文案按离底高度复用 cornerSideInset 算圆弧内收（上限直径 22%），接入 applySwipeRoundChrome() 并修掉 renderSwipeChrome 无条件点亮热度覆盖圆屏隐藏的冲突。新增 7 条单测。单测全过、assembleRelease 成功、签名 33:B2:1E…0D:17:60、SHA `62fc0d82…c822317`、18,522,085 B；交付 `/workspace/短剧屋-2.22.26-beta-刷剧页适配手机与圆屏.apk` |
 | A | 21:55 | 工作前 | ✅ 已同步 | 用户要求「同步」：拉到 B 端 `8f97fb7`（v2.22.26-beta / 111），自上次同步 `f7957c9` 起共 29 笔提交（玻璃风格 2.22.0–2.22.15 多轮修正、2.22.16 下载分段并行、2.22.17/18 小块玻璃回退、2.22.19–25 反馈色/图标/刷新圆圈、2.22.26 刷剧页适配手机与圆屏）；`sync-check.sh` 全绿。顺手修 `PROJECT.md` 头部与 §1 版本仍写 2.21.2-beta/84 的过时字段及 §3「本地交付 APK」行缺失表格列名；提交已推 `mine/main` |
 | A | 22:20 | 工作后 | ✅ 已同步 | 发布首个正式版 `v2.23.0`/112（Release 483340664，`prerelease=false`）：`releases/latest` 从 v2.12.0 移到新版；621 单测全过、签名一致、SHA `597d264c…def5`；实测老版 v2.12.0 静默/主动检查均发现新版、4 条下载线路可达、资产元数据一致，升级链打通；代码+文档已推 `mine/main`、`394ea55` |
+| A | 08:30 | 工作前 | ✅ 已同步 | 用户要求应用内发通知；核查无推送 SDK/无公告模块，结论老版 v2.10.5 收不到、给 v2.24.0+ 加站内公告；起点 `394ea55`=`mine/main`、工作区干净 || A | 08:45 | 工作后 | ✅ 已同步 | 站内通知上线：AppNotice+NoticePresenter+已读存储+设置入口+notice.json+发布脚本，627 单测全过；升 `v2.24.0`/113 正式版、签名一致、SHA `b3f55c13…e7455`、18,527,177 B；改 JSON 即可下发通知不用发 APK（老版无模块收不到，须先升级）；代码+文档已推 `mine/main` |
