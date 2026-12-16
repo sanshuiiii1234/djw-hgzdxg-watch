@@ -578,7 +578,7 @@ class MainActivity : WatchDisplayActivity() {
                 if (isFinishing || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@launch
                 val seen = container.settings.seenNoticeIdsNow()
                 NoticePresenter.showNewNoticeIfAny(
-                    context = this@MainActivity,
+                    activity = this@MainActivity,
                     seenIds = seen,
                     markSeen = { id -> container.settings.markNoticeSeen(id) },
                 )

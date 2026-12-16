@@ -1,6 +1,6 @@
 package com.duanjuwu.watch.ui
 
-import android.content.Context
+import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.util.Log
@@ -16,6 +16,10 @@ import kotlinx.coroutines.withContext
  *
  * 数据来自仓库 notice.json，改文件即可下发，无需发 APK。
  * 本类只负责「展示 + 标记已读」，纯选择/解析逻辑在 [AppNotice]。
+ *
+ * 所有弹窗统一走 [WatchAlertDialogs]——玻璃风格下会透明 window、挂玻璃背景、
+ * 白化文字与按钮（金黄→白）；原生风格下用深色实底。这样公告弹窗与 App 其它
+ * 弹窗的观感一致，不再出现「玻璃页面里弹出原生黑底金黄按钮」的割裂。
  */
 object NoticePresenter {
 
@@ -28,7 +32,7 @@ object NoticePresenter {
      * @param markSeen 弹窗出现后是否立即标记已读并落盘；首页冷启动传 true。
      */
     suspend fun showNewNoticeIfAny(
-        context: Context,
+        activity: Activity,
         seenIds: Set<String>,
         markSeen: suspend (String) -> Unit,
     ): Boolean {
@@ -39,7 +43,7 @@ object NoticePresenter {
             currentVersion = BuildConfig.VERSION_NAME,
             seenIds = seenIds,
         ) ?: return false
-        showDetail(context, current, onShown = { Log.i(TAG, "show notice ${current.id}") })
+        showDetail(activity, current, onShown = { Log.i(TAG, "show notice ${current.id}") })
         runCatching { markSeen(current.id) }
         return true
     }
@@ -48,48 +52,50 @@ object NoticePresenter {
      * 设置页「站内消息」入口：拉取全部公告，列表展示；点某条看详情。
      * 不走已读过滤（用户主动查看历史）。主线程调用。
      */
-    suspend fun showInbox(context: Context) {
+    suspend fun showInbox(activity: Activity) {
         val notices = withContext(Dispatchers.IO) { AppNotice.fetch() }
         if (notices.isEmpty()) {
-            AlertDialog.Builder(context, R.style.Theme_HongguoWatch_AlertDialog)
+            val dialog = WatchAlertDialogs.builder(activity)
                 .setTitle(R.string.inbox_title)
                 .setMessage(R.string.inbox_load_failed)
                 .setPositiveButton(R.string.notice_ack, null)
-                .show()
+                .create()
+            WatchAlertDialogs.show(activity, dialog)
             return
         }
         val titles = notices.map { it.title.ifBlank { it.id } }.toTypedArray()
-        AlertDialog.Builder(context, R.style.Theme_HongguoWatch_AlertDialog)
+        val dialog = WatchAlertDialogs.builder(activity)
             .setTitle(R.string.inbox_title)
             .setItems(titles) { _, which ->
-                showDetail(context, notices[which], onShown = {})
+                showDetail(activity, notices[which], onShown = {})
             }
             .setPositiveButton(R.string.notice_ack, null)
-            .show()
+            .create()
+        WatchAlertDialogs.show(activity, dialog)
     }
 
     /** 弹一条公告详情，按 action 附加主操作按钮。 */
     private fun showDetail(
-        context: Context,
+        activity: Activity,
         notice: AppNotice.Notice,
         onShown: () -> Unit,
     ) {
-        val builder = AlertDialog.Builder(context, R.style.Theme_HongguoWatch_AlertDialog)
-            .setTitle(notice.title.ifBlank { context.getString(R.string.inbox_title) })
+        val builder = WatchAlertDialogs.builder(activity)
+            .setTitle(notice.title.ifBlank { activity.getString(R.string.inbox_title) })
             .setMessage(notice.body)
             .setPositiveButton(R.string.notice_ack, null)
 
         when (notice.action) {
             AppNotice.Notice.ACTION_UPDATE -> {
                 builder.setNeutralButton(R.string.notice_go_update) { _, _ ->
-                    context.startActivity(Intent(context, UpdateActivity::class.java))
+                    activity.startActivity(Intent(activity, UpdateActivity::class.java))
                 }
             }
             AppNotice.Notice.ACTION_LINK -> {
                 if (notice.actionUrl.isNotBlank()) {
                     builder.setNeutralButton(R.string.notice_open_link) { _, _ ->
                         runCatching {
-                            context.startActivity(
+                            activity.startActivity(
                                 Intent(Intent.ACTION_VIEW, Uri.parse(notice.actionUrl))
                                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                             )
@@ -98,7 +104,7 @@ object NoticePresenter {
                 }
             }
         }
-        builder.show()
+        WatchAlertDialogs.show(activity, builder.create())
         onShown()
     }
 }

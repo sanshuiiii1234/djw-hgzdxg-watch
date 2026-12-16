@@ -1,12 +1,12 @@
 {
   "notices": [
     {
-      "id": "2026-12-16-v2.23-to-2.24-update",
-      "title": "短剧屋 v2.24.0 更新内容",
-      "body": "相比 v2.23.0，本次更新：\n1. 应用内站内通知上线，新版本、新功能启动时弹窗提醒，不再错过更新\n2. 设置里新增「站内消息」入口，随时查看历史通知\n3. 通知内容由服务端下发，以后发通知无需再更新安装包\n4. 已读自动记忆，同一条通知不会重复打扰\n\n这是正式版，可直接覆盖安装。",
+      "id": "2026-12-16-v2.24.1-dialog-ui-fix",
+      "title": "短剧屋 v2.24.1 更新内容",
+      "body": "相比 v2.24.0，本次更新：\n1. 修复站内通知弹窗在玻璃风格下仍是黑底、按钮金黄的问题\n2. 通知弹窗现随原生 / 玻璃 UI 自动切换样式，观感与 App 其它弹窗一致\n3. 冷启动通知、站内消息列表、公告详情三类弹窗均已适配\n\n这是正式版，可直接覆盖安装。",
       "min_app_version": "",
       "action": "link",
-      "action_url": "https://github.com/sanshuiiii1234/djw-hgzdxg-watch/releases/tag/v2.24.0"
+      "action_url": "https://github.com/sanshuiiii1234/djw-hgzdxg-watch/releases/tag/v2.24.1"
     }
   ]
 }

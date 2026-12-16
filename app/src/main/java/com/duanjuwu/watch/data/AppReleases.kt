@@ -26,6 +26,16 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.24.1",
+            date = "2026-12-16",
+            headline = "修复：站内通知弹窗适配原生 / 玻璃 UI",
+            notes = listOf(
+                "修复站内消息弹窗在玻璃风格下仍是原生黑底、按钮金黄的问题",
+                "冷启动通知弹窗、站内消息列表、公告详情三类弹窗统一走全局弹窗样式，随原生 / 玻璃自动切换",
+                "玻璃风格：弹窗半透明玻璃底、文字与按钮白色半透明；原生风格：保持深色实底",
+            ),
+        ),
+        AppRelease(
             versionName = "2.24.0",
             date = "2026-12-16",
             headline = "正式版：应用内站内通知上线",
