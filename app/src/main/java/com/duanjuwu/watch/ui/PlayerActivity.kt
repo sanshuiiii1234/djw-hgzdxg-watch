@@ -64,6 +64,7 @@ import com.duanjuwu.watch.data.NextEpisodePrefetch
 import com.duanjuwu.watch.data.NoPlayableRenditionException
 import com.duanjuwu.watch.data.SettingsStore
 import com.duanjuwu.watch.data.StreamSelection
+import com.duanjuwu.watch.data.SwipeDetailCache
 import com.duanjuwu.watch.data.SwipeCard
 import com.duanjuwu.watch.data.SwipeFeed
 import com.duanjuwu.watch.data.SwipeFeedLoader
@@ -165,6 +166,13 @@ class PlayerActivity : WatchDisplayActivity() {
     /** 下一集取流预取：播放中提前拉好下一集阶梯，切集时本地命中跳过联网。 */
     private val nextPrefetch = NextEpisodePrefetch()
     private var prefetchJob: Job? = null
+    /** 刷剧相邻剧的详情预取缓存：切剧时免联网拉详情。 */
+    private val swipeDetailCache = SwipeDetailCache()
+    private var swipePrefetchJob: Job? = null
+    /** 递增以作废过期的刷剧预取结果。 */
+    private var swipePrefetchGeneration = 0
+    /** 已发起过相邻剧预取的剧单位置，避免每个 tick 重复。 */
+    private var swipePrefetchedIndex = -1
     /** 播放中短暂缓冲：延迟显示指示器，避免闪烁。 */
     private var loadingShowJob: Job? = null
     /** 久卡后切换「即将切线」文案（非 Toast）。 */
@@ -3914,7 +3922,7 @@ class PlayerActivity : WatchDisplayActivity() {
             while (isActive) {
                 updateSeekUi()
                 maybePrepareSeason()
-                maybePrefetchNextEpisode()
+                if (swipeMode) maybePrefetchSwipeNeighbors() else maybePrefetchNextEpisode()
                 ensureDanmakuEpisodeBound()
                 delay(500)
                 ticks++
@@ -4201,6 +4209,69 @@ class PlayerActivity : WatchDisplayActivity() {
         }
     }
 
+    /**
+     * 刷剧相邻剧预取：当前部播放稳定后，后台把前/后各一部的「详情 + 首集阶梯」备好。
+     * 刷剧切剧要联网两次（详情 12s 目录兜底 + 取流 12s），是明显卡顿主因；命中缓存则两次全免，
+     * 配合切剧时已有的封面遮罩平滑过渡。只缓存几 KB 元数据，不下载视频。
+     */
+    private suspend fun maybePrefetchSwipeNeighbors() {
+        if (!swipeMode || !swipeDetailCache.enabled) return
+        if (!hasActiveEngine() || !videoFrameRendered || !isActivelyPlaying()) return
+        if (swipeCards.size < 2) return
+        if (swipePrefetchJob?.isActive == true) return
+        if (swipePrefetchedIndex == swipeIndex) return
+        if (settings.wifiOnlyNow() && !isWifi()) return
+
+        // 只预取紧邻的下一部（最常见的前进方向），末部则退而预取前一部
+        val target = SwipeQueue.nextIndex(swipeIndex, swipeSeriesIds.size)
+            .takeIf { it != swipeIndex }
+            ?: SwipeQueue.previousIndex(swipeIndex, swipeSeriesIds.size)
+        val targetId = SwipeQueue.at(swipeSeriesIds, target) ?: return
+        if (targetId.isBlank()) return
+        swipePrefetchedIndex = swipeIndex
+        val token = ++swipePrefetchGeneration
+        val fromIndex = swipeIndex
+
+        swipePrefetchJob = lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                // 1) 详情：命中缓存直接用，否则联网拉并缓存
+                val detail = swipeDetailCache.get(targetId) ?: runCatching { repo.detail(targetId) }
+                    .getOrNull()?.also { swipeDetailCache.store(targetId, it) }
+                    ?: return@launch
+                if (token != swipePrefetchGeneration) return@launch
+                val first = detail.episodes.firstOrNull { it.id.isNotBlank() }
+                    ?: detail.episodes.firstOrNull() ?: return@launch
+                // 2) 首集阶梯：命中则跳过
+                if (nextPrefetch.has(targetId, first.id)) return@launch
+                val userMax = settings.maxQualityNow()
+                val effectiveMax = resolveEffectiveMaxQuality(userMax)
+                val selection = repo.streamSelection(
+                    seriesId = targetId,
+                    episodeId = first.id,
+                    preferAvc = true,
+                    avcOnly = forceAvcOnly,
+                    maxHeight = effectiveMax,
+                    excludeKeys = failedStreamKeys,
+                    allowAboveCap = resolveAllowAboveCap(effectiveMax),
+                )
+                if (token != swipePrefetchGeneration) return@launch
+                if (!playerForeground || !swipeMode || swipeIndex != fromIndex) return@launch
+                if (selection.renditions.isEmpty()) return@launch
+                nextPrefetch.store(
+                    seriesId = targetId,
+                    episodeId = first.id,
+                    renditions = selection.renditions,
+                    offeredQualities = selection.offeredQualities,
+                )
+                PlayerDiagLog.i("swipe prefetch ready id=$targetId first=${first.id} rungs=${selection.renditions.size}")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                PlayerDiagLog.w("swipe prefetch failed id=$targetId: ${e.message}")
+            }
+        }
+    }
+
     private fun finishSeasonOrStop() {
         val next = nextSeasonWork
         if (next == null) {
@@ -4398,7 +4469,14 @@ class PlayerActivity : WatchDisplayActivity() {
     private suspend fun prepareSwipeCurrent(index: Int = swipeIndex): Boolean {
         val id = SwipeQueue.at(swipeSeriesIds, index) ?: return false
         val cached = swipeCards.getOrNull(index)
-        val detail = runCatching { repo.detail(id) }.getOrNull() ?: return false
+        // 命中预取详情：切剧免联网（省去 detail 的 12s 目录兜底），只有首集 id 有效才算命中
+        val preloaded = swipeDetailCache.get(id)
+        val detail = if (preloaded != null && preloaded.episodes.any { it.id.isNotBlank() }) {
+            PlayerDiagLog.i("swipe detail prefetch hit id=$id")
+            preloaded
+        } else {
+            runCatching { repo.detail(id) }.getOrNull() ?: return false
+        }
         val first = detail.episodes.firstOrNull { it.id.isNotBlank() }
             ?: detail.episodes.firstOrNull()
             ?: return false
@@ -4957,6 +5035,9 @@ class PlayerActivity : WatchDisplayActivity() {
             swipeFeedSession = batch.sessionId
             swipeHasMore = batch.hasMore
             swipeIndex = 0
+            // 换频道=全新剧单，清掉旧频道的预取缓存，避免占用容量
+            swipeDetailCache.clear()
+            nextPrefetch.clear()
             showSwipeCover(cards.first())
             seasonGeneration++
             seasonJob?.cancel()
@@ -5213,6 +5294,10 @@ class PlayerActivity : WatchDisplayActivity() {
     /** 把当前剧换成剧单第 [index] 部的首集并起播（数据已就绪，直接重置播放器）。 */
     private suspend fun switchSwipeTo(index: Int): Boolean {
         if (!prepareSwipeCurrent(index)) return false
+        // 作废飞行中的相邻剧预取（目标是旧位置的邻居），让新位置重新预取；已命中的缓存保留
+        swipePrefetchGeneration++
+        swipePrefetchJob?.cancel()
+        swipePrefetchedIndex = -1
         releasePlayer(save = false)
         syncPlaybackPower()
         episodeIndex = 0
@@ -5557,6 +5642,9 @@ class PlayerActivity : WatchDisplayActivity() {
             seasonJob?.cancel()
             prefetchJob?.cancel()
             nextPrefetch.clear()
+            swipePrefetchGeneration++
+            swipePrefetchJob?.cancel()
+            swipeDetailCache.clear()
             if (loadingPhaseOverride == PlayerLoadingPolicy.Phase.NEXT_SEASON) {
                 setLoadingIndicator(visible = false, immediate = true)
             }
@@ -5576,6 +5664,9 @@ class PlayerActivity : WatchDisplayActivity() {
         seasonJob?.cancel()
         prefetchJob?.cancel()
         nextPrefetch.clear()
+        swipePrefetchGeneration++
+        swipePrefetchJob?.cancel()
+        swipeDetailCache.clear()
         swipeFeedJob?.cancel()
         swipeMoreJob?.cancel()
         swipeFillJob?.cancel()

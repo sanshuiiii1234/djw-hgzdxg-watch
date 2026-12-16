@@ -108,4 +108,42 @@ class NextEpisodePrefetchTest {
         assertNull(cache.take("S1", "E2"))
         assertNull(cache.target())
     }
+
+    @Test
+    fun multipleEntries_independentHits() {
+        val cache = NextEpisodePrefetch(nowMs = { 1_000L })
+        cache.store("S1", "E1", listOf(rung(360)), emptyList())
+        cache.store("S1", "E2", listOf(rung(480)), emptyList())
+        cache.store("S2", "E1", listOf(rung(720)), emptyList())
+        assertEquals(3, cache.size())
+        // 各自命中、互不串台
+        assertEquals(360, cache.take("S1", "E1")!!.renditions.first().quality)
+        assertEquals(720, cache.take("S2", "E1")!!.renditions.first().quality)
+        assertEquals(1, cache.size())
+        assertEquals(480, cache.take("S1", "E2")!!.renditions.first().quality)
+        assertEquals(0, cache.size())
+    }
+
+    @Test
+    fun lru_evictsOldestWhenOverCapacity() {
+        val cache = NextEpisodePrefetch(nowMs = { 1_000L }, capacity = 2)
+        cache.store("S1", "E1", listOf(rung(360)), emptyList())
+        cache.store("S1", "E2", listOf(rung(480)), emptyList())
+        cache.store("S1", "E3", listOf(rung(720)), emptyList()) // 超出，淘汰 E1
+        assertEquals(2, cache.size())
+        assertFalse(cache.has("S1", "E1"))
+        assertTrue(cache.has("S1", "E2"))
+        assertTrue(cache.has("S1", "E3"))
+    }
+
+    @Test
+    fun reStore_refreshesExistingKey() {
+        var now = 1_000L
+        val cache = NextEpisodePrefetch(nowMs = { now })
+        cache.store("S1", "E1", listOf(rung(360)), emptyList())
+        now += 1_000L
+        cache.store("S1", "E1", listOf(rung(480)), emptyList())
+        assertEquals(1, cache.size())
+        assertEquals(480, cache.take("S1", "E1")!!.renditions.first().quality)
+    }
 }

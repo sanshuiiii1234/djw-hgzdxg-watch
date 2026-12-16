@@ -2,7 +2,7 @@
 
 > **这是两个 WorkBuddy 共享的唯一权威资料源。** 任何资料/方案/数据的变更，都必须 commit + push 到 `main`，对方 pull 后生效。**禁止把改动只留在本地**（详见 `HANDOFF.md` 的同步铁律）。
 >
-> 最后整理：2026-12-16 · 最新预发布 v2.24.3-beta（下一集预加载，切集不卡顿）· 正式版仍 v2.24.1 · 整理方：A 端
+> 最后整理：2026-12-16 · 最新预发布 v2.24.4-beta（刷剧切剧预加载，衔接更顺滑）· 正式版仍 v2.24.1 · 整理方：A 端
 
 ---
 
@@ -15,7 +15,7 @@
 | 应用名 / 定位 | 短剧屋（红果短剧手表版，非官方开源客户端） |
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.duanjuwu.watch`（2026-12-14 由 `com.hongguo.watch` 迁移，`namespace` 与 `applicationId` 已统一） |
-| 当前版本 | 开发版 **v2.24.3-beta / versionCode 116（beta，真机验证下一集预加载用）**；正式版仍 **v2.24.1 / 114（`releases/latest` 指向它）**，此前 v2.24.0 / 113、v2.23.0 / 112、v2.12.0 / 56 |
+| 当前版本 | 开发版 **v2.24.4-beta / versionCode 117（beta，真机验证刷剧切剧预加载用）**；正式版仍 **v2.24.1 / 114（`releases/latest` 指向它）**，此前 v2.24.0 / 113、v2.23.0 / 112、v2.12.0 / 56 |
 | 上游项目 | `jiabenguiyin/hongguo-watch`（原作者 张の梦想，GPL-3.0）；独立化计划见 `docs/independence/README.md` |
 | 短剧屋更新群 | QQ 1139828358（本分支安装包只在此 + GitHub Releases 发布） |
 | 上游交流群 | QQ 1130845653（原作者维护，与短剧屋无关） |
@@ -154,7 +154,10 @@
 - **解决的问题**：播完一集切下一集卡几秒——根因是 `switchEpisode → loadCurrent → ContentRepository.streamSelection()` 联网解析播放地址（`fetchMobileLadder` 12s deadline + 多线路探测）。
 - **做法**：本集出首帧且播过 50% 后，`PlayerActivity.maybePrefetchNextEpisode()` 在 IO 后台提前 `streamSelection()` 拉好下一集的**完整清晰度阶梯**（renditions + offeredQualities），存入 `data/NextEpisodePrefetch` 内存缓存（key=seriesId+episodeId，TTL 5 分钟防地址过期，只留一条）。切集时 `selectPlayableStream()` 先 `take()` 命中，用 `selectFromLadder()` 按当集实际画质上限本地选档，跳过联网；失败自动回落原联网路径，播不了不会更糟。
 - **边界**：只在普通连播（非刷剧 swipeMode）、联网流、非离线-only、非缓存播放时预取；尊重「仅 WiFi」（`wifiOnlyNow && !isWifi` 跳过）；下一集已本地缓存则跳过；切集/换剧/退后台（非息屏续听）/onDestroy 均作废进行中的预取 job 并清缓存；token 用 `playGeneration` 校验，过期结果丢弃。
-- **开销**：只缓存几 KB 元数据、不下载视频，`PlayerDiagLog` 记 `prefetched next` / `prefetch hit`。纯逻辑缓存与 TTL/串台/时钟回拨由 `NextEpisodePrefetchTest`（8 条 JVM 单测）锁定。
+- **开销**：只缓存几 KB 元数据、不下载视频，`PlayerDiagLog` 记 `prefetched next` / `prefetch hit`。纯逻辑缓存与 TTL/串台/时钟回拨由 `NextEpisodePrefetchTest` JVM 单测锁定。
+- **v2.24.4-beta 刷剧预加载（重点）**：刷剧切一部剧原本要**串行联网两次**——`prepareSwipeCurrent` 的 `repo.detail(id)`（video_detail 主路径失败时走 bookapi 目录 12s 兜底）+ `loadCurrent` 的 `streamSelection()`，这是刷剧切剧明显卡顿远大于普通连播的根因（v2.24.3 的预加载被 `swipeMode` 挡掉，对刷剧无效）。做法：当前部出首帧且播放中，`maybePrefetchSwipeNeighbors()` 后台对下一部（`SwipeQueue.nextIndex`，末部退而取前一部）先拉详情存 `data/SwipeDetailCache`（key=seriesId，TTL 10 分钟，不消费可来回滑），再从详情首集 id 取阶梯存入 `NextEpisodePrefetch`。切剧时 `prepareSwipeCurrent` 命中详情缓存、`selectPlayableStream` 命中阶梯缓存，**两次联网全免**，只剩视频流探测 + 首帧解码，由切剧已有的 `showSwipeCover` 封面遮罩（`SWIPE_COVER_TIMEOUT_MS` 超时兜底）平滑覆盖空窗。
+  - **防串台/生命周期**：`swipePrefetchGeneration` 递增作废飞行请求；`switchSwipeTo` 成功后重置 `swipePrefetchedIndex=-1` 让新位置重新预取、保留已命中缓存；切剧/换频道（清详情+阶梯缓存）/退后台非续听/onDestroy 均取消 job 并清缓存；仅 WiFi 非 WiFi 跳过。`NextEpisodePrefetch` 同步升级为**多条目 LRU**（默认容量 4），快速连滑时前/后若干部都命中。
+  - **边界**：只缓存元数据不下载视频；预取失败静默回落联网；`SwipeDetailCacheTest`（7 条）+ `NextEpisodePrefetchTest`（11 条）锁定 LRU 淘汰、TTL、时钟回拨、串台防护。
 
 ### 2.6 诊断与隐私（`docs/compatibility.md`）
 - 诊断 NDJSON 本机落盘 `filesDir/diagnostics.ndjson`（超限裁剪），仅用户确认后上传。
@@ -183,10 +186,10 @@
 | 项 | 值 |
 |---|---|
 | 最新正式版 | **`v2.24.1`**「修复：站内通知弹窗适配原生 / 玻璃 UI」，发布 2026-12-16（Release id 484104205，`releases/latest` 指向它）；此前 v2.24.0「应用内站内通知上线」（Release 484089859）、 v2.23.0「全设备适配 + 个性化玻璃外观 + 下载提速」（Release 483340664）、v2.12.0「新图标、全局动效、更新通道」发布 2026-12-13 |
-| 最新预发布 | `v2.24.3-beta`「下一集预加载：播放过半后台提前解析下一集播放地址，切集本地命中不再卡几秒」（发布 2026-12-16，Release 484939888，供真机验证）；此前 `v2.24.2-beta`「详情页/播放页转场修复：补半透明主题，整页横向滑入可见」（Release 484133886）；此前 `v2.22.26-beta`「刷剧页适配手机与圆屏手表」，发布 2026-12-15（其内容已并入正式版 v2.23.0）；此前 此前 `v2.22.25-beta` 下拉刷新与刷新圆圈随 UI 风格变色、`v2.22.24-beta` 玻璃风格滚动边缘反馈改白、`v2.22.23-beta` 修复搜索按钮变回实心金黄、`v2.22.22-beta` 修复切回原生控件消失/玻璃反馈改白、`v2.22.21-beta` 分段选中去金黄/反馈分风格（原实现有缺陷）、`v2.22.20-beta` 补齐金色图标优化、`v2.22.19-beta` 反馈特效改纯白/去掉高斯模糊/合并个性化页、`v2.22.18-beta` 回退全局删玻璃与更新日志分格线修复、`v2.22.17-beta` 修复底栏图标/删小块玻璃（已回退全局删玻璃）、`v2.22.16-beta` 下载分段并行提速、`v2.22.15-beta` 底栏高亮与筛选玻璃化、`v2.22.14-beta` 取消相连小玻璃块、`v2.22.13-beta` 弹幕设置分组玻璃与弹窗加实、`v2.22.12-beta` 设置页只留分组整块玻璃、`v2.22.11-beta` 主设置页控件回到一整块玻璃上、`v2.22.10-beta` 玻璃匹配机制修复、`v2.22.9-beta` 金黄实心块玻璃化、`v2.22.8-beta` 金黄转灰与选项块玻璃、`v2.22.7-beta` 播放页控件玻璃与背景兜底、`v2.22.6-beta` 照片背景即时生效、`v2.22.5-beta` 强调色与弹窗玻璃、 `v2.22.4-beta` 封面白屏修复与全局覆盖、`v2.22.3-beta` 字体图标白化与评论区覆盖、`v2.22.2-beta` 玻璃性能与留白、`v2.22.1-beta` 玻璃覆盖补齐、`v2.22.0-beta` 三档视觉风格、`v2.21.2-beta` 下载提速、`v2.21.0-beta` 个性化外观、`v2.20.0-beta` 液态玻璃样张 |
-| 资产 | `hongguo-watch-2.24.3-beta-universal.apk`，18,530,677 B（beta；上一版 `hongguo-watch-2.24.2-beta-universal.apk` 18,528,021 B；正式版资产仍 `hongguo-watch-2.24.1-universal.apk` 18,527,745 B，含 armeabi-v7a + arm64-v8a） |
-| 本地交付 APK | `/workspace/短剧屋-v2.24.3-beta-下一集预加载.apk`，18,530,677 B（beta 验证用）；此前 `/workspace/短剧屋-v2.24.2-beta-转场修复.apk` 18,528,021 B；正式版 `/workspace/短剧屋-v2.24.1-正式版.apk`，18,527,745 B（旧包 `/workspace/短剧屋-v2.24.0-正式版.apk`、 `/workspace/短剧屋-v2.23.0-正式版.apk`、 `/workspace/短剧屋-2.22.26-beta-刷剧页适配手机与圆屏.apk`（另有 v2.22.25-beta 刷新圆圈随UI变色、v2.22.24-beta 玻璃滚动边缘反馈改白、v2.22.23-beta 修复搜索键变回金黄、v2.22.22-beta、v2.22.21-beta、v2.22.20-beta、v2.22.19-beta、v2.22.18-beta、v2.22.17-beta、v2.22.16-beta、v2.22.15-beta、v2.22.14-beta、v2.22.13-beta、v2.22.12-beta、v2.22.11-beta、v2.22.10-beta、v2.22.9-beta、v2.22.8-beta、v2.22.7-beta、v2.22.6-beta、v2.22.5-beta、 v2.22.4-beta、v2.22.3-beta、v2.22.2-beta、v2.22.1-beta、v2.22.0-beta、v2.21.2-beta、v2.20.0-beta、v2.12.0 正式版） |
-| SHA-256 | `2b25808084a0a664fb6bba2edcf5fd7a495aefb53fcd325b42981bab29a59712`（v2.24.3-beta 资产）；上一版 v2.24.2-beta `a80840989b48231bbb9b1fa73516dbef55ed1189cb677dcf160bdc2980dc19b1`；v2.24.1 正式版 `3ee73a4354fdf059ee5253fb39eb7d9e4f245df6fda43d03a463f1d74bbcaaea` |
+| 最新预发布 | `v2.24.4-beta`「刷剧切剧预加载：播放当前部时后台提前拉好下一部详情+首集阶梯，切剧两次联网全免、衔接更顺滑；普通连播预加载升级为多剧缓存」（发布 2026-12-16，Release 485052100，供真机验证）；此前 `v2.24.3-beta`「下一集预加载」（Release 484939888）、`v2.24.2-beta`「详情页/播放页转场修复：补半透明主题，整页横向滑入可见」（Release 484133886）；此前 `v2.22.26-beta`「刷剧页适配手机与圆屏手表」，发布 2026-12-15（其内容已并入正式版 v2.23.0）；此前 此前 `v2.22.25-beta` 下拉刷新与刷新圆圈随 UI 风格变色、`v2.22.24-beta` 玻璃风格滚动边缘反馈改白、`v2.22.23-beta` 修复搜索按钮变回实心金黄、`v2.22.22-beta` 修复切回原生控件消失/玻璃反馈改白、`v2.22.21-beta` 分段选中去金黄/反馈分风格（原实现有缺陷）、`v2.22.20-beta` 补齐金色图标优化、`v2.22.19-beta` 反馈特效改纯白/去掉高斯模糊/合并个性化页、`v2.22.18-beta` 回退全局删玻璃与更新日志分格线修复、`v2.22.17-beta` 修复底栏图标/删小块玻璃（已回退全局删玻璃）、`v2.22.16-beta` 下载分段并行提速、`v2.22.15-beta` 底栏高亮与筛选玻璃化、`v2.22.14-beta` 取消相连小玻璃块、`v2.22.13-beta` 弹幕设置分组玻璃与弹窗加实、`v2.22.12-beta` 设置页只留分组整块玻璃、`v2.22.11-beta` 主设置页控件回到一整块玻璃上、`v2.22.10-beta` 玻璃匹配机制修复、`v2.22.9-beta` 金黄实心块玻璃化、`v2.22.8-beta` 金黄转灰与选项块玻璃、`v2.22.7-beta` 播放页控件玻璃与背景兜底、`v2.22.6-beta` 照片背景即时生效、`v2.22.5-beta` 强调色与弹窗玻璃、 `v2.22.4-beta` 封面白屏修复与全局覆盖、`v2.22.3-beta` 字体图标白化与评论区覆盖、`v2.22.2-beta` 玻璃性能与留白、`v2.22.1-beta` 玻璃覆盖补齐、`v2.22.0-beta` 三档视觉风格、`v2.21.2-beta` 下载提速、`v2.21.0-beta` 个性化外观、`v2.20.0-beta` 液态玻璃样张 |
+| 资产 | `hongguo-watch-2.24.4-beta-universal.apk`，18,533,165 B（beta；此前 `hongguo-watch-2.24.3-beta-universal.apk` 18,530,677 B、`hongguo-watch-2.24.2-beta-universal.apk` 18,528,021 B；正式版资产仍 `hongguo-watch-2.24.1-universal.apk` 18,527,745 B，含 armeabi-v7a + arm64-v8a） |
+| 本地交付 APK | `/workspace/短剧屋-v2.24.4-beta-刷剧预加载.apk`，18,533,165 B（beta 验证用）；此前 `/workspace/短剧屋-v2.24.3-beta-下一集预加载.apk` 18,530,677 B、`/workspace/短剧屋-v2.24.2-beta-转场修复.apk` 18,528,021 B；正式版 `/workspace/短剧屋-v2.24.1-正式版.apk`，18,527,745 B（旧包 `/workspace/短剧屋-v2.24.0-正式版.apk`、 `/workspace/短剧屋-v2.23.0-正式版.apk`、 `/workspace/短剧屋-2.22.26-beta-刷剧页适配手机与圆屏.apk`（另有 v2.22.25-beta 刷新圆圈随UI变色、v2.22.24-beta 玻璃滚动边缘反馈改白、v2.22.23-beta 修复搜索键变回金黄、v2.22.22-beta、v2.22.21-beta、v2.22.20-beta、v2.22.19-beta、v2.22.18-beta、v2.22.17-beta、v2.22.16-beta、v2.22.15-beta、v2.22.14-beta、v2.22.13-beta、v2.22.12-beta、v2.22.11-beta、v2.22.10-beta、v2.22.9-beta、v2.22.8-beta、v2.22.7-beta、v2.22.6-beta、v2.22.5-beta、 v2.22.4-beta、v2.22.3-beta、v2.22.2-beta、v2.22.1-beta、v2.22.0-beta、v2.21.2-beta、v2.20.0-beta、v2.12.0 正式版） |
+| SHA-256 | `9795ac9432dcb15f42f1ac061e2be8fc3381c71e76e7375c78a83813c6c04912`（v2.24.4-beta 资产）；此前 v2.24.3-beta `2b25808084a0a664fb6bba2edcf5fd7a495aefb53fcd325b42981bab29a59712`、v2.24.2-beta `a80840989b48231bbb9b1fa73516dbef55ed1189cb677dcf160bdc2980dc19b1`；v2.24.1 正式版 `3ee73a4354fdf059ee5253fb39eb7d9e4f245df6fda43d03a463f1d74bbcaaea` |
 | 签名指纹 SHA-256 | `33:B2:1E:34:D8:19:88:2B:C0:77:D9:0F:FF:82:5D:0A:59:F7:D7:C5:C2:FE:E4:2B:0F:DB:86:65:73:0D:17:60` |
 | 签名方案 | Releases/debug/无正式钥的 release 统一用 `signing/debug.keystore`（公开，可覆盖安装）；正式钥走 `WATCH_RELEASE_*` |
 | 校验文件 | 见 Release 资产与本文 SHA-256（dist 为本地临时目录，不入库） |
