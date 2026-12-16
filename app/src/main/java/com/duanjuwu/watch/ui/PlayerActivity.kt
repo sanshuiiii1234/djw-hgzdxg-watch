@@ -17,11 +17,13 @@ import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.Log
+import android.graphics.Bitmap
 import android.graphics.Rect
 import android.graphics.Typeface
 import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.TouchDelegate
+import android.view.TextureView
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.animation.DecelerateInterpolator
@@ -62,6 +64,7 @@ import com.duanjuwu.watch.data.ChaseUpdatePolicy
 import com.duanjuwu.watch.data.CoverUrls
 import com.duanjuwu.watch.data.NextEpisodePrefetch
 import com.duanjuwu.watch.data.NoPlayableRenditionException
+import com.duanjuwu.watch.data.RemoteVideoPrefetch
 import com.duanjuwu.watch.data.SettingsStore
 import com.duanjuwu.watch.data.StreamSelection
 import com.duanjuwu.watch.data.SwipeDetailCache
@@ -166,6 +169,11 @@ class PlayerActivity : WatchDisplayActivity() {
     /** 下一集取流预取：播放中提前拉好下一集阶梯，切集时本地命中跳过联网。 */
     private val nextPrefetch = NextEpisodePrefetch()
     private var prefetchJob: Job? = null
+    /** 视频头预取：加密流提前 prepare+warm，切集起播命中即跳过 HTTP Range 探测。 */
+    private val remoteVideoPrefetch = RemoteVideoPrefetch()
+    /** 普通连播切集过渡：上一帧截图盖住黑屏，首帧就绪淡出。 */
+    private var frameCoverHideJob: Job? = null
+    private var frameCoverActive = false
     /** 刷剧相邻剧的详情预取缓存：切剧时免联网拉详情。 */
     private val swipeDetailCache = SwipeDetailCache()
     private var swipePrefetchJob: Job? = null
@@ -2814,6 +2822,8 @@ class PlayerActivity : WatchDisplayActivity() {
     private fun switchEpisode(index: Int) {
         if (index !in episodeIds.indices) return
         saveProgress(force = true)
+        // 切集前抓上一帧铺到遮罩层，盖住 release→首帧之间的黑屏（仅普通连播）
+        showFrameCoverIfPossible()
         // The previous engine can still finish while the next URL is being fetched.
         releasePlayer(save = false)
         syncPlaybackPower()
@@ -3322,6 +3332,7 @@ class PlayerActivity : WatchDisplayActivity() {
                     if (token != playGeneration) return
                     videoFrameRendered = true
                     hideSwipeCover()
+                    hideFrameCover()
                     firstFrameWatchJob?.cancel()
                     PlayerDiagLog.markFirstFrame()
                     if (softDecodePreferred && softPlayStartedAtElapsedMs <= 0L) {
@@ -3386,6 +3397,12 @@ class PlayerActivity : WatchDisplayActivity() {
     }
 
     private suspend fun prepareRemoteVideo(stream: StreamInfo): RemoteVideo = withContext(Dispatchers.IO) {
+        // 命中预取：视频头已联网 prepare + warm，跳过探测，首帧来得更早
+        val warmed = remoteVideoPrefetch.take(stream.url)
+        if (warmed is RemoteVideo) {
+            PlayerDiagLog.i("remote head prefetch hit url=${stream.url.take(64)}")
+            return@withContext warmed
+        }
         suspendCancellableCoroutine { continuation ->
             val remote = RemoteVideo(
                 mediaHttp,
@@ -3393,6 +3410,29 @@ class PlayerActivity : WatchDisplayActivity() {
             )
             continuation.invokeOnCancellation { remote.close() }
             continuation.resumeWith(runCatching { remote.prepare() }.onFailure { remote.close() })
+        }
+    }
+
+    /**
+     * 视频头预热（须在 IO 线程调用）：对走 RemoteVideo 的加密/备用流，提前联网 prepare + warm，
+     * 把加密头与首包留在本地。切集起播若选中同一 url，[prepareRemoteVideo] 直接命中跳过探测。
+     * 失败静默，不影响播放；非 RemoteVideo 的明文流由播放器自行处理，这里无事可做。
+     */
+    private fun warmRemoteHeadIfNeeded(stream: StreamInfo) {
+        if (!remoteVideoPrefetch.enabled) return
+        if (stream.decryptionKey == null && !stream.isCdnBackup) return
+        val url = stream.url
+        if (url.isBlank() || remoteVideoPrefetch.has(url)) return
+        val remote = RemoteVideo(
+            mediaHttp,
+            UpstreamStreamInfo(url, stream.decryptionKey, stream.quality, stream.isCdnBackup),
+        )
+        val ok = runCatching { remote.prepare().warm(REMOTE_HEAD_WARM_BYTES) }.isSuccess
+        if (ok) {
+            remoteVideoPrefetch.store(url, remote)
+            PlayerDiagLog.i("remote head warmed url=${url.take(64)}")
+        } else {
+            runCatching { remote.close() }
         }
     }
 
@@ -3509,6 +3549,7 @@ class PlayerActivity : WatchDisplayActivity() {
             override fun onRenderedFirstFrame() {
                 videoFrameRendered = true
                 hideSwipeCover()
+                hideFrameCover()
                 applyVideoTransform()
                 firstFrameWatchJob?.cancel()
                 PlayerDiagLog.markFirstFrame()
@@ -4200,6 +4241,7 @@ class PlayerActivity : WatchDisplayActivity() {
                     offeredQualities = selection.offeredQualities,
                 )
                 PlayerDiagLog.i("prefetched next episode=$nextEpisodeId rungs=${selection.renditions.size}")
+                warmRemoteHeadIfNeeded(selection.stream)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -4264,6 +4306,7 @@ class PlayerActivity : WatchDisplayActivity() {
                     offeredQualities = selection.offeredQualities,
                 )
                 PlayerDiagLog.i("swipe prefetch ready id=$targetId first=${first.id} rungs=${selection.renditions.size}")
+                warmRemoteHeadIfNeeded(selection.stream)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
@@ -4639,6 +4682,7 @@ class PlayerActivity : WatchDisplayActivity() {
 
     private fun hideSwipeCover() {
         if (!::binding.isInitialized) return
+        if (frameCoverActive) return // 普通连播切帧遮罩在场时，别被刷剧的 hide 误收
         if (binding.swipeCoverLayer.visibility != View.VISIBLE) return
         swipeCoverHideJob?.cancel()
         binding.swipeCoverSpinner.visibility = View.GONE
@@ -4646,6 +4690,68 @@ class PlayerActivity : WatchDisplayActivity() {
             binding.swipeCoverLayer.visibility = View.GONE
             binding.swipeCoverLayer.alpha = 1f
             // 遮罩退场后把缓冲指示交还给 loadingBox（若此刻仍在缓冲）。
+            if (loadingWanted) {
+                applyLoadingText()
+                binding.loadingBox.visibility = View.VISIBLE
+            }
+        }
+    }
+
+    /**
+     * 普通连播切集过渡：releasePlayer 之前抓当前视频最后一帧，铺到遮罩层盖住切集黑屏；
+     * 新集首帧就绪后 [hideFrameCover] 淡出。观感是「画面定格一下就续上」，而非黑屏转圈。
+     * 只抓一次、降采样，开销可忽略；抓不到则不放遮罩（回落原行为，不更糟）。
+     */
+    private fun showFrameCoverIfPossible() {
+        if (swipeMode || !::binding.isInitialized) return
+        val bmp = captureCurrentFrame()
+        if (bmp == null) {
+            PlayerDiagLog.i("frame cover skipped: no frame captured")
+            return
+        }
+        frameCoverHideJob?.cancel()
+        frameCoverActive = true
+        binding.swipeCoverLayer.visibility = View.VISIBLE
+        binding.swipeCoverLayer.alpha = 1f
+        binding.swipeCoverLayer.translationY = 0f
+        binding.swipeCoverSpinner.visibility = View.GONE
+        binding.loadingBox.visibility = View.GONE
+        binding.swipeCoverImage.setImageBitmap(bmp)
+        frameCoverHideJob = lifecycleScope.launch {
+            delay(FRAME_COVER_TIMEOUT_MS)
+            hideFrameCover()
+        }
+    }
+
+    /** 抓当前视频面最后一帧；Media3/IJK 两张面都兼容，降采样降低开销。 */
+    private fun captureCurrentFrame(): Bitmap? {
+        return try {
+            val view: TextureView? = when {
+                binding.ijkTexture.visibility == View.VISIBLE -> binding.ijkTexture
+                else -> binding.playerView.videoSurfaceView as? TextureView
+            }
+            if (view == null || view.width <= 0 || view.height <= 0) return null
+            val scale = (FRAME_COVER_MAX_EDGE.toFloat() / maxOf(view.width, view.height)).coerceAtMost(1f)
+            val w = maxOf(1, (view.width * scale).toInt())
+            val h = maxOf(1, (view.height * scale).toInt())
+            view.getBitmap(w, h)
+        } catch (e: Throwable) {
+            PlayerDiagLog.w("capture frame failed: ${e.message}")
+            null
+        }
+    }
+
+    private fun hideFrameCover() {
+        if (!::binding.isInitialized) return
+        if (!frameCoverActive) return
+        frameCoverActive = false
+        frameCoverHideJob?.cancel()
+        binding.swipeCoverSpinner.visibility = View.GONE
+        WatchMotion.fadeOut(binding.swipeCoverLayer, durationMs = 160L) {
+            if (frameCoverActive) return@fadeOut // 期间又开了新遮罩，别误收
+            binding.swipeCoverLayer.visibility = View.GONE
+            binding.swipeCoverLayer.alpha = 1f
+            binding.swipeCoverImage.setImageDrawable(null)
             if (loadingWanted) {
                 applyLoadingText()
                 binding.loadingBox.visibility = View.VISIBLE
@@ -5038,6 +5144,7 @@ class PlayerActivity : WatchDisplayActivity() {
             // 换频道=全新剧单，清掉旧频道的预取缓存，避免占用容量
             swipeDetailCache.clear()
             nextPrefetch.clear()
+            remoteVideoPrefetch.clear()
             showSwipeCover(cards.first())
             seasonGeneration++
             seasonJob?.cancel()
@@ -5642,6 +5749,8 @@ class PlayerActivity : WatchDisplayActivity() {
             seasonJob?.cancel()
             prefetchJob?.cancel()
             nextPrefetch.clear()
+            remoteVideoPrefetch.clear()
+            hideFrameCover()
             swipePrefetchGeneration++
             swipePrefetchJob?.cancel()
             swipeDetailCache.clear()
@@ -5664,6 +5773,9 @@ class PlayerActivity : WatchDisplayActivity() {
         seasonJob?.cancel()
         prefetchJob?.cancel()
         nextPrefetch.clear()
+        remoteVideoPrefetch.clear()
+        frameCoverHideJob?.cancel()
+        frameCoverActive = false
         swipePrefetchGeneration++
         swipePrefetchJob?.cancel()
         swipeDetailCache.clear()
@@ -5704,6 +5816,12 @@ class PlayerActivity : WatchDisplayActivity() {
         private const val SWIPE_DESC_COLLAPSED = 42
         /** 封面兜底：9s 还没首帧就收起遮罩，让错误提示露出来。 */
         private const val SWIPE_COVER_TIMEOUT_MS = 9_000L
+        /** 普通连播切帧遮罩：这一时间内首帧还没来就收起，避免永久盖住错误提示。 */
+        private const val FRAME_COVER_TIMEOUT_MS = 5_000L
+        /** 抓帧降采样后的最大边长，控制内存/拷贝开销。 */
+        private const val FRAME_COVER_MAX_EDGE = 320
+        /** 视频头预热拉取的首包字节数（RemoteVideo.warm 接受 256KB..4MB）。 */
+        private const val REMOTE_HEAD_WARM_BYTES = 512 * 1024
         /** 剩余不到这么多部就开始补页，滑到尾部时新卡已在。 */
         private const val SWIPE_PREFETCH_REMAIN = 4
         /** 后台加深的目标深度：够刷很久，又不至于一次拉太多页。 */

@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.24.5-beta",
+            date = "2026-12-16",
+            headline = "优化：切集过渡用上一帧衔接，视频头提前预热",
+            notes = listOf(
+                "普通连播切集时先把上一帧画面定格盖住黑屏，新集首帧就绪再淡出，衔接更顺",
+                "加密流提前联网准备视频头与首包，切集起播直接命中、跳过探测",
+                "刷剧沿用封面遮罩，同样受益于视频头预热；仅 WiFi / 换频道 / 退后台自动处理",
+                "本版为 beta，仅供真机验证衔接效果，不影响正式更新通道",
+            ),
+        ),
+        AppRelease(
             versionName = "2.24.4-beta",
             date = "2026-12-16",
             headline = "优化：刷剧切剧预加载，衔接更顺滑",
