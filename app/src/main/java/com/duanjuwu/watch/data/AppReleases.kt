@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.24.3-beta",
+            date = "2026-12-16",
+            headline = "优化：下一集预加载，切集不再卡顿",
+            notes = listOf(
+                "播放本集过半时，后台提前把下一集的播放地址解析好",
+                "播完切下一集直接命中本地结果，不再卡几秒等联网解析",
+                "只缓存几 KB 的清晰度信息、不预下载视频，几乎不耗流量；仅 WiFi 模式与已缓存分集自动跳过",
+                "本版为 beta，仅供真机验证切集流畅度，不影响正式更新通道",
+            ),
+        ),
+        AppRelease(
             versionName = "2.24.2-beta",
             date = "2026-12-16",
             headline = "修复：详情页/播放页页面切换缺少过渡动画",

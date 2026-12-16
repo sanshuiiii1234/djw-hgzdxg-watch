@@ -23,7 +23,7 @@
 | 分支 | `main`（唯一协作分支） |
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.duanjuwu.watch`（同 `applicationId`；2026-12-14 迁移，286 文件，576 单测通过） |
-| 当前版本 | 开发版 v2.24.2-beta / 115（转场修复，beta 验证）；正式版仍 v2.24.1 / 114（`releases/latest` 指向它），此前 v2.24.0 / 113、v2.23.0 / 112、v2.12.0 / 56 |
+| 当前版本 | 开发版 v2.24.3-beta / 116（下一集预加载，beta 验证）；正式版仍 v2.24.1 / 114（`releases/latest` 指向它），此前 v2.24.0 / 113、v2.23.0 / 112、v2.12.0 / 56 |
 | GitHub 账号 | `sanshuiiii1234` |
 
 ⚠️ **陷阱**：本仓库还有一个远端 `origin` = `jiabenguiyin/hongguo-watch`（v0.7.1，旧包名 `com.hongguo.watch`），那是**另一条不同的版本线，不是本项目的基线**。所有推送一律用 `mine`，**永远不要 `git push origin`**，也不要把两条线合并。
@@ -59,9 +59,10 @@ git push mine main
 
 ## 三、当前状态
 
-- **最后提交**：B 端「刷剧页适配手机与圆屏手表」（本轮提交，见五·B 日志）
-- **当前版本**：开发版 `2.24.2-beta` / 115（详情页/播放页转场修复，beta 真机验证）；正式版仍 `2.24.1` / 114（`releases/latest` 指向它）
-- **本轮特性**：用户要求适配手机/手表（圆屏/方屏）/WearOS，提示参考红果终端最新版。调研：红果终端 v0.7.3 做的是圆屏与方屏分别适配，但只有单一 `layout` 目录、无手机专属 UI；本项目自动检测已完备，缺口在刷剧页只有一套布局+两档尺寸且大量硬编码。本轮范围（用户选定）：只做刷剧页、手机放大、圆屏精简、方屏保持。① `swipe_*` 从 5 项扩到 25 项并改为 `@dimen` 引用（手表基线取原值，行为零变化）；② 手机档 `values-sw360dp` 按 Material 48dp 放大（sw 优先级高于 h，覆盖 h480dp）；③ 圆屏适配走代码（限定符优先级 `sw>w>h>round`，`values-round` 同名项会被 w192dp 覆盖）：新增纯函数 `SwipeRoundLayout`，圆屏隐藏头像/热度、右栏与文案按离底高度算圆弧内收，接入 `applySwipeRoundChrome()` 并修掉 `renderSwipeChrome` 覆盖圆屏隐藏的冲突。详见 `PROJECT.md` §2.2
+- **最后提交**：A 端「下一集预加载：切集不卡顿，升 v2.24.3-beta」（本轮提交，见五·B 日志）
+- **当前版本**：开发版 `2.24.3-beta` / 116（下一集预加载，beta 真机验证）；正式版仍 `2.24.1` / 114（`releases/latest` 指向它）
+- **本轮特性（A 端 v2.24.3-beta）**：用户反馈「一集结束切下一集卡顿几秒，能否预加载，做 beta」。根因 `switchEpisode → loadCurrent → ContentRepository.streamSelection()` 联网解析播放地址（12s deadline + 多线路探测）。实现：本集出首帧且播过 50% 后 `maybePrefetchNextEpisode()` 后台提前拉好下一集完整清晰度阶梯，存 `data/NextEpisodePrefetch`（key=seriesId+episodeId，TTL 5 分钟，只留一条）；切集时 `selectPlayableStream()` 先命中缓存、用 `selectFromLadder()` 本地选档跳过联网，失败回落原路径。只缓存几 KB 元数据不下载视频，尊重仅 WiFi/已缓存分集，切集/换剧/退后台/onDestroy 作废。新增 `NextEpisodePrefetchTest` 8 条 JVM 单测，640 单测全过、签名 33:B2:1E…0D:17:60 一致、SHA `2b258080…9712`、18,530,677 B；先发 beta（Release 484939888，prerelease=true，latest 仍 v2.24.1）。**交棒 B 端真机验证**：连续连播看播完切下一集是否不再卡几秒（应几乎瞬间出画），弱网/仅 WiFi/已缓存分集/手动跳集是否回落到正常播放不出错；确认无回归后再考虑转正式。详见 `PROJECT.md` §2.5·B
+- **上一轮特性（B 端刷剧页适配）**：用户要求适配手机/手表（圆屏/方屏）/WearOS，提示参考红果终端最新版。调研：红果终端 v0.7.3 做的是圆屏与方屏分别适配，但只有单一 `layout` 目录、无手机专属 UI；本项目自动检测已完备，缺口在刷剧页只有一套布局+两档尺寸且大量硬编码。本轮范围（用户选定）：只做刷剧页、手机放大、圆屏精简、方屏保持。① `swipe_*` 从 5 项扩到 25 项并改为 `@dimen` 引用（手表基线取原值，行为零变化）；② 手机档 `values-sw360dp` 按 Material 48dp 放大（sw 优先级高于 h，覆盖 h480dp）；③ 圆屏适配走代码（限定符优先级 `sw>w>h>round`，`values-round` 同名项会被 w192dp 覆盖）：新增纯函数 `SwipeRoundLayout`，圆屏隐藏头像/热度、右栏与文案按离底高度算圆弧内收，接入 `applySwipeRoundChrome()` 并修掉 `renderSwipeChrome` 覆盖圆屏隐藏的冲突。详见 `PROJECT.md` §2.2
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
   - ⚠️ 历史提交的署名仍是 `jiabenguiyin`（不改历史，避免改写已推送的提交）；从现在起新提交用新署名。
@@ -347,3 +348,5 @@ git remote set-url mine https://<TOKEN>@github.com/sanshuiiii1234/djw-hgzdxg-wat
 | A | 22:20 | 工作后 | ✅ 已同步 | 发布首个正式版 `v2.23.0`/112（Release 483340664，`prerelease=false`）：`releases/latest` 从 v2.12.0 移到新版；621 单测全过、签名一致、SHA `597d264c…def5`；实测老版 v2.12.0 静默/主动检查均发现新版、4 条下载线路可达、资产元数据一致，升级链打通；代码+文档已推 `mine/main`、`394ea55` |
 | A | 08:30 | 工作前 | ✅ 已同步 | 用户要求应用内发通知；核查无推送 SDK/无公告模块，结论老版 v2.10.5 收不到、给 v2.24.0+ 加站内公告；起点 `394ea55`=`mine/main`、工作区干净 || A | 08:45 | 工作后 | ✅ 已同步 | 站内通知上线：AppNotice+NoticePresenter+已读存储+设置入口+notice.json+发布脚本，627 单测全过；升 `v2.24.0`/113 正式版、签名一致、SHA `b3f55c13…e7455`、18,527,177 B；改 JSON 即可下发通知不用发 APK（老版无模块收不到，须先升级）；代码+文档已推 `mine/main` || A | 08:50 | 工作后 | ✅ 已同步 | 用户要求推送 v2.23.0→v2.24.0 更新内容通知：改 `notice.json`（新 id `2026-12-16-v2.23-to-2.24-update`，门控留空、action=link 指向 Release 页），走 `scripts/publish_notice.sh` 校验+推送 `5ea5520`——**未发 APK、未发新 Release** 即完成下发，验证「改 JSON 即推通知」链路成立；直连+gh-proxy+ghfast 三路均读到新公告、sync-check 全绿 WARN=0 || A | 08:55 | 工作前 | ✅ 已同步 | 用户截图反馈通知弹窗在玻璃 UI 下仍是黑底+金黄按钮；根因裸 AlertDialog 绕过 WatchAlertDialogs 玻璃机制；起点 `eb45202`=`mine/main`、工作区干净 || A | 09:05 | 工作后 | ✅ 已同步 | 三类通知弹窗改走 WatchAlertDialogs 统一适配原生/玻璃，签名 Context→Activity；notice.json 换新 id 推 2.24.1 文案；627 单测全过、升 `v2.24.1`/114 正式版、签名一致、SHA `3ee73a43…bcaaea`、18,527,745 B；代码+文档已推 `mine/main` || A | 09:10 | 工作后 | ✅ 已同步 | 发布 v2.24.1 正式版（Release 484104205）：首传误用 v2.24.0 脚本传错资产（旧包 18,527,177 B），删旧 Release 484103938 重发正确资产（18,527,745 B）并验证 latest/资产名/大小正确；⚠️ 观察：下发 notice.json 后 gh-proxy 镜像 CDN 有数分钟延迟（直连与 ghfast 即时新），属 GitHub 边缘传播延迟、不影响最终一致性；627 单测全过、签名一致、SHA `3ee73a43…bcaaea`、代码+文档已推 `mine/main` |
 | A | 09:30 | 工作前 | ✅ 已同步 | 用户反馈页面跳转无过渡动画，确认指 Activity 跳转+先发 beta；根因详情页/播放页 Manifest 漏配半透明主题；起点 `c694ff8`=`mine/main`、工作区干净 || A | 09:40 | 工作后 | ✅ 已同步 | 详情页/播放页补半透明主题修复转场，新增 PageAnimTest 5 条，632 单测全过；升 `v2.24.2-beta`/115、签名一致、SHA `a8084098…c19b1`、18,528,021 B；先发 beta（Release 484133886，prerelease=true，latest 仍 v2.24.1）；代码+文档已推 `mine/main` |
+| A | 22:20 | 工作前 | ✅ 已同步 | 用户反馈「一集结束切下一集卡顿几秒，能否预加载，做 beta」；`git pull --rebase mine main` 起点 `585533c`、工作区干净、sync-check 起点全绿；确认卡顿根因在 `streamSelection` 联网取流，方案=缓存下一集取流阶梯、切集本地命中 |
+| A | 22:34 | 工作后 | ✅ 已同步 | 实现下一集预加载：新增 `data/NextEpisodePrefetch`（阶梯缓存+TTL+串台防护），`PlayerActivity` 播过半后台预取下一集、`selectPlayableStream` 本地命中跳过联网、切集/换剧/退后台/onDestroy 作废，尊重仅 WiFi 与已缓存分集；新增 8 条 JVM 单测，640 单测全过、assembleRelease 成功、签名 33:B2:1E…0D:17:60 一致、SHA `2b258080…9712`、18,530,677 B；升 `v2.24.3-beta`/116、AppReleases/PROJECT/HANDOFF 三处版本同步；先发 beta（Release 484939888，prerelease=true，latest 仍 v2.24.1），交付 `/workspace/短剧屋-v2.24.3-beta-下一集预加载.apk`；代码+文档已推 `mine/main`。交棒 B 端真机验证连播切集流畅度与弱网/跳集回落 |

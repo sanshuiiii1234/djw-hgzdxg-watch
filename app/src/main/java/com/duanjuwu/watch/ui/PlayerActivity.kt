@@ -60,6 +60,7 @@ import com.duanjuwu.watch.HongguoWatchApp
 import com.duanjuwu.watch.R
 import com.duanjuwu.watch.data.ChaseUpdatePolicy
 import com.duanjuwu.watch.data.CoverUrls
+import com.duanjuwu.watch.data.NextEpisodePrefetch
 import com.duanjuwu.watch.data.NoPlayableRenditionException
 import com.duanjuwu.watch.data.SettingsStore
 import com.duanjuwu.watch.data.StreamSelection
@@ -161,6 +162,9 @@ class PlayerActivity : WatchDisplayActivity() {
     private var hideUnlockJob: Job? = null
     private var hintJob: Job? = null
     private var seasonJob: Job? = null
+    /** 下一集取流预取：播放中提前拉好下一集阶梯，切集时本地命中跳过联网。 */
+    private val nextPrefetch = NextEpisodePrefetch()
+    private var prefetchJob: Job? = null
     /** 播放中短暂缓冲：延迟显示指示器，避免闪烁。 */
     private var loadingShowJob: Job? = null
     /** 久卡后切换「即将切线」文案（非 Toast）。 */
@@ -3167,6 +3171,24 @@ class PlayerActivity : WatchDisplayActivity() {
         effectiveMax: Int,
         allowAboveCap: Boolean,
     ): StreamSelection {
+        // 预取命中：切集时直接本地选流，跳过几秒的联网解析（失败自动回落下方联网路径）
+        val hit = nextPrefetch.take(seriesId, episodeId)
+        if (hit != null) {
+            PlayerDiagLog.i("prefetch hit episode=$episodeId rungs=${hit.renditions.size}")
+            try {
+                return repo.selectFromLadder(
+                    renditions = hit.renditions,
+                    maxHeight = effectiveMax,
+                    preferAvc = true,
+                    avcOnly = forceAvcOnly,
+                    excludeKeys = failedStreamKeys,
+                    allowAboveCap = allowAboveCap,
+                    offeredQualities = hit.offeredQualities,
+                )
+            } catch (e: NoPlayableRenditionException) {
+                PlayerDiagLog.w("prefetched ladder unusable under cap=${effectiveMax}p; re-fetch")
+            }
+        }
         val cached =
             ladderEpisodeId == episodeId && ladderRenditions.isNotEmpty()
         if (cached) {
@@ -3892,6 +3914,7 @@ class PlayerActivity : WatchDisplayActivity() {
             while (isActive) {
                 updateSeekUi()
                 maybePrepareSeason()
+                maybePrefetchNextEpisode()
                 ensureDanmakuEpisodeBound()
                 delay(500)
                 ticks++
@@ -4116,6 +4139,65 @@ class PlayerActivity : WatchDisplayActivity() {
                 binding.seasonBanner.visibility = View.GONE
             }
             updatePlayPause()
+        }
+    }
+
+    /**
+     * 下一集取流预取：本集已出首帧、播过半程且是联网流时，后台提前拉好下一集的完整阶梯。
+     * 切集时 [selectPlayableStream] 命中即本地选流，跳过几秒的联网解析。
+     * 只缓存几 KB 元数据、不下载视频，且尊重「仅 WiFi」与本地已缓存分集。
+     */
+    private suspend fun maybePrefetchNextEpisode() {
+        if (!nextPrefetch.enabled) return
+        if (swipeMode || offlineOnly || playingFromCache) return
+        if (prefetchJob?.isActive == true) return
+        if (!hasActiveEngine() || !videoFrameRendered || !isActivelyPlaying()) return
+        if (episodeIndex >= episodeIds.lastIndex) return
+        val duration = activeDuration().takeIf { it > 0 } ?: return
+        if (activePosition() < duration * NEXT_PREFETCH_AFTER_RATIO) return
+        if (settings.wifiOnlyNow() && !isWifi()) return
+
+        val nextSeriesId = seriesId
+        val nextEpisodeId = episodeIds.getOrNull(episodeIndex + 1) ?: return
+        if (nextEpisodeId.isBlank()) return
+        if (nextPrefetch.has(nextSeriesId, nextEpisodeId)) return
+        // 下一集若已本地缓存，切集直接走文件播放，无需预取流
+        if (videoCache.isReady(nextSeriesId, nextEpisodeId)) return
+
+        val token = playGeneration
+        prefetchJob = lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val userMax = settings.maxQualityNow()
+                val effectiveMax = resolveEffectiveMaxQuality(userMax)
+                val selection = repo.streamSelection(
+                    seriesId = nextSeriesId,
+                    episodeId = nextEpisodeId,
+                    preferAvc = true,
+                    avcOnly = forceAvcOnly,
+                    maxHeight = effectiveMax,
+                    excludeKeys = failedStreamKeys,
+                    allowAboveCap = resolveAllowAboveCap(effectiveMax),
+                )
+                // 播放已切换到别集/别剧、或退到后台，丢弃过期结果
+                if (token != playGeneration) return@launch
+                if (!playerForeground) return@launch
+                if (seriesId != nextSeriesId || episodeIds.getOrNull(episodeIndex + 1) != nextEpisodeId) {
+                    return@launch
+                }
+                if (selection.renditions.isEmpty()) return@launch
+                nextPrefetch.store(
+                    seriesId = nextSeriesId,
+                    episodeId = nextEpisodeId,
+                    renditions = selection.renditions,
+                    offeredQualities = selection.offeredQualities,
+                )
+                PlayerDiagLog.i("prefetched next episode=$nextEpisodeId rungs=${selection.renditions.size}")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                // 预取失败静默：不影响本集播放，切集时回落正常联网取流
+                PlayerDiagLog.w("prefetch next failed: ${e.message}")
+            }
         }
     }
 
@@ -5470,9 +5552,11 @@ class PlayerActivity : WatchDisplayActivity() {
             playJob = null
             pauseActive()
             saveProgress(force = true)
-            // 退后台取消未完成跨季
+            // 退后台取消未完成跨季与预取
             seasonGeneration++
             seasonJob?.cancel()
+            prefetchJob?.cancel()
+            nextPrefetch.clear()
             if (loadingPhaseOverride == PlayerLoadingPolicy.Phase.NEXT_SEASON) {
                 setLoadingIndicator(visible = false, immediate = true)
             }
@@ -5490,6 +5574,8 @@ class PlayerActivity : WatchDisplayActivity() {
         hideUnlockJob?.cancel()
         hintJob?.cancel()
         seasonJob?.cancel()
+        prefetchJob?.cancel()
+        nextPrefetch.clear()
         swipeFeedJob?.cancel()
         swipeMoreJob?.cancel()
         swipeFillJob?.cancel()
@@ -5506,6 +5592,8 @@ class PlayerActivity : WatchDisplayActivity() {
     companion object {
         private const val WHEEL_LOG_TAG = "HgwWheelScroll"
         private const val EPISODE_WHEEL_DEBOUNCE_MS = 500L
+        /** 本集播过这个比例后才预取下一集，避免起播即抢带宽。 */
+        private const val NEXT_PREFETCH_AFTER_RATIO = 0.5f
 
         private const val TAG = PlayerDiagLog.TAG
         /** 锁定后小解锁钮自动隐藏（与普通控件栏相近）。 */
