@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.24.2-beta",
+            date = "2026-12-16",
+            headline = "修复：详情页/播放页页面切换缺少过渡动画",
+            notes = listOf(
+                "修复从首页进入详情页、播放页时几乎看不到页面切换动画的问题",
+                "根因：这两个页面漏配半透明主题，自绘滑入动画被不透明黑底盖住；补上后与其它设置页一致，能看到整页横向滑入",
+                "补 PageAnim 转场规则单测，锁定「哪些页面该做动画」的约定，防止新增页面再漏配",
+                "本版为 beta，仅供真机验证转场效果，不影响正式更新通道",
+            ),
+        ),
+        AppRelease(
             versionName = "2.24.1",
             date = "2026-12-16",
             headline = "修复：站内通知弹窗适配原生 / 玻璃 UI",

@@ -78,11 +78,13 @@
 
         <activity
             android:name=".ui.DetailActivity"
+            android:theme="@style/Theme.HongguoWatch.Settings"
             android:exported="false"
             android:screenOrientation="portrait" />
 
         <activity
             android:name=".ui.PlayerActivity"
+            android:theme="@style/Theme.HongguoWatch.Settings"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:exported="false"
             android:screenOrientation="portrait" />

@@ -23,7 +23,7 @@
 | 分支 | `main`（唯一协作分支） |
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.duanjuwu.watch`（同 `applicationId`；2026-12-14 迁移，286 文件，576 单测通过） |
-| 当前版本 | v2.24.1 / versionCode 114（正式版，`releases/latest` 指向它）；此前 v2.24.0 / 113、v2.23.0 / 112、v2.12.0 / 56 |
+| 当前版本 | 开发版 v2.24.2-beta / 115（转场修复，beta 验证）；正式版仍 v2.24.1 / 114（`releases/latest` 指向它），此前 v2.24.0 / 113、v2.23.0 / 112、v2.12.0 / 56 |
 | GitHub 账号 | `sanshuiiii1234` |
 
 ⚠️ **陷阱**：本仓库还有一个远端 `origin` = `jiabenguiyin/hongguo-watch`（v0.7.1，旧包名 `com.hongguo.watch`），那是**另一条不同的版本线，不是本项目的基线**。所有推送一律用 `mine`，**永远不要 `git push origin`**，也不要把两条线合并。
@@ -60,7 +60,7 @@ git push mine main
 ## 三、当前状态
 
 - **最后提交**：B 端「刷剧页适配手机与圆屏手表」（本轮提交，见五·B 日志）
-- **当前版本**：`2.24.1` / versionCode 114（正式版，`releases/latest` 指向它；站内通知弹窗适配原生 / 玻璃 UI）
+- **当前版本**：开发版 `2.24.2-beta` / 115（详情页/播放页转场修复，beta 真机验证）；正式版仍 `2.24.1` / 114（`releases/latest` 指向它）
 - **本轮特性**：用户要求适配手机/手表（圆屏/方屏）/WearOS，提示参考红果终端最新版。调研：红果终端 v0.7.3 做的是圆屏与方屏分别适配，但只有单一 `layout` 目录、无手机专属 UI；本项目自动检测已完备，缺口在刷剧页只有一套布局+两档尺寸且大量硬编码。本轮范围（用户选定）：只做刷剧页、手机放大、圆屏精简、方屏保持。① `swipe_*` 从 5 项扩到 25 项并改为 `@dimen` 引用（手表基线取原值，行为零变化）；② 手机档 `values-sw360dp` 按 Material 48dp 放大（sw 优先级高于 h，覆盖 h480dp）；③ 圆屏适配走代码（限定符优先级 `sw>w>h>round`，`values-round` 同名项会被 w192dp 覆盖）：新增纯函数 `SwipeRoundLayout`，圆屏隐藏头像/热度、右栏与文案按离底高度算圆弧内收，接入 `applySwipeRoundChrome()` 并修掉 `renderSwipeChrome` 覆盖圆屏隐藏的冲突。详见 `PROJECT.md` §2.2
 - **资料总览**：`PROJECT.md` 已建立（全项目资料/数据/方案唯一权威源）
 - **提交署名**：已从 `jiabenguiyin` 改为 `sanshuiiii1234 <367825482+sanshuiiii1234@users.noreply.github.com>`。**两个 WorkBuddy 必须用同一署名**，否则贡献归因混乱。
@@ -170,7 +170,11 @@ git push mine main
 
 **【交棒】A 端 2026-12-16 08:45**：✅ 应用内站内通知上线并发布正式版 `v2.24.0`（versionCode 113，Release 484089859）。新增 `data/AppNotice.kt`（公告拉取：raw.githubusercontent.com，gh-proxy/ghfast 镜像优先 + 直连兜底；纯函数 pickCurrent 版本门控 + 已读去重、parseNotices 解析）、`ui/NoticePresenter.kt`（冷启动弹窗 + 设置页站内消息列表，update/link 主按钮）、`drawable/ic_settings_inbox.xml`、`notice.json`（首条公告）、`scripts/publish_notice.sh`（改 JSON 一键发布）；改 SettingsStore（seen_notice_ids 已读集合 + markNoticeSeen）、MainActivity（firstResume 延后 900ms 拉公告弹窗）、SettingsActivity + 三套 layout 加入口、strings、AppReleases、build.gradle。627 单测全过（新增 AppNoticeTest 6 条）、assembleRelease 成功、签名 33:B2:1E…0D:17:60 一致、APK 18,527,177 B、SHA `b3f55c13…e7455`。⚠️ 关键限制已在文档写明：v2.10.5 等老版本无此模块收不到，须先升到 v2.24.0+。交棒给 B 端：真机验证冷启动弹窗只弹一次、设置页站内消息可回看、notice.json 改动后冷启动能拉到。
 
+**【接手】A 端 2026-12-16 09:30**：用户反馈「那些转场 切换还没有过渡动画」。经 AskUserQuestion 确认指 **Activity 页面跳转**、发布形式 **先发 beta 验证**。排查：项目已有完整自绘动画体系（PageAnim 页面转场 / WatchMotion 页内 / WatchAlertDialogs 弹窗入场），开关默认开、17 个 Activity 全继承动画基类、最近提交未动转场核心。根因定位：DetailActivity、PlayerActivity 在 Manifest **漏配 android:theme**，落到 application 级不透明 Theme.HongguoWatch，导致自绘 SLIDE 转场被不透明窗口黑底盖住、真机看不到过渡（其余 12 个设置系页面配了半透明主题所以正常）。这两页恰是首页最频繁的跳转目标。起点 `c694ff8` 与 `mine/main` 一致、工作区干净。
+
 **【交棒】A 端 2026-12-16 09:05**：✅ 站内通知弹窗 UI 适配完成并发布正式版 `v2.24.1`（versionCode 114，Release 484104205）。改动：`NoticePresenter` 三类弹窗全部改走 `WatchAlertDialogs.builder(activity)` + `WatchAlertDialogs.show(activity, dialog)`——玻璃风格下 window 透明、decor 挂玻璃、文字/按钮白化（金黄→白）、列表行对比度修正，原生风格保持深色实底；函数签名 `Context`→`Activity`，MainActivity 调用处同步改具名参数。notice.json 换新 id（`2026-12-16-v2.24.1-dialog-ui-fix`）并更新文案到 2.24.1，让升级用户能看到修复后弹窗。627 单测全过、签名 33:B2:1E…0D:17:60 一致、APK 18,527,745 B、SHA `3ee73a43…bcaaea`。交棒给 B 端：真机复核玻璃/原生两种风格下冷启动通知弹窗、站内消息列表、公告详情三类弹窗的观感与按钮颜色。
+
+**【交棒】A 端 2026-12-16 09:40**：✅ 转场修复完成，发布 beta `v2.24.2-beta`（versionCode 115）。改动：Manifest 给 DetailActivity、PlayerActivity 补 `android:theme=@style/Theme.HongguoWatch.Settings`（半透明），让 PageAnim 整页横向滑入能透出下层旧页、有转场层次；新增 `PageAnimTest` 5 条单测锁定「哪些页面该做动画」的约定（首页/开屏不做、详情页/播放页/设置系做、账号同步走 SCALE）。632 单测全过、签名 33:B2:1E…0D:17:60 一致、APK 18,528,021 B、SHA `a8084098…c19b1`。**先发 beta 供真机验证**：prerelease=true，`releases/latest` 仍指 v2.24.1 正式版，不影响正式更新通道。交棒给 B 端：真机从首页进详情页/播放页，确认能看到整页横向滑入（而不是黑底闪一下），并确认视频播放/封面在半透明主题下无异常。
 
 ## 五·C、资料同步日志（每次更新必登记）
 
@@ -342,3 +346,4 @@ git remote set-url mine https://<TOKEN>@github.com/sanshuiiii1234/djw-hgzdxg-wat
 | A | 21:55 | 工作前 | ✅ 已同步 | 用户要求「同步」：拉到 B 端 `8f97fb7`（v2.22.26-beta / 111），自上次同步 `f7957c9` 起共 29 笔提交（玻璃风格 2.22.0–2.22.15 多轮修正、2.22.16 下载分段并行、2.22.17/18 小块玻璃回退、2.22.19–25 反馈色/图标/刷新圆圈、2.22.26 刷剧页适配手机与圆屏）；`sync-check.sh` 全绿。顺手修 `PROJECT.md` 头部与 §1 版本仍写 2.21.2-beta/84 的过时字段及 §3「本地交付 APK」行缺失表格列名；提交已推 `mine/main` |
 | A | 22:20 | 工作后 | ✅ 已同步 | 发布首个正式版 `v2.23.0`/112（Release 483340664，`prerelease=false`）：`releases/latest` 从 v2.12.0 移到新版；621 单测全过、签名一致、SHA `597d264c…def5`；实测老版 v2.12.0 静默/主动检查均发现新版、4 条下载线路可达、资产元数据一致，升级链打通；代码+文档已推 `mine/main`、`394ea55` |
 | A | 08:30 | 工作前 | ✅ 已同步 | 用户要求应用内发通知；核查无推送 SDK/无公告模块，结论老版 v2.10.5 收不到、给 v2.24.0+ 加站内公告；起点 `394ea55`=`mine/main`、工作区干净 || A | 08:45 | 工作后 | ✅ 已同步 | 站内通知上线：AppNotice+NoticePresenter+已读存储+设置入口+notice.json+发布脚本，627 单测全过；升 `v2.24.0`/113 正式版、签名一致、SHA `b3f55c13…e7455`、18,527,177 B；改 JSON 即可下发通知不用发 APK（老版无模块收不到，须先升级）；代码+文档已推 `mine/main` || A | 08:50 | 工作后 | ✅ 已同步 | 用户要求推送 v2.23.0→v2.24.0 更新内容通知：改 `notice.json`（新 id `2026-12-16-v2.23-to-2.24-update`，门控留空、action=link 指向 Release 页），走 `scripts/publish_notice.sh` 校验+推送 `5ea5520`——**未发 APK、未发新 Release** 即完成下发，验证「改 JSON 即推通知」链路成立；直连+gh-proxy+ghfast 三路均读到新公告、sync-check 全绿 WARN=0 || A | 08:55 | 工作前 | ✅ 已同步 | 用户截图反馈通知弹窗在玻璃 UI 下仍是黑底+金黄按钮；根因裸 AlertDialog 绕过 WatchAlertDialogs 玻璃机制；起点 `eb45202`=`mine/main`、工作区干净 || A | 09:05 | 工作后 | ✅ 已同步 | 三类通知弹窗改走 WatchAlertDialogs 统一适配原生/玻璃，签名 Context→Activity；notice.json 换新 id 推 2.24.1 文案；627 单测全过、升 `v2.24.1`/114 正式版、签名一致、SHA `3ee73a43…bcaaea`、18,527,745 B；代码+文档已推 `mine/main` || A | 09:10 | 工作后 | ✅ 已同步 | 发布 v2.24.1 正式版（Release 484104205）：首传误用 v2.24.0 脚本传错资产（旧包 18,527,177 B），删旧 Release 484103938 重发正确资产（18,527,745 B）并验证 latest/资产名/大小正确；⚠️ 观察：下发 notice.json 后 gh-proxy 镜像 CDN 有数分钟延迟（直连与 ghfast 即时新），属 GitHub 边缘传播延迟、不影响最终一致性；627 单测全过、签名一致、SHA `3ee73a43…bcaaea`、代码+文档已推 `mine/main` |
+| A | 09:30 | 工作前 | ✅ 已同步 | 用户反馈页面跳转无过渡动画，确认指 Activity 跳转+先发 beta；根因详情页/播放页 Manifest 漏配半透明主题；起点 `c694ff8`=`mine/main`、工作区干净 || A | 09:40 | 工作后 | ✅ 已同步 | 详情页/播放页补半透明主题修复转场，新增 PageAnimTest 5 条，632 单测全过；升 `v2.24.2-beta`/115、签名一致、SHA `a8084098…c19b1`、18,528,021 B；先发 beta 验证（latest 仍 v2.24.1）；代码+文档已推 `mine/main` |
