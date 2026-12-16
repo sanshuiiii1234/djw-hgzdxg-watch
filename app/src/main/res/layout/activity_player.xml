@@ -339,65 +339,6 @@
                     android:textSize="@dimen/swipe_rail_label_size" />
             </LinearLayout>
             <LinearLayout
-                android:id="@+id/swipeHeatBox"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:gravity="center_horizontal"
-                android:minHeight="@dimen/swipe_rail_item_min"
-                android:orientation="vertical"
-                android:paddingVertical="@dimen/swipe_rail_item_pad">
-
-                <ImageView
-                    android:layout_width="@dimen/swipe_rail_icon"
-                    android:layout_height="@dimen/swipe_rail_icon"
-                    android:contentDescription="@string/swipe_cd_heat"
-                    android:src="@drawable/ic_swipe_heat" />
-
-                <TextView
-                    android:id="@+id/swipeHeatText"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
-                    android:ellipsize="end"
-                    android:gravity="center"
-                    android:maxLines="1"
-                    android:shadowColor="#99000000"
-                    android:shadowRadius="3"
-                    android:textColor="#E6FFFFFF"
-                    android:textSize="@dimen/swipe_rail_label_size" />
-            </LinearLayout>
-            <LinearLayout
-                android:id="@+id/swipeRefreshButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:clickable="true"
-                android:focusable="true"
-                android:gravity="center_horizontal"
-                android:minHeight="@dimen/swipe_rail_item_min"
-                android:orientation="vertical"
-                android:paddingVertical="@dimen/swipe_rail_item_pad">
-
-                <ImageView
-                    android:layout_width="@dimen/swipe_rail_icon"
-                    android:layout_height="@dimen/swipe_rail_icon"
-                    android:contentDescription="@string/swipe_cd_refresh"
-                    android:src="@drawable/ic_swipe_refresh" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="1dp"
-                    android:gravity="center"
-                    android:maxLines="1"
-                    android:shadowColor="#99000000"
-                    android:shadowRadius="3"
-                    android:text="@string/swipe_refresh"
-                    android:textColor="#E6FFFFFF"
-                    android:textSize="@dimen/swipe_rail_label_size" />
-            </LinearLayout>
-
-
-            <LinearLayout
                 android:id="@+id/swipeDislikeButton"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

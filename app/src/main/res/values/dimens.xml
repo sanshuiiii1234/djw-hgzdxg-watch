@@ -33,18 +33,18 @@
     <dimen name="ui_round_card_radius">10dp</dimen>
     <dimen name="ui_round_card_pad">8dp</dimen>
     <dimen name="ui_round_tab_h">44dp</dimen>
-    <!-- 刷剧右栏：6 个操作按钮。矮屏（<480dp 高）走紧凑档，避免顶到顶部频道栏 -->
-    <dimen name="swipe_rail_item_min">36dp</dimen>
-    <dimen name="swipe_rail_icon">19dp</dimen>
-    <dimen name="swipe_rail_item_pad">1.5dp</dimen>
-    <dimen name="swipe_rail_label_size">8.5sp</dimen>
+    <!-- 刷剧右栏：4 个操作（热度移入详情、换一批合并到推荐刷新）。矮屏（<480dp 高）走紧凑档 -->
+    <dimen name="swipe_rail_item_min">42dp</dimen>
+    <dimen name="swipe_rail_icon">23dp</dimen>
+    <dimen name="swipe_rail_item_pad">2.5dp</dimen>
+    <dimen name="swipe_rail_label_size">10sp</dimen>
     <dimen name="swipe_rail_bottom_margin">18dp</dimen>
     <!--
       2.22.26-beta：刷剧页其余尺寸从 activity_player.xml 抽出来分档。
       此处是手表基线（原硬编码值），手机档在 values-sw360dp 放大，圆屏档在 values-round 精简。
     -->
     <dimen name="swipe_rail_width">58dp</dimen>
-    <dimen name="swipe_avatar">32dp</dimen>
+    <dimen name="swipe_avatar">37dp</dimen>
     <dimen name="swipe_top_btn">34dp</dimen>
     <dimen name="swipe_top_btn_pad">7dp</dimen>
     <dimen name="swipe_tab_text">13sp</dimen>

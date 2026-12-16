@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.24.6-beta",
+            date = "2026-12-17",
+            headline = "UI：刷剧右侧控件放大，热度移入详情，换一批合并到推荐",
+            notes = listOf(
+                "刷剧页右侧图标/文字/点击热区整体放大，更好按；删掉热度项腾出空间再放大剩余控件",
+                "热度移入详情页展示（详情页原有热度不变），刷剧右栏不再显示",
+                "换一批合并到顶部「推荐」：在推荐流点推荐即刷新换一批，不在则先切回推荐",
+                "本版为 beta，仅供真机验证 UI，不影响正式更新通道",
+            ),
+        ),
+        AppRelease(
             versionName = "2.24.5-beta",
             date = "2026-12-16",
             headline = "优化：切集过渡用上一帧衔接，视频头提前预热",

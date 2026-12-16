@@ -4383,7 +4383,6 @@ class PlayerActivity : WatchDisplayActivity() {
         binding.swipeFavButton.attachPressFeedback()
         binding.swipeLikeButton.attachPressFeedback()
         binding.swipeCommentButton.attachPressFeedback()
-        binding.swipeRefreshButton.attachPressFeedback()
         binding.swipeDislikeButton.attachPressFeedback()
         binding.swipeFullButton.attachPressFeedback()
         binding.swipeChangeButton.attachPressFeedback()
@@ -4403,12 +4402,15 @@ class PlayerActivity : WatchDisplayActivity() {
         binding.swipeCommentButton.setOnClickListener {
             if (!locked) binding.commentsButton.performClick()
         }
-        binding.swipeRefreshButton.setOnClickListener { refreshSwipeFeed() }
         binding.swipeDislikeButton.setOnClickListener { dislikeSwipeSeries() }
         binding.swipeUndoAction.attachPressFeedback()
         binding.swipeUndoAction.setOnClickListener { undoSwipeDislike() }
         binding.swipeExpand.setOnClickListener { toggleSwipeDescription() }
-        binding.swipeTabRecommend.setOnClickListener { selectSwipeTab(SwipeFeedTab.RECOMMEND) }
+        // 换一批已合并到「推荐」：已在推荐流则刷新换一批，否则先切回推荐流
+        binding.swipeTabRecommend.setOnClickListener {
+            if (swipeFeedTab == SwipeFeedTab.RECOMMEND) refreshSwipeFeed()
+            else selectSwipeTab(SwipeFeedTab.RECOMMEND)
+        }
         binding.swipeTabHot.setOnClickListener { selectSwipeTab(SwipeFeedTab.HOT) }
         binding.swipeTabComic.setOnClickListener { selectSwipeTab(SwipeFeedTab.COMIC) }
 
@@ -4482,10 +4484,9 @@ class PlayerActivity : WatchDisplayActivity() {
         val radius = if (round) minOf(metrics.widthPixels, metrics.heightPixels) / 2 else 0
         val cap = SwipeRoundLayout.maxInset(minOf(metrics.widthPixels, metrics.heightPixels))
 
-        // 次要信息让位：圆屏隐藏头像与热度，保留点赞/收藏/评论/换一批/不感兴趣。
+        // 次要信息让位：圆屏隐藏头像，保留点赞/收藏/评论/不感兴趣。
         val vis = SwipeRoundLayout.visibility(round)
         binding.swipeAvatar.visibility = if (vis.avatar) View.VISIBLE else View.GONE
-        binding.swipeHeatBox.visibility = if (vis.heat) View.VISIBLE else View.GONE
 
         // 右栏：贴右下角，按其底边离屏底的高度内收。
         val railGap = WatchUi.dp(this, 18f)
@@ -4589,16 +4590,7 @@ class PlayerActivity : WatchDisplayActivity() {
         }
         binding.swipeFavCount.text = ChaseUpdatePolicy.formatCollectCount(card?.collectCount ?: 0L)
         refreshSwipeLike()
-        // 热度是右栏固定的一项：服务端没给文案时退回收藏数，再没有就显示「热度」，
-        // 不再整项 INVISIBLE——否则有数据没数据的剧之间，右栏会突然少一格。
-        val heat = card?.heatText.orEmpty().ifBlank {
-            val count = card?.collectCount ?: 0L
-            if (count > 0L) ChaseUpdatePolicy.formatCollectCount(count) else ""
-        }
-        binding.swipeHeatText.text = heat.ifBlank { getString(R.string.swipe_heat) }
-        // 2.22.26-beta：圆屏精简时热度整项让位（applySwipeRoundChrome 决定），这里不能无条件点亮。
-        binding.swipeHeatBox.visibility =
-            if (SwipeRoundLayout.visibility(WatchUi.useRoundLayout(this)).heat) View.VISIBLE else View.GONE
+        // 热度已移入详情页（DetailActivity 的 heatText），刷剧右栏不再展示。
     }
 
     /** 追剧状态：本地库查询，异步回来时确认还是同一部，避免连滑后串台。 */

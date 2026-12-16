@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- 屏幕可用高度 ≥480dp：刷剧右栏用常规尺寸（相对 36dp 紧凑档宽松一档） -->
-    <dimen name="swipe_rail_item_min">42dp</dimen>
-    <dimen name="swipe_rail_icon">23dp</dimen>
-    <dimen name="swipe_rail_item_pad">3dp</dimen>
-    <dimen name="swipe_rail_label_size">9sp</dimen>
+    <dimen name="swipe_rail_item_min">48dp</dimen>
+    <dimen name="swipe_rail_icon">26dp</dimen>
+    <dimen name="swipe_rail_item_pad">4dp</dimen>
+    <dimen name="swipe_rail_label_size">10.5sp</dimen>
     <dimen name="swipe_rail_bottom_margin">26dp</dimen>
 </resources>
