@@ -40,12 +40,12 @@
     -->
     <!-- 右栏：4 个操作放大图标与热区（栏宽不变，避免挤压底部文案让位） -->
     <dimen name="swipe_rail_width">72dp</dimen>
-    <dimen name="swipe_rail_item_min">56dp</dimen>
-    <dimen name="swipe_rail_icon">31dp</dimen>
-    <dimen name="swipe_rail_item_pad">5dp</dimen>
-    <dimen name="swipe_rail_label_size">12.5sp</dimen>
+    <dimen name="swipe_rail_item_min">60dp</dimen>
+    <dimen name="swipe_rail_icon">36dp</dimen>
+    <dimen name="swipe_rail_item_pad">6dp</dimen>
+    <dimen name="swipe_rail_label_size">14sp</dimen>
     <dimen name="swipe_rail_bottom_margin">32dp</dimen>
-    <dimen name="swipe_avatar">46dp</dimen>
+    <dimen name="swipe_avatar">52dp</dimen>
 
     <!-- 顶部：返回 / 更多按 40dp 触控区，频道字号放大 -->
     <dimen name="swipe_top_btn">40dp</dimen>

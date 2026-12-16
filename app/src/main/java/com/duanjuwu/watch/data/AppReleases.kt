@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.24.7-beta",
+            date = "2026-12-17",
+            headline = "UI：大幅放大刷剧右侧图标与点击热区（手表档此前放大不明显）",
+            notes = listOf(
+                "修复 v2.24.6 手表上右栏放大不明显：方屏手表命中 default 档，此前该档仅 +4dp 看不出",
+                "default 档图标 19→29dp、热区 36→48dp；矮屏/手机档同步加大，图标接近翻倍",
+                "纵向总高度因删掉热度/换一批两项基本持平，不顶顶部栏",
+                "本版为 beta，仅供真机验证 UI，不影响正式更新通道",
+            ),
+        ),
+        AppRelease(
             versionName = "2.24.6-beta",
             date = "2026-12-17",
             headline = "UI：刷剧右侧控件放大，热度移入详情，换一批合并到推荐",
