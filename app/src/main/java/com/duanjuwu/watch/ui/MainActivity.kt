@@ -859,7 +859,7 @@ class MainActivity : WatchDisplayActivity() {
     private suspend fun ensureHomeLayoutPreference() {
         libraryLayoutStyle = container.settings.libraryLayoutStyleNow()
         if (mode != Mode.HOME) return
-        useSeriesAdapter(homePosterLayout(), span = homeSpan)
+        useSeriesAdapter(homePosterLayout(), span = homePosterSpan())
     }
 
     private suspend fun loadHomeNavigation(token: Int, forceCategories: Boolean = false) {
@@ -1435,7 +1435,7 @@ class MainActivity : WatchDisplayActivity() {
         feedHasMore = mem.feedHasMore
         feedRankBase = mem.feedRankBase
 
-        useSeriesAdapter(homePosterLayout(), span = homeSpan)
+        useSeriesAdapter(homePosterLayout(), span = homePosterSpan())
         val rows = if (mem.layoutStyle == libraryLayoutStyle) {
             mem.rows
         } else {
@@ -2191,16 +2191,19 @@ class MainActivity : WatchDisplayActivity() {
     /** 列表布局形态：对齐宫格 / 错落瀑布流 / 单列列表。 */
     private enum class PosterLayout { GRID, WATERFALL, LIST }
 
-    /** 首页：列表或对齐宫格（列数跟设备档位 homeSpan）。 */
-    private fun homePosterLayout(): PosterLayout =
-        if (libraryLayoutList) PosterLayout.LIST else PosterLayout.GRID
+    /** 首页：与库/搜索共用「个性化显示」三选一（列表 / 对齐宫格 / 阶梯瀑布流）。 */
+    private fun homePosterLayout(): PosterLayout = libraryPosterLayout()
 
-    /** 库页/搜索：跟随「个性化显示」三选一（列表 / 宫格 / 瀑布流）。 */
+    /** 库页/搜索/首页：跟随「个性化显示」三选一（列表 / 宫格 / 瀑布流）。 */
     private fun libraryPosterLayout(): PosterLayout = when (libraryLayoutStyle) {
         LibraryLayoutStyle.LIST -> PosterLayout.LIST
         LibraryLayoutStyle.GRID -> PosterLayout.GRID
         LibraryLayoutStyle.WATERFALL -> PosterLayout.WATERFALL
     }
+
+    /** 首页海报列数：瀑布流用双列（同库页，阶梯才错得开）；宫格沿用首页列数（大屏 4 / 标准 3 / 手表 2）。 */
+    private fun homePosterSpan(): Int =
+        if (homePosterLayout() == PosterLayout.WATERFALL) flowSpan else homeSpan
 
     /** 对齐宫格的统一封面高度（dp）：按列数定一档，所有卡片等高，行列严格对齐。 */
     private fun alignedGridHeightDp(span: Int): Int = when {
