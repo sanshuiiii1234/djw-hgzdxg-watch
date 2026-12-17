@@ -17,6 +17,7 @@ import com.duanjuwu.watch.R
 import com.duanjuwu.watch.data.CoverUrls
 import com.duanjuwu.watch.data.model.Series
 import com.duanjuwu.watch.data.ChaseUpdatePolicy
+import com.duanjuwu.watch.data.WaterfallStagger
 import com.duanjuwu.watch.databinding.ItemBannerBinding
 import com.duanjuwu.watch.databinding.ItemDiscoveryStripBinding
 import com.duanjuwu.watch.databinding.ItemHotSearchBinding
@@ -35,14 +36,6 @@ import kotlin.math.abs
  */
 private const val COVER_RETRY_MAX = 2
 private const val COVER_RETRY_DELAY_MS = 400L
-
-/** 瀑布流封面三档高度（dp）：150 / 172 / 194，两列自然错落。 */
-private val POSTER_HEIGHTS_DP = intArrayOf(150, 172, 194)
-
-private fun posterHeightDp(seriesId: String): Int {
-    val slot = (seriesId.hashCode() and 0x7fffffff) % POSTER_HEIGHTS_DP.size
-    return POSTER_HEIGHTS_DP[slot]
-}
 
 private fun ImageView.loadCoverFast(
     url: String?,
@@ -206,8 +199,8 @@ class SeriesListAdapter(
             }
         }
     /**
-     * 对齐宫格模式：>0 时所有海报封面统一用这个高度（dp），标题固定预留两行，
-     * 让每张卡片等高、行列严格对齐；0 表示瀑布流（按剧集 id 落三档高度错落）。
+     * 对齐宫格模式：>0 时所有海报封面统一用这个高度（dp），让每张卡片等高、行列严格对齐；
+     * 0 表示瀑布流（按海报序号走 [WaterfallStagger] 阶梯高度错落）。
      */
     var posterUniformHeightDp: Int = 0
         set(value) {
@@ -353,9 +346,18 @@ class SeriesListAdapter(
             is HomeRow.Item -> (holder as ItemHolder).bind(row)
             is HomeRow.SearchHotWord -> (holder as HotWordHolder).bind(row)
             is HomeRow.SearchDiscoveryStrip -> (holder as DiscoveryStripHolder).bind(row)
-            is HomeRow.Poster -> (holder as PosterHolder).bind(row)
+            is HomeRow.Poster -> (holder as PosterHolder).bind(row, posterOrdinal(position))
             is HomeRow.LoadingFooter -> (holder as LoadingFooterHolder).bind(loadingFooterMode)
         }
+    }
+
+    /** 当前海报是列表里第几张海报（跳过 banner/标题等通栏行），瀑布流据此排阶梯高度。 */
+    private fun posterOrdinal(position: Int): Int {
+        var count = 0
+        for (i in 0 until position.coerceAtMost(rows.size)) {
+            if (rows[i] is HomeRow.Poster) count++
+        }
+        return count
     }
 
     private inner class LoadingFooterHolder(
@@ -583,17 +585,18 @@ class SeriesListAdapter(
     private inner class PosterHolder(
         private val binding: ItemLibraryPosterBinding,
     ) : RecyclerView.ViewHolder(binding.root) {
-        fun bind(row: HomeRow.Poster) {
+        fun bind(row: HomeRow.Poster, ordinal: Int) {
             val series = row.series
             binding.posterTitle.text = series.title
             val total = row.totalEpisodes?.takeIf { it > 0 } ?: series.episodeCount
             val uniformGrid = posterUniformHeightDp > 0
-            // 对齐宫格：标题固定占两行（短标题也留白），副标题缺席时保留空位，卡片才等高
-            binding.posterTitle.minLines = if (uniformGrid) 2 else 1
+            // 标题固定占两行、副标题缺席保留空位：卡片总高只随封面高度变化，
+            // 宫格才等高、瀑布流的阶梯档差才不会被标题行数随机抵消。
+            binding.posterTitle.minLines = 2
             val meta = row.metaLabel?.takeIf { it.isNotBlank() }
                 ?: ChaseUpdatePolicy.progressLabel(row.watchedEpisode, total)
             if (meta.isBlank()) {
-                binding.posterMeta.visibility = if (uniformGrid) View.INVISIBLE else View.GONE
+                binding.posterMeta.visibility = View.INVISIBLE
                 binding.posterMeta.text = ""
             } else {
                 binding.posterMeta.visibility = View.VISIBLE
@@ -643,11 +646,11 @@ class SeriesListAdapter(
                 binding.posterCheck.visibility = View.GONE
                 binding.posterCheck.isSelected = false
             }
-            // 宫格：统一封面高度保证行列对齐；瀑布流：按剧集 id 落三档高度错落
+            // 宫格：统一封面高度保证行列对齐；瀑布流：按海报序号走阶梯档位，左右列错落
             val heightDp = if (uniformGrid) {
                 posterUniformHeightDp
             } else {
-                posterHeightDp(series.id)
+                WaterfallStagger.heightDp(ordinal)
             }
             val targetHeight = (binding.root.resources.displayMetrics.density * heightDp).toInt()
             val coverLp = binding.posterCover.layoutParams
