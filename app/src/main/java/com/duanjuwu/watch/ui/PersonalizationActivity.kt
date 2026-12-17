@@ -10,6 +10,7 @@ import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.lifecycle.lifecycleScope
 import com.duanjuwu.watch.HongguoWatchApp
+import com.duanjuwu.watch.data.LibraryLayoutStyle
 import com.duanjuwu.watch.R
 import com.duanjuwu.watch.databinding.ActivityPersonalizationBinding
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +38,7 @@ class PersonalizationActivity : WatchDisplayActivity() {
             binding.styleOriginalChip,
             binding.styleGlassChip,
             binding.layoutWaterfallChip,
+            binding.layoutGridChip,
             binding.layoutListChip,
             binding.pickButton,
             binding.clearButton,
@@ -45,7 +47,7 @@ class PersonalizationActivity : WatchDisplayActivity() {
     }
     private val settings get() = (application as HongguoWatchApp).container.settings
 
-    private var libraryListMode = false
+    private var libraryLayoutStyle = LibraryLayoutStyle.WATERFALL
     private var hasPhoto = false
     private var glassFg = true
     private var liveGlass = true
@@ -75,8 +77,9 @@ class PersonalizationActivity : WatchDisplayActivity() {
 
         binding.styleOriginalChip.setOnClickListener { chooseStyle(PersonalGlassMode.STYLE_ORIGINAL) }
         binding.styleGlassChip.setOnClickListener { chooseStyle(PersonalGlassMode.STYLE_GLASS) }
-        binding.layoutWaterfallChip.setOnClickListener { chooseLayout(false) }
-        binding.layoutListChip.setOnClickListener { chooseLayout(true) }
+        binding.layoutWaterfallChip.setOnClickListener { chooseLayout(LibraryLayoutStyle.WATERFALL) }
+        binding.layoutGridChip.setOnClickListener { chooseLayout(LibraryLayoutStyle.GRID) }
+        binding.layoutListChip.setOnClickListener { chooseLayout(LibraryLayoutStyle.LIST) }
 
         binding.glassFgSwitch.setOnCheckedChangeListener { _, checked ->
             glassFg = checked
@@ -92,7 +95,7 @@ class PersonalizationActivity : WatchDisplayActivity() {
             glassFg = settings.personalGlassForeground.first()
             liveGlass = settings.personalLiveGlass.first()
             visualStyle = settings.visualStyle.first()
-            libraryListMode = settings.libraryLayoutListNow()
+            libraryLayoutStyle = settings.libraryLayoutStyleNow()
             // 有照片就解码一份并持有：原生风格下也保留在内存，切到玻璃时无需再读盘。
             currentBitmap = withContext(Dispatchers.IO) { PersonalBackground.decode(this@PersonalizationActivity) }
             binding.glassFgSwitch.isChecked = glassFg
@@ -155,16 +158,17 @@ class PersonalizationActivity : WatchDisplayActivity() {
         )
     }
 
-    /** 2.22.19-beta：原设置页「个性化显示」入口合并至此——库页布局样式（瀑布流 / 列表）。 */
-    private fun chooseLayout(listMode: Boolean) {
-        libraryListMode = listMode
-        lifecycleScope.launch { settings.setLibraryLayoutList(listMode) }
+    /** 布局样式三选一：瀑布流（错落）/ 宫格（对齐）/ 列表。 */
+    private fun chooseLayout(style: LibraryLayoutStyle) {
+        libraryLayoutStyle = style
+        lifecycleScope.launch { settings.setLibraryLayoutStyle(style) }
         renderLayoutChips()
     }
 
     private fun renderLayoutChips() {
-        markChip(binding.layoutWaterfallChip, !libraryListMode)
-        markChip(binding.layoutListChip, libraryListMode)
+        markChip(binding.layoutWaterfallChip, libraryLayoutStyle == LibraryLayoutStyle.WATERFALL)
+        markChip(binding.layoutGridChip, libraryLayoutStyle == LibraryLayoutStyle.GRID)
+        markChip(binding.layoutListChip, libraryLayoutStyle == LibraryLayoutStyle.LIST)
     }
 
     /** 芯片选中态：玻璃风格下靠灰白块 highlight + 亮白字，原生风格下用原金黄选中色。 */

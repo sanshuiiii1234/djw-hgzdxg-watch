@@ -27,6 +27,7 @@ import androidx.recyclerview.widget.RecyclerView
 import androidx.recyclerview.widget.StaggeredGridLayoutManager
 import com.duanjuwu.watch.HongguoWatchApp
 import com.duanjuwu.watch.R
+import com.duanjuwu.watch.data.LibraryLayoutStyle
 import com.duanjuwu.watch.data.ChaseUpdatePolicy
 import com.duanjuwu.watch.data.RemoteUpdate
 import com.duanjuwu.watch.data.SwipeCard
@@ -135,8 +136,11 @@ class MainActivity : WatchDisplayActivity() {
     private var searchChipId: String = SEARCH_CHIP_ALL
     private var hotBatchOffset: Int = 0
     private lateinit var librarySegmentGesture: GestureDetector
-    /** 首页+库布局：true=列表模式；false=三列模式（默认）。键 library_layout_classic。 */
-    private var libraryLayoutList = false
+    /** 首页+库布局样式：列表 / 宫格（对齐）/ 瀑布流（错落）。 */
+    private var libraryLayoutStyle = LibraryLayoutStyle.WATERFALL
+    /** 兼容判断：是否列表模式。 */
+    private val libraryLayoutList: Boolean
+        get() = libraryLayoutStyle == LibraryLayoutStyle.LIST
 
     /** 离线三列模式下暂存分组，点海报钻入分集。 */
     private var offlineGroupsSnapshot: List<VideoCacheSeriesGroup> = emptyList()
@@ -589,12 +593,12 @@ class MainActivity : WatchDisplayActivity() {
         }
     }
 
-    /** 从设置返回时：列表/三列偏好变了则重刷首页内容布局。 */
+    /** 从设置返回时：布局样式变了则重刷首页内容布局。 */
     private fun refreshHomeLayoutIfNeeded() {
         lifecycleScope.launch {
-            val listMode = container.settings.libraryLayoutListNow()
-            if (mode != Mode.HOME || listMode == libraryLayoutList) return@launch
-            libraryLayoutList = listMode
+            val style = container.settings.libraryLayoutStyleNow()
+            if (mode != Mode.HOME || style == libraryLayoutStyle) return@launch
+            libraryLayoutStyle = style
             when {
                 homeNav == HomeNav.SEARCH && lastQuery.isNotBlank() -> runSearch()
                 homeNav == HomeNav.SEARCH -> showSearchDiscovery()
@@ -851,13 +855,11 @@ class MainActivity : WatchDisplayActivity() {
         }
     }
 
-    /** 读取与库共用的列表/三列偏好，并套到首页 RecyclerView。 */
+    /** 读取与库共用的布局样式，并套到首页 RecyclerView。 */
     private suspend fun ensureHomeLayoutPreference() {
-        libraryLayoutList = container.settings.libraryLayoutListNow()
+        libraryLayoutStyle = container.settings.libraryLayoutStyleNow()
         if (mode != Mode.HOME) return
-        useSeriesAdapter(
-            if (libraryLayoutList) PosterLayout.LIST else PosterLayout.GRID,
-        )
+        useSeriesAdapter(homePosterLayout(), span = homeSpan)
     }
 
     private suspend fun loadHomeNavigation(token: Int, forceCategories: Boolean = false) {
@@ -1375,7 +1377,7 @@ class MainActivity : WatchDisplayActivity() {
         val feedSession: String,
         val feedHasMore: Boolean,
         val feedRankBase: Int,
-        val layoutList: Boolean,
+        val layoutStyle: LibraryLayoutStyle,
         val firstVisiblePosition: Int,
         val scrollOffsetPx: Int,
     )
@@ -1401,7 +1403,7 @@ class MainActivity : WatchDisplayActivity() {
             feedSession = feedSession,
             feedHasMore = feedHasMore,
             feedRankBase = feedRankBase,
-            layoutList = libraryLayoutList,
+            layoutStyle = libraryLayoutStyle,
             firstVisiblePosition = pos,
             scrollOffsetPx = offset,
         )
@@ -1433,10 +1435,8 @@ class MainActivity : WatchDisplayActivity() {
         feedHasMore = mem.feedHasMore
         feedRankBase = mem.feedRankBase
 
-        useSeriesAdapter(
-            if (libraryLayoutList) PosterLayout.LIST else PosterLayout.GRID,
-        )
-        val rows = if (mem.layoutList == libraryLayoutList) {
+        useSeriesAdapter(homePosterLayout(), span = homeSpan)
+        val rows = if (mem.layoutStyle == libraryLayoutStyle) {
             mem.rows
         } else {
             // 布局偏好变了：用条目重建行，仍保留滚动意图
@@ -1706,7 +1706,7 @@ class MainActivity : WatchDisplayActivity() {
         )
     }
 
-    /** 强制双列瀑布流海报行（搜索结果用）。 */
+    /** 海报行（宫格 / 瀑布流搜索结果共用）。 */
     private fun posterRow(
         series: com.duanjuwu.watch.data.model.Series,
         rank: Int? = null,
@@ -1904,10 +1904,8 @@ class MainActivity : WatchDisplayActivity() {
         val token = beginListLoad(clearAdapter = true)
         listJob = lifecycleScope.launch {
             try {
-                // 搜索结果跟随「个性化显示」：列表 / 瀑布流
-                useSeriesAdapter(
-                    if (libraryLayoutList) PosterLayout.LIST else PosterLayout.WATERFALL,
-                )
+                // 搜索结果跟随「个性化显示」：列表 / 宫格 / 瀑布流
+                useSeriesAdapter(libraryPosterLayout(), span = flowSpan)
                 if (token != listGeneration || mode != Mode.HOME) return@launch
                 val page = repo.search(query, page = 1)
                 if (token != listGeneration || mode != Mode.HOME) return@launch
@@ -2161,9 +2159,9 @@ class MainActivity : WatchDisplayActivity() {
             ),
         )
         lifecycleScope.launch {
-            libraryLayoutList = container.settings.libraryLayoutListNow()
+            libraryLayoutStyle = container.settings.libraryLayoutStyleNow()
             if (mode != Mode.LIBRARY) return@launch
-            // 收藏 / 历史跟随「个性化显示」：列表 / 瀑布流
+            // 收藏 / 历史跟随「个性化显示」：列表 / 宫格 / 瀑布流
             when (librarySegment) {
                 LibrarySegmentPolicy.Segment.OFFLINE -> {
                     binding.historyFilterChipScroll.visibility = View.GONE
@@ -2177,63 +2175,83 @@ class MainActivity : WatchDisplayActivity() {
                     refreshHistoryFilterChips()
                     binding.historyFilterChipScroll.visibility =
                         if (libraryEditMode) View.GONE else View.VISIBLE
-                    useSeriesAdapter(
-                        if (libraryLayoutList) PosterLayout.LIST else PosterLayout.WATERFALL,
-                    )
+                    useSeriesAdapter(libraryPosterLayout(), span = flowSpan)
                     loadHistoryList(fromSwipe)
                 }
                 LibrarySegmentPolicy.Segment.FAVORITES -> {
                     binding.historyFilterChipScroll.visibility = View.GONE
                     binding.pageSubtitle.visibility = View.GONE
-                    useSeriesAdapter(
-                        if (libraryLayoutList) PosterLayout.LIST else PosterLayout.WATERFALL,
-                    )
+                    useSeriesAdapter(libraryPosterLayout(), span = flowSpan)
                     loadFavoritesList(fromSwipe)
                 }
             }
         }
     }
 
-    /** 列表布局形态：首页三列网格、库/搜索双列瀑布流、离线钻入单列。 */
+    /** 列表布局形态：对齐宫格 / 错落瀑布流 / 单列列表。 */
     private enum class PosterLayout { GRID, WATERFALL, LIST }
 
-    private fun useSeriesAdapter(layout: PosterLayout = PosterLayout.WATERFALL) {
+    /** 首页：列表或对齐宫格（列数跟设备档位 homeSpan）。 */
+    private fun homePosterLayout(): PosterLayout =
+        if (libraryLayoutList) PosterLayout.LIST else PosterLayout.GRID
+
+    /** 库页/搜索：跟随「个性化显示」三选一（列表 / 宫格 / 瀑布流）。 */
+    private fun libraryPosterLayout(): PosterLayout = when (libraryLayoutStyle) {
+        LibraryLayoutStyle.LIST -> PosterLayout.LIST
+        LibraryLayoutStyle.GRID -> PosterLayout.GRID
+        LibraryLayoutStyle.WATERFALL -> PosterLayout.WATERFALL
+    }
+
+    /** 对齐宫格的统一封面高度（dp）：按列数定一档，所有卡片等高，行列严格对齐。 */
+    private fun alignedGridHeightDp(span: Int): Int = when {
+        span <= 2 -> 150
+        span == 3 -> 178
+        else -> 205
+    }
+
+    private fun useSeriesAdapter(
+        layout: PosterLayout = PosterLayout.WATERFALL,
+        span: Int = flowSpan,
+    ) {
         if (binding.seriesList.adapter !== adapter) {
             binding.seriesList.adapter = adapter
         }
-        applyPosterLayout(layout)
+        applyPosterLayout(layout, span)
     }
 
     private fun useOfflineAdapter() {
         if (binding.seriesList.adapter !== offlineAdapter) {
             binding.seriesList.adapter = offlineAdapter
         }
-        applyPosterLayout(PosterLayout.LIST)
+        applyPosterLayout(PosterLayout.LIST, flowSpan)
     }
 
-    private fun applyPosterLayout(layout: PosterLayout) {
+    private fun applyPosterLayout(layout: PosterLayout, span: Int = flowSpan) {
         val current = binding.seriesList.layoutManager
         when (layout) {
             PosterLayout.GRID -> {
-                if (current !is GridLayoutManager || current.spanCount != homeSpan) {
-                    posterSpan = homeSpan
+                val targetSpan = span.coerceAtLeast(1)
+                if (current !is GridLayoutManager || current.spanCount != targetSpan) {
+                    posterSpan = targetSpan
                     swapLayoutManager(
-                        GridLayoutManager(this, homeSpan).apply {
+                        GridLayoutManager(this, targetSpan).apply {
                             spanSizeLookup = posterSpanLookup
                         },
                     )
                 } else {
-                    posterSpan = homeSpan
+                    posterSpan = targetSpan
                     current.spanSizeLookup = posterSpanLookup
                 }
+                adapter.posterUniformHeightDp = alignedGridHeightDp(targetSpan)
             }
             PosterLayout.WATERFALL -> {
+                adapter.posterUniformHeightDp = 0
                 if (current !is StaggeredGridLayoutManager ||
-                    current.spanCount != flowSpan
+                    current.spanCount != span
                 ) {
                     swapLayoutManager(
                         StaggeredGridLayoutManager(
-                            flowSpan,
+                            span,
                             StaggeredGridLayoutManager.VERTICAL,
                         ).apply {
                             // 封面按原图比例撑高，关掉空隙补整，避免错落被抹平
@@ -2243,6 +2261,7 @@ class MainActivity : WatchDisplayActivity() {
                 }
             }
             PosterLayout.LIST -> {
+                adapter.posterUniformHeightDp = 0
                 if (current !is LinearLayoutManager || current is GridLayoutManager) {
                     swapLayoutManager(LinearLayoutManager(this))
                 }
@@ -2271,6 +2290,7 @@ class MainActivity : WatchDisplayActivity() {
                 binding.seriesList.childCount == 0
             ) {
                 posterSpan = flowSpan
+                adapter.posterUniformHeightDp = alignedGridHeightDp(flowSpan)
                 swapLayoutManager(
                     GridLayoutManager(this, flowSpan).apply {
                         spanSizeLookup = posterSpanLookup
@@ -2320,9 +2340,7 @@ class MainActivity : WatchDisplayActivity() {
                             if (it.seriesId !in this) put(it.seriesId, it.cover)
                         }
                     }
-                    useSeriesAdapter(
-                        if (libraryLayoutList) PosterLayout.LIST else PosterLayout.WATERFALL,
-                    )
+                    useSeriesAdapter(libraryPosterLayout(), span = flowSpan)
                     val posters = groups.map { group ->
                         HomeRow.Poster(
                             series = Series(

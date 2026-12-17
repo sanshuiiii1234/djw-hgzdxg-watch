@@ -2,6 +2,7 @@
 <resources>
     <string name="settings_personalize">个性化显示</string>
     <string name="layout_style_waterfall">瀑布流</string>
+    <string name="layout_style_grid">宫格</string>
     <string name="layout_style_list">列表</string>
     <string name="danmaku_settings">弹幕设置</string>
     <string name="danmaku_summary_on">已开启</string>

@@ -205,6 +205,17 @@ class SeriesListAdapter(
                 notifyDataSetChanged()
             }
         }
+    /**
+     * 对齐宫格模式：>0 时所有海报封面统一用这个高度（dp），标题固定预留两行，
+     * 让每张卡片等高、行列严格对齐；0 表示瀑布流（按剧集 id 落三档高度错落）。
+     */
+    var posterUniformHeightDp: Int = 0
+        set(value) {
+            if (field != value) {
+                field = value
+                notifyDataSetChanged()
+            }
+        }
 
     fun submit(rows: List<HomeRow>) {
         val keepFooter = loadingFooterVisible
@@ -576,10 +587,13 @@ class SeriesListAdapter(
             val series = row.series
             binding.posterTitle.text = series.title
             val total = row.totalEpisodes?.takeIf { it > 0 } ?: series.episodeCount
+            val uniformGrid = posterUniformHeightDp > 0
+            // 对齐宫格：标题固定占两行（短标题也留白），副标题缺席时保留空位，卡片才等高
+            binding.posterTitle.minLines = if (uniformGrid) 2 else 1
             val meta = row.metaLabel?.takeIf { it.isNotBlank() }
                 ?: ChaseUpdatePolicy.progressLabel(row.watchedEpisode, total)
             if (meta.isBlank()) {
-                binding.posterMeta.visibility = View.GONE
+                binding.posterMeta.visibility = if (uniformGrid) View.INVISIBLE else View.GONE
                 binding.posterMeta.text = ""
             } else {
                 binding.posterMeta.visibility = View.VISIBLE
@@ -629,9 +643,13 @@ class SeriesListAdapter(
                 binding.posterCheck.visibility = View.GONE
                 binding.posterCheck.isSelected = false
             }
-            // 两列瀑布流：按剧集 id 稳定落到三档高度，长短错落且不随图片跳动
-            val targetHeight = (binding.root.resources.displayMetrics.density *
-                posterHeightDp(series.id)).toInt()
+            // 宫格：统一封面高度保证行列对齐；瀑布流：按剧集 id 落三档高度错落
+            val heightDp = if (uniformGrid) {
+                posterUniformHeightDp
+            } else {
+                posterHeightDp(series.id)
+            }
+            val targetHeight = (binding.root.resources.displayMetrics.density * heightDp).toInt()
             val coverLp = binding.posterCover.layoutParams
             if (coverLp.height != targetHeight) {
                 coverLp.height = targetHeight

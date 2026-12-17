@@ -67,10 +67,13 @@ class SettingsStore(private val context: Context) {
     private val visualStyleKey = intPreferencesKey("visual_style")
     /**
      * 首页与库共用布局模式（推荐/榜单/分类 + 收藏/历史/离线）：
-     * false=三列海报（默认）；true=列表（原列表 UI）。
-     * 偏好键沿用 library_layout_classic，避免已有设置丢失。
+     * false=海报（默认）；true=列表（原列表 UI）。
+     * 偏好键沿用 library_layout_classic，避免已有设置丢失；新代码以
+     * library_layout_style（list/grid/waterfall）为准，布尔键仅作旧版兼容与回落。
      */
     private val libraryLayoutListKey = booleanPreferencesKey("library_layout_classic")
+    /** 布局样式：list / grid（对齐宫格）/ waterfall（错落瀑布流）。 */
+    private val libraryLayoutStyleKey = stringPreferencesKey("library_layout_style")
     /**
      * 短剧屋 v1.7 一次性迁移：覆盖安装老用户首次启动强制切到方案B（三列完整海报）。
      * 只在未迁移过时执行；之后用户在设置里的手动选择不再被覆盖。
@@ -88,10 +91,18 @@ class SettingsStore(private val context: Context) {
     private val seenNoticeIdsKey = stringPreferencesKey("seen_notice_ids")
 
     val wifiOnly: Flow<Boolean> = context.dataStore.data.map { it[wifiOnlyKey] ?: false }
-    /** 首页+库共用：true = 列表模式；false = 三列模式（默认）。 */
-    /** 短剧屋 v1.7 定制：默认三列完整海报（方案B，更接近红果封面流）。 */
-    val libraryLayoutList: Flow<Boolean> = context.dataStore.data.map {
-        it[libraryLayoutListKey] ?: false
+    /** 首页+库共用的布局样式；未写过新键时按旧布尔键回落（true=列表，false=瀑布流）。 */
+    val libraryLayoutStyle: Flow<LibraryLayoutStyle> = context.dataStore.data.map { prefs ->
+        LibraryLayoutStyle.parse(prefs[libraryLayoutStyleKey])
+            ?: if (prefs[libraryLayoutListKey] == true) {
+                LibraryLayoutStyle.LIST
+            } else {
+                LibraryLayoutStyle.WATERFALL
+            }
+    }
+    /** 兼容旧调用：true = 列表模式。 */
+    val libraryLayoutList: Flow<Boolean> = libraryLayoutStyle.map {
+        it == LibraryLayoutStyle.LIST
     }
     /** 熄屏续听：关=熄屏暂停（默认）；开=熄屏继续出声。 */
     val screenOffContinue: Flow<Boolean> = context.dataStore.data.map {
@@ -220,12 +231,19 @@ class SettingsStore(private val context: Context) {
         context.dataStore.edit { it[visualStyleKey] = style.coerceIn(0, 2) }
     }
 
-    suspend fun setLibraryLayoutList(listMode: Boolean) {
+    suspend fun setLibraryLayoutStyle(style: LibraryLayoutStyle) {
         context.dataStore.edit {
-            it[libraryLayoutListKey] = listMode
+            it[libraryLayoutStyleKey] = style.storageValue
+            it[libraryLayoutListKey] = style == LibraryLayoutStyle.LIST
             // 用户一旦手动选择，视为已迁移，之后不再强制回方案B。
             it[homeLayoutPosterMigratedKey] = true
         }
+    }
+
+    suspend fun setLibraryLayoutList(listMode: Boolean) {
+        setLibraryLayoutStyle(
+            if (listMode) LibraryLayoutStyle.LIST else LibraryLayoutStyle.WATERFALL,
+        )
     }
 
     /**
@@ -341,6 +359,7 @@ class SettingsStore(private val context: Context) {
     suspend fun screenOffContinueNow(): Boolean = screenOffContinue.first()
     suspend fun swipePersonalizeNow(): Boolean = swipePersonalize.first()
     suspend fun visualStyleNow(): Int = visualStyle.first()
+    suspend fun libraryLayoutStyleNow(): LibraryLayoutStyle = libraryLayoutStyle.first()
     suspend fun libraryLayoutListNow(): Boolean = libraryLayoutList.first()
     suspend fun maxQualityNow(): Int = maxQuality.first()
     suspend fun playbackSpeedNow(): Float = playbackSpeed.first()
