@@ -1389,8 +1389,8 @@ class MainActivity : WatchDisplayActivity() {
         if (feedItems.isEmpty() && adapter.itemCount <= 0) return
         val rows = adapter.snapshotRows()
         if (rows.isEmpty()) return
-        val lm = binding.seriesList.layoutManager as? LinearLayoutManager
-        val pos = (lm?.findFirstVisibleItemPosition() ?: 0).coerceAtLeast(0)
+        val lm = binding.seriesList.layoutManager
+        val pos = firstVisibleItemPosition().coerceAtLeast(0)
         val child = lm?.findViewByPosition(pos)
         val offset = child?.top ?: 0
         homeFeedMemory[key] = HomeFeedMemory(
@@ -1446,11 +1446,14 @@ class MainActivity : WatchDisplayActivity() {
         adapter.setLoadingFooter(HomeFeedLoadMoreUi.State.HIDDEN)
         binding.emptyView.visibility = if (rows.isEmpty()) View.VISIBLE else View.GONE
         binding.seriesList.post {
-            val lm = binding.seriesList.layoutManager as? LinearLayoutManager ?: return@post
-            lm.scrollToPositionWithOffset(
-                mem.firstVisiblePosition.coerceAtLeast(0),
-                mem.scrollOffsetPx,
-            )
+            val lm = binding.seriesList.layoutManager ?: return@post
+            val pos = mem.firstVisiblePosition.coerceAtLeast(0)
+            if (lm is LinearLayoutManager) {
+                lm.scrollToPositionWithOffset(pos, mem.scrollOffsetPx)
+            } else {
+                // 瀑布流（StaggeredGrid）不支持按 offset 恢复，回到该项即可
+                lm.scrollToPosition(pos)
+            }
         }
         applyListLoading(ListLoadingPolicy.Indicator.NONE)
         return true
@@ -1556,12 +1559,26 @@ class MainActivity : WatchDisplayActivity() {
 
     /** 首页列表是否已滚离顶部（含 Banner 下一行）。 */
     private fun homeListScrolledAwayFromTop(): Boolean {
-        val lm = binding.seriesList.layoutManager as? LinearLayoutManager ?: return false
-        val first = lm.findFirstVisibleItemPosition()
+        val lm = binding.seriesList.layoutManager ?: return false
+        val first = firstVisibleItemPosition()
         if (first > 0) return true
         if (first < 0) return false
-        val child = lm.findViewByPosition(0) ?: return false
+        val child = lm.findViewByPosition(first) ?: return false
         return child.top < -binding.seriesList.paddingTop
+    }
+
+    /** 首个可见项位置：兼容 Grid/Linear 与瀑布流 StaggeredGrid。 */
+    private fun firstVisibleItemPosition(): Int = when (val lm = binding.seriesList.layoutManager) {
+        is StaggeredGridLayoutManager -> lm.findFirstVisibleItemPositions(null).minOrNull() ?: 0
+        is LinearLayoutManager -> lm.findFirstVisibleItemPosition()
+        else -> 0
+    }
+
+    /** 末个可见项位置：兼容 Grid/Linear 与瀑布流 StaggeredGrid。 */
+    private fun lastVisibleItemPosition(): Int = when (val lm = binding.seriesList.layoutManager) {
+        is StaggeredGridLayoutManager -> lm.findLastVisibleItemPositions(null).maxOrNull() ?: 0
+        is LinearLayoutManager -> lm.findLastVisibleItemPosition()
+        else -> 0
     }
 
     /** 空列表时同步读出上次首页内容并立刻提交；失败忽略。 */
@@ -1721,8 +1738,8 @@ class MainActivity : WatchDisplayActivity() {
         if (!HomeFeedLoadMoreUi.allowAutoPrefetch(feedLoadMoreUi, feedHasMore, feedLoadingMore)) {
             return
         }
-        val lm = binding.seriesList.layoutManager as? LinearLayoutManager ?: return
-        val last = lm.findLastVisibleItemPosition()
+        // 瀑布流用 StaggeredGridLayoutManager，不是 LinearLayoutManager，必须单独取末项位置
+        val last = lastVisibleItemPosition()
         if (!FeedPagingPolicy.shouldPrefetch(last, adapter.contentItemCount())) return
         loadMoreFeed()
     }

@@ -26,6 +26,18 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.25.5-beta",
+            date = "2026-12-17",
+            headline = "修复瀑布流：保留大横向长卡片，推荐滑到底可加载更多",
+            notes = listOf(
+                "瀑布流保留大横向长卡片：Banner 头图横卡、栏目标题、加载页脚等通栏行在瀑布流里显式占满整行（fullSpan），不再被挤成单列窄卡",
+                "修复瀑布流首页/推荐滑到底不加载更多：此前取末项位置只支持列表与宫格，瀑布流的 StaggeredGrid 直接返回；现兼容瀑布流正常自动续页",
+                "瀑布流下首页快照恢复滚动位置也兼容 StaggeredGrid（回到首个可见项），切回首页不会跳顶",
+                "对齐宫格与列表布局行为不变；阶梯封面高度与两列反向错落保持",
+                "本版为 beta，仅供真机验证瀑布流通栏卡与加载更多，不影响正式更新通道",
+            ),
+        ),
+        AppRelease(
             versionName = "2.25.4-beta",
             date = "2026-12-17",
             headline = "修复：首页也跟随「瀑布流 / 宫格 / 列表」三选一，瀑布流阶梯在首页生效",

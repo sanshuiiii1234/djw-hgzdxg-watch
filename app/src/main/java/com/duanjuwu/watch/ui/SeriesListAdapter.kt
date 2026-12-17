@@ -12,6 +12,7 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.RecyclerView
+import androidx.recyclerview.widget.StaggeredGridLayoutManager
 import coil.load
 import com.duanjuwu.watch.R
 import com.duanjuwu.watch.data.CoverUrls
@@ -340,7 +341,17 @@ class SeriesListAdapter(
     override fun getItemCount(): Int = rows.size
 
     override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
-        when (val row = rows[position]) {
+        val row = rows[position]
+        // 瀑布流（StaggeredGrid）里非海报行必须显式 fullSpan：Banner 大横卡、栏目标题、
+        // 加载页脚等通栏行否则会被挤成单列窄卡，大横向长卡片就没了。
+        (holder.itemView.layoutParams as? StaggeredGridLayoutManager.LayoutParams)?.let { lp ->
+            val full = row !is HomeRow.Poster
+            if (lp.isFullSpan != full) {
+                lp.isFullSpan = full
+                holder.itemView.layoutParams = lp
+            }
+        }
+        when (row) {
             is HomeRow.Banner -> (holder as BannerHolder).bind(row)
             is HomeRow.Header -> (holder as HeaderHolder).bind(row)
             is HomeRow.Item -> (holder as ItemHolder).bind(row)
