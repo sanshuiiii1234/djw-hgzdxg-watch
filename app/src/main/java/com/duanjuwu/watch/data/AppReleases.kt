@@ -26,16 +26,6 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
-            versionName = "2.26.2-beta",
-            date = "2026-12-17",
-            headline = "回退手机图标专项改动：恢复 v2.26.0 的透明 PNG 图标方案",
-            notes = listOf(
-                "按要求回退 v2.26.1-beta 的手机图标专项适配（移除手机端自适应图标），图标方案恢复为 v2.26.0 的透明 PNG 镂空图标",
-                "应用功能、瀑布流 / 宫格 / 列表布局、更新通道等与 v2.26.0 完全一致",
-                "本版为 beta，供已装 v2.26.1-beta 的设备回退验证，不影响正式更新通道（releases/latest 仍 v2.26.0）",
-            ),
-        ),
-        AppRelease(
             versionName = "2.26.0",
             date = "2026-12-17",
             headline = "正式版：瀑布流 / 宫格 / 列表三布局升级 + 镂空透明图标",
