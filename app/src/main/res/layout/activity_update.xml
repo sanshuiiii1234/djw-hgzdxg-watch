@@ -76,6 +76,46 @@
                 android:contentDescription="@string/app_name"
                 android:src="@drawable/brand_triangle" />
 
+            <!-- 更新通道：正式版 / 测试版（beta）二选一 -->
+            <LinearLayout
+                android:id="@+id/channelSwitch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:layout_marginBottom="2dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/channelStable"
+                    android:layout_width="0dp"
+                    android:layout_height="30dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_chip_outline_off"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:text="@string/update_channel_stable"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/watch_meta" />
+
+                <TextView
+                    android:id="@+id/channelBeta"
+                    android:layout_width="0dp"
+                    android:layout_height="30dp"
+                    android:layout_marginStart="8dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_chip_outline_off"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:text="@string/update_channel_beta"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/watch_meta" />
+            </LinearLayout>
+
             <!-- 检查中 -->
             <LinearLayout
                 android:id="@+id/checkingState"

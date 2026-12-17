@@ -43,8 +43,13 @@ import java.util.Locale
 class UpdateActivity : WatchDisplayActivity() {
     private lateinit var binding: ActivityUpdateBinding
 
-    private var checking = false
     private var handledEvent = -1L
+
+    /** 当前更新通道：正式版只推正式版，测试版检测 beta。 */
+    private var channel: RemoteUpdate.Channel = RemoteUpdate.Channel.STABLE
+
+    /** 每次检查自增；切换通道后旧请求的结果直接作废，避免串台。 */
+    private var checkGeneration = 0
 
     private val requestNotifications =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -64,6 +69,11 @@ class UpdateActivity : WatchDisplayActivity() {
 
         onBackPressedDispatcher.addCallback(this) { finish() }
         binding.backButton.setOnClickListener { finish() }
+
+        channel = RemoteUpdate.channel(this)
+        applyChannelUi()
+        binding.channelStable.setOnClickListener { selectChannel(RemoteUpdate.Channel.STABLE) }
+        binding.channelBeta.setOnClickListener { selectChannel(RemoteUpdate.Channel.BETA) }
 
         observeDownloadState()
         // 通知点击回来：按全局状态恢复；否则自动检查一次。
@@ -112,18 +122,44 @@ class UpdateActivity : WatchDisplayActivity() {
 
     // ---------- 在线检查 ----------
 
+    /** 切换更新通道：持久化并立刻按新通道重检；下载进行中只改偏好，不打断当前任务。 */
+    private fun selectChannel(next: RemoteUpdate.Channel) {
+        if (channel == next) return
+        channel = next
+        RemoteUpdate.setChannel(this, next)
+        applyChannelUi()
+        if (UpdateDownloadManager.state.value.status == UpdateDownloadManager.Status.DOWNLOADING) {
+            return
+        }
+        checkForUpdate()
+    }
+
+    private fun applyChannelUi() {
+        val stable = channel == RemoteUpdate.Channel.STABLE
+        binding.channelStable.apply {
+            setBackgroundResource(if (stable) R.drawable.bg_chip_outline_on else R.drawable.bg_chip_outline_off)
+            setTextColor(ContextCompat.getColor(context, if (stable) R.color.accent else R.color.text_primary))
+        }
+        binding.channelBeta.apply {
+            setBackgroundResource(if (stable) R.drawable.bg_chip_outline_off else R.drawable.bg_chip_outline_on)
+            setTextColor(ContextCompat.getColor(context, if (stable) R.color.text_primary else R.color.accent))
+        }
+    }
+
     private fun checkForUpdate() {
-        if (checking) return
-        checking = true
+        val generation = ++checkGeneration
         showChecking()
+        val requestChannel = channel
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
-                // 主动检查：把 beta / rc 也算进来（静默检查不会，见 RemoteUpdate.checkLatest 注释）
-                runCatching { RemoteUpdate.checkLatest(includePrerelease = true) }
-                    .getOrElse { RemoteUpdate.CheckResult.Failed(it.message.orEmpty()) }
+                // 正式通道只查正式版；测试通道才把 beta / rc 纳入比较
+                runCatching {
+                    RemoteUpdate.checkLatest(
+                        includePrerelease = RemoteUpdate.includePrerelease(requestChannel),
+                    )
+                }.getOrElse { RemoteUpdate.CheckResult.Failed(it.message.orEmpty()) }
             }
-            checking = false
-            if (isFinishing) return@launch
+            if (isFinishing || generation != checkGeneration) return@launch
             when (result) {
                 is RemoteUpdate.CheckResult.Newer -> {
                     RemoteUpdate.clearPending(this@UpdateActivity)
@@ -131,10 +167,15 @@ class UpdateActivity : WatchDisplayActivity() {
                 }
                 is RemoteUpdate.CheckResult.UpToDate -> {
                     RemoteUpdate.clearPending(this@UpdateActivity)
-                    showMessage(
-                        getString(R.string.update_latest_card, BuildConfig.VERSION_NAME),
-                        success = true,
+                    val text = getString(
+                        if (requestChannel == RemoteUpdate.Channel.BETA) {
+                            R.string.update_latest_beta_card
+                        } else {
+                            R.string.update_latest_stable_card
+                        },
+                        BuildConfig.VERSION_NAME,
                     )
+                    showMessage(text, success = true)
                 }
                 is RemoteUpdate.CheckResult.Failed -> {
                     showOffline()

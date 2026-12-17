@@ -173,8 +173,7 @@ class RemoteUpdateTest {
     }
 
     @Test
-    fun apiCandidatesPutMirrorFirstThenDirect() {
-        // 检查更新也必须镜像优先：国内手表直连 api.github.com 必然超时。
+    fun apiCandidatesPutMirrorFirstThenDirect() {        // 检查更新也必须镜像优先：国内手表直连 api.github.com 必然超时。
         val api = "https://api.github.com/repos/sanshuiiii1234/djw-hgzdxg-watch/releases/latest"
         val urls = RemoteUpdate.apiCandidateUrls(api)
         // 首个是镜像（以 gh-proxy 之类的 https://gh 开头），最后一个是直连
@@ -183,5 +182,43 @@ class RemoteUpdateTest {
         assertEquals(api, urls.last())
         // 镜像候选都必须是「前缀 + 原始 API 地址」，保证代理路径正确
         assertTrue(urls.dropLast(1).all { it.endsWith(api) })
+    }
+
+    // ---- 更新通道：正式版 / 测试版 ----
+
+    @Test
+    fun defaultChannelFollowsInstalledBuildType() {
+        assertEquals(RemoteUpdate.Channel.STABLE, RemoteUpdate.defaultChannel("2.24.1"))
+        assertEquals(RemoteUpdate.Channel.BETA, RemoteUpdate.defaultChannel("2.24.8-beta"))
+        assertEquals(RemoteUpdate.Channel.BETA, RemoteUpdate.defaultChannel("2.25.0-rc1"))
+    }
+
+    @Test
+    fun parseChannelReadsPersistedValueAndFallsBackToDefault() {
+        // 用户显式选过就按用户选择（beta 包也能切回正式通道，反之亦然）
+        assertEquals(RemoteUpdate.Channel.STABLE, RemoteUpdate.parseChannel("stable", "2.24.8-beta"))
+        assertEquals(RemoteUpdate.Channel.BETA, RemoteUpdate.parseChannel("beta", "2.24.1"))
+        assertEquals(RemoteUpdate.Channel.BETA, RemoteUpdate.parseChannel(" BETA ", "2.24.1"))
+        // 没有存过或值非法 → 按当前安装包类型给默认通道
+        assertEquals(RemoteUpdate.Channel.STABLE, RemoteUpdate.parseChannel(null, "2.24.1"))
+        assertEquals(RemoteUpdate.Channel.BETA, RemoteUpdate.parseChannel(null, "2.24.8-beta"))
+        assertEquals(RemoteUpdate.Channel.BETA, RemoteUpdate.parseChannel("junk", "2.24.8-beta"))
+    }
+
+    @Test
+    fun onlyBetaChannelIncludesPrerelease() {
+        assertFalse(RemoteUpdate.includePrerelease(RemoteUpdate.Channel.STABLE))
+        assertTrue(RemoteUpdate.includePrerelease(RemoteUpdate.Channel.BETA))
+    }
+
+    @Test
+    fun stableChannelPicksLatestStableEvenWhenBetaIsNewer() {
+        val json = listJson(
+            releaseJson("v2.24.1"),
+            releaseJson("v2.24.8-beta", prerelease = true),
+        )
+        val picked = RemoteUpdate.pickBestRelease(json, includePrerelease = false)
+        assertEquals("2.24.1", picked?.versionName)
+        assertFalse(picked!!.prerelease)
     }
 }

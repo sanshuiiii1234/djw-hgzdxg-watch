@@ -439,10 +439,12 @@ class SettingsActivity : WatchDisplayActivity() {
         binding.checkUpdateButton.isEnabled = false
         Toast.makeText(this, R.string.checking_update, Toast.LENGTH_SHORT).show()
         lifecycleScope.launch {
+            val channel = RemoteUpdate.channel(this@SettingsActivity)
             val result = withContext(Dispatchers.IO) {
-                // 主动检查：包含 beta / rc；静默检查才排除预发布版
-                runCatching { RemoteUpdate.checkLatest(includePrerelease = true) }
-                    .getOrElse { RemoteUpdate.CheckResult.Failed(it.message.orEmpty()) }
+                // 按更新通道检查：正式版通道只推正式版，测试版通道才检测 beta
+                runCatching {
+                    RemoteUpdate.checkLatest(includePrerelease = RemoteUpdate.includePrerelease(channel))
+                }.getOrElse { RemoteUpdate.CheckResult.Failed(it.message.orEmpty()) }
             }
             updateChecking = false
             if (isFinishing) return@launch
@@ -454,7 +456,16 @@ class SettingsActivity : WatchDisplayActivity() {
                 }
                 is RemoteUpdate.CheckResult.UpToDate -> {
                     RemoteUpdate.clearPending(this@SettingsActivity)
-                    toast(getString(R.string.remote_update_latest_body, BuildConfig.VERSION_NAME))
+                    toast(
+                        getString(
+                            if (channel == RemoteUpdate.Channel.BETA) {
+                                R.string.update_latest_beta_card
+                            } else {
+                                R.string.update_latest_stable_card
+                            },
+                            BuildConfig.VERSION_NAME,
+                        ),
+                    )
                 }
                 is RemoteUpdate.CheckResult.Failed -> {
                     toast(getString(R.string.remote_update_offline))

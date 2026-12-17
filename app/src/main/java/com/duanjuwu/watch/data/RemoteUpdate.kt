@@ -25,6 +25,56 @@ object RemoteUpdate {
     private const val KEY_LAST_CHECK = "last_check_at"
     private const val KEY_PENDING_VERSION = "pending_version"
     private const val KEY_PENDING_TAG = "pending_tag"
+    private const val KEY_CHANNEL = "update_channel"
+
+    /**
+     * 更新通道：用户可在更新页切换。
+     * [STABLE] 只检测/推送正式版；[BETA] 检测版本号最高的版本（含 beta / rc）。
+     */
+    enum class Channel(val storageValue: String) {
+        STABLE("stable"),
+        BETA("beta"),
+    }
+
+    /**
+     * 默认通道：beta / rc 安装包默认走测试通道，正式包默认走正式通道。
+     * 这样给测试用户装的 beta 包打开更新页就能直接检查到后续 beta。
+     */
+    fun defaultChannel(versionName: String): Channel {
+        val lower = versionName.lowercase()
+        return if (lower.contains("beta") || lower.contains("rc")) Channel.BETA else Channel.STABLE
+    }
+
+    /**
+     * 解析持久化的通道值；缺省或非法时回落到与当前安装包匹配的默认通道。
+     * 抽成纯函数便于单测。
+     */
+    internal fun parseChannel(raw: String?, versionName: String): Channel =
+        when (raw?.trim()?.lowercase()) {
+            "stable", "release" -> Channel.STABLE
+            "beta", "prerelease" -> Channel.BETA
+            else -> defaultChannel(versionName)
+        }
+
+    /** 当前选中的更新通道（本机持久化，默认按安装包类型）。 */
+    fun channel(context: Context): Channel = parseChannel(
+        prefs(context).getString(KEY_CHANNEL, null),
+        BuildConfig.VERSION_NAME,
+    )
+
+    /** 切换更新通道；切到另一通道时清掉旧的待更新提示，避免首页卡片残留旧通道版本。 */
+    fun setChannel(context: Context, channel: Channel) {
+        val prefs = prefs(context)
+        if (prefs.getString(KEY_CHANNEL, null) == channel.storageValue) return
+        prefs.edit()
+            .putString(KEY_CHANNEL, channel.storageValue)
+            .remove(KEY_PENDING_VERSION)
+            .remove(KEY_PENDING_TAG)
+            .apply()
+    }
+
+    /** 按通道决定检查是否纳入预发布版：只有测试通道才检测 beta。 */
+    fun includePrerelease(channel: Channel): Boolean = channel == Channel.BETA
 
     /** 静默检查间隔：一天一次。 */
     private const val CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L

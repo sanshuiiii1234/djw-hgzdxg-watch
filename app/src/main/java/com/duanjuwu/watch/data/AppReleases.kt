@@ -26,6 +26,19 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.24.9-beta",
+            date = "2026-12-17",
+            headline = "更新检测新增「正式版 / 测试版」通道控件：正式通道只推正式版，测试通道检测 beta",
+            notes = listOf(
+                "更新页顶部新增「正式版 / 测试版」切换控件，选择本机记住",
+                "正式版通道：检查与推送只认正式版，不会把 beta 推给普通用户",
+                "测试版通道：检测版本号最高的版本（含 beta / rc 测试包）",
+                "启动静默检查与首页「发现新版本」卡片也按所选通道执行；切换通道会清掉旧通道的待更新提示",
+                "beta 安装包首次进入默认选中测试版，正式包默认选中正式版，可随时手动切换",
+                "本版为 beta，仅供真机验证更新通道切换，不影响正式更新通道",
+            ),
+        ),
+        AppRelease(
             versionName = "2.24.8-beta",
             date = "2026-12-17",
             headline = "刷剧推荐机制重做：复刻红果推荐漏斗，解决每次进去都是那几部重复",

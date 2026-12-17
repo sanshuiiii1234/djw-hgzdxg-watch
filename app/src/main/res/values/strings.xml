@@ -536,6 +536,10 @@
     <string name="checking_update">正在检查更新…</string>
     <!-- 独立更新页：检查 / 下载 / 安装都在页面内，不用弹窗 -->
     <string name="update_page_title">检查更新</string>
+    <string name="update_channel_stable">正式版</string>
+    <string name="update_channel_beta">测试版</string>
+    <string name="update_latest_stable_card">✓ 当前 v%1$s 已是最新正式版</string>
+    <string name="update_latest_beta_card">✓ 当前 v%1$s 已是最新测试版</string>
     <string name="update_apk_size">安装包大小 %1$s</string>
     <string name="update_latest_card">✓ 当前 v%1$s 已是最新版本</string>
     <string name="update_percent_big">%1$d%%</string>
@@ -545,7 +549,7 @@
     <string name="remote_update_offline_body">连不上更新服务。可以手动选取安装包，或打开下载页。</string>
     <string name="update_available_title">发现新版本 %1$s</string>
     <string name="update_available_beta_title">发现测试版 %1$s</string>
-    <string name="update_beta_hint">这是测试版，可能不稳定；只在主动检查更新时提供</string>
+    <string name="update_beta_hint">这是测试版，可能不稳定；仅测试版本通道推送</string>
     <string name="update_available_meta">当前 %1$s · 最新 %2$s</string>
     <string name="update_install_apk">立即安装</string>
     <string name="update_later">稍后</string>
