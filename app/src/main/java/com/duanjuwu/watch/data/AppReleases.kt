@@ -26,6 +26,18 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.26.3-beta",
+            date = "2026-12-18",
+            headline = "液态玻璃观感升级：Fresnel 边缘高光 + 内阴影 + 底部聚光",
+            notes = listOf(
+                "参考 Kasumi / Glasmio 对 iOS 27 液态玻璃的拆解，在现有 Canvas 玻璃上新增四层光学观感：Fresnel 轮廓高光（顶/左受光最强）、内侧暗边（玻璃厚度感）、底部反射聚光、顶部聚焦高光",
+                "四边亮度按光从左上打来的方向分级，玻璃从「一块半透明色板」变成有受光、有厚度的立体观感；全部烘进静态层缓存，不增加逐帧开销",
+                "保持 minSdk 24 全版本兼容（真折射需 AGSL/GLES + API 33+，本项目走 Canvas 观感近似）；原生风格关闭、弹窗加实时装饰高光自动衰减，不影响文字可读",
+                "新增 8 条 GlassOptics 纯逻辑单测",
+                "本版为 beta，仅供真机验证玻璃观感，不影响正式更新通道（releases/latest 仍 v2.26.0）",
+            ),
+        ),
+        AppRelease(
             versionName = "2.26.0",
             date = "2026-12-17",
             headline = "正式版：瀑布流 / 宫格 / 列表三布局升级 + 镂空透明图标",
