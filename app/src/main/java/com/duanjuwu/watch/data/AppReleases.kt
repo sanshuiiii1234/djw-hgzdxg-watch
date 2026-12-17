@@ -26,6 +26,18 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.25.6-beta",
+            date = "2026-12-17",
+            headline = "应用图标改为镂空：去掉黑色底板，金色播放环放大 1.15 倍",
+            notes = listOf(
+                "应用图标镂空：去掉自适应图标的深色渐变底板，背景与三角中心全部透明，桌面壁纸直接透出",
+                "金色播放环整体放大 1.15 倍，镂空后四周留白更协调、视觉不显小",
+                "旧版 ic_launcher / ic_launcher_round 各密度同步重绘为透明背景，旧系统桌面同样生效",
+                "应用内启动页、界面配色与功能不变",
+                "本版为 beta，仅供真机验证镂空图标效果，不影响正式更新通道",
+            ),
+        ),
+        AppRelease(
             versionName = "2.25.5-beta",
             date = "2026-12-17",
             headline = "修复瀑布流：保留大横向长卡片，推荐滑到底可加载更多",
