@@ -33,6 +33,7 @@ import com.duanjuwu.watch.data.SwipeCard
 import com.duanjuwu.watch.data.SwipeFeed
 import com.duanjuwu.watch.data.SwipeFeedLoader
 import com.duanjuwu.watch.data.SwipeFeedTab
+import com.duanjuwu.watch.data.SwipeRecommender
 import com.duanjuwu.watch.data.SwipeTaste
 import com.duanjuwu.watch.data.UpdateApkInstaller
 import com.duanjuwu.watch.data.cache.VideoCacheEntry
@@ -3277,6 +3278,10 @@ class MainActivity : WatchDisplayActivity() {
             val taste = container.swipeTaste.profile()
             // 登录红果账号且个性化开着时，服务端推荐流已经按账号画像算过：别再用本机权重盖掉它
             val personalized = tasteOn && container.redfruitAccount.isLoggedIn()
+            val now = System.currentTimeMillis()
+            // 曝光历史：最近推到用户面前的剧做去重沉底，解决「每次进来都是同一批」
+            val exposure = if (tasteOn) container.swipeExposure.read(now) else emptyMap()
+            val rankConfig = SwipeRecommender.Config(personalizeLocal = !personalized)
             val cached = withContext(Dispatchers.IO) {
                 runCatching { container.homeFeedCache.read(HomeCategory.ID_RECOMMEND) }.getOrNull()
             }
@@ -3284,15 +3289,18 @@ class MainActivity : WatchDisplayActivity() {
                 ?.let {
                     // 「不感兴趣」是明确指令：不管个性化开没开，这些都别带进播放器
                     val raw = SwipeFeed.fromSeries(it.items)
-                        .filter { card -> card.id !in taste.hidden }
                     if (tasteOn) {
-                        SwipeTaste.rank(raw, taste, trustServerOrder = personalized)
+                        SwipeRecommender.rank(raw, taste, exposure, now, rankConfig)
                     } else {
-                        raw
+                        raw.filter { card -> card.id !in taste.hidden }
                     }
                 }
                 .orEmpty()
-            if (cachedCards.size >= SWIPE_INSTANT_MIN) {
+            val cachedFresh = SwipeRecommender.freshCount(cachedCards, exposure, now, rankConfig)
+            // 秒开缓存的前提：数量够，且个性化开启时不能全是刚推过的老面孔
+            val cacheUsable = cachedCards.size >= SWIPE_INSTANT_MIN &&
+                (!tasteOn || cachedFresh >= SwipeRecommender.MIN_FRESH.coerceAtMost(cachedCards.size))
+            if (cacheUsable) {
                 launchSwipePlayer(
                     cards = cachedCards,
                     page = cached?.page ?: 1,
@@ -3306,13 +3314,32 @@ class MainActivity : WatchDisplayActivity() {
                 return@launch
             }
             Toast.makeText(this@MainActivity, R.string.swipe_loading, Toast.LENGTH_SHORT).show()
-            // 只拉第一页：10 来部够先刷起来，剩下的播放器后台续
-            val batch = SwipeFeedLoader.firstPage(repo, personalized = personalized)
-            val visible = batch.cards.filter { card -> card.id !in taste.hidden }
+            // 先拉第一页；若重排后新鲜剧不足（服务端第一页总是那几部），沿游标继续翻几页凑新
+            var batch = SwipeFeedLoader.firstPage(repo, personalized = personalized)
+            var pool = batch.cards
+            var recallPages = 0
+            while (
+                tasteOn &&
+                SwipeRecommender.freshCount(pool, exposure, now, rankConfig) < SwipeRecommender.MIN_FRESH &&
+                batch.hasMore && recallPages < SWIPE_RECALL_PAGES
+            ) {
+                val more = SwipeFeedLoader.next(
+                    repo = repo,
+                    tab = SwipeFeedTab.RECOMMEND,
+                    page = batch.page,
+                    offset = batch.offset,
+                    sessionId = batch.sessionId,
+                    personalized = personalized,
+                )
+                if (more.cards.isEmpty()) break
+                batch = more
+                pool = SwipeFeedLoader.append(pool, more.cards)
+                recallPages++
+            }
             val cards = if (tasteOn) {
-                SwipeTaste.rank(visible, taste, trustServerOrder = personalized)
+                SwipeRecommender.rank(pool, taste, exposure, now, rankConfig)
             } else {
-                visible
+                pool.filter { card -> card.id !in taste.hidden }
             }
             if (cards.isEmpty()) {
                 Toast.makeText(this@MainActivity, R.string.swipe_empty, Toast.LENGTH_SHORT).show()
@@ -3618,5 +3645,7 @@ class MainActivity : WatchDisplayActivity() {
         private const val SEARCH_CHIP_COSTUME = "costume"
         /** 缓存里有几部就直接开播（其余播放器后台补）：少于这个数才走网络 */
         private const val SWIPE_INSTANT_MIN = 3
+        /** 入口重排后新鲜剧不够时，最多再沿游标翻几页凑新（多路召回/翻页换一批） */
+        private const val SWIPE_RECALL_PAGES = 3
     }
 }

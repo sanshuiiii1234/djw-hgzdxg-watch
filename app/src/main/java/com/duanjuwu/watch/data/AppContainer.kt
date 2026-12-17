@@ -22,6 +22,8 @@ class AppContainer(context: Context) {
     val swipeTaste = SwipeTasteStore(appContext)
     /** 题材频道映射缓存，供「按口味找同题材」用。 */
     val swipeInterestCache = SwipeInterestCache(appContext)
+    /** 刷剧的最近曝光历史，供推荐重排去重、避免每次都是同一批剧。 */
+    val swipeExposure = SwipeExposureStore(appContext)
     /** 预算按本机存储动态计算，见 [com.duanjuwu.watch.data.cache.VideoCacheBudget]。 */
     val videoCache = VideoCacheManager(context = appContext)
     val repository = ContentRepository(

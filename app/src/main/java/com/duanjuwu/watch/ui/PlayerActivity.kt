@@ -68,6 +68,7 @@ import com.duanjuwu.watch.data.RemoteVideoPrefetch
 import com.duanjuwu.watch.data.SettingsStore
 import com.duanjuwu.watch.data.StreamSelection
 import com.duanjuwu.watch.data.SwipeDetailCache
+import com.duanjuwu.watch.data.SwipeExposureStore
 import com.duanjuwu.watch.data.SwipeCard
 import com.duanjuwu.watch.data.SwipeFeed
 import com.duanjuwu.watch.data.SwipeFeedLoader
@@ -75,6 +76,7 @@ import com.duanjuwu.watch.data.SwipeFeedTab
 import com.duanjuwu.watch.data.SwipeInterest
 import com.duanjuwu.watch.data.SwipePager
 import com.duanjuwu.watch.data.SwipeQueue
+import com.duanjuwu.watch.data.SwipeRecommender
 import com.duanjuwu.watch.data.SwipeTaste
 import com.duanjuwu.watch.data.SwipeTapGesture
 import com.duanjuwu.watch.data.SwipeTasteStore
@@ -269,6 +271,8 @@ class PlayerActivity : WatchDisplayActivity() {
     private var swipeTasteOff = false
     /** 本机的题材口味档案：越刷越准，不依赖账号。 */
     private lateinit var swipeTaste: SwipeTasteStore
+    /** 最近曝光历史：推荐重排据此把刚推过的剧沉底，避免每次都是同一批。 */
+    private lateinit var swipeExposure: SwipeExposureStore
     /** 最近一次「不感兴趣」的剧与它原来的位置，撤销条还在时可用。 */
     private var swipeUndoCard: SwipeCard? = null
     private var swipeUndoIndex = 0
@@ -457,6 +461,7 @@ class PlayerActivity : WatchDisplayActivity() {
         }
         if (swipeMode) {
             swipeTaste = appContainer.swipeTaste
+            swipeExposure = appContainer.swipeExposure
             swipeFeedFromCache = intent.getBooleanExtra(EXTRA_SWIPE_FEED_FROM_CACHE, false)
             swipePersonalized = intent.getBooleanExtra(EXTRA_SWIPE_PERSONALIZED, false)
             swipeTasteOff = intent.getBooleanExtra(EXTRA_SWIPE_TASTE_OFF, false)
@@ -4551,6 +4556,10 @@ class PlayerActivity : WatchDisplayActivity() {
         // 全部数据就绪后才提交索引，避免失败时标题/索引与实际播放错位
         swipeIndex = index
         swipeEnteredAt = SystemClock.elapsedRealtime()
+        // 真正刷到这一部了才记曝光（不是整批记）：下次重排把它沉底，换出没看过的
+        if (!swipeTasteOff) {
+            swipeCards.getOrNull(index)?.let { card -> rememberSwipeExposure(listOf(card)) }
+        }
         return true
     }
 
@@ -4891,6 +4900,10 @@ class PlayerActivity : WatchDisplayActivity() {
     /**
      * 统一入口：个性化关掉时原样返回，绝不偷偷重排。
      * 「不感兴趣」的剧无论如何都剔除——那是用户的明确指令，不受个性化开关影响。
+     *
+     * 走 [SwipeRecommender]：质量分（收藏/点赞/热度）+（非服务端个性化时）本地口味 +
+     * 曝光去重沉底 + 题材打散。曝光去重与「最近推过」历史，即使看过的老剧也会沉到队尾，
+     * 避免每次进入刷剧都是同一批老面孔。
      */
     private fun rankSwipe(cards: List<SwipeCard>, tab: SwipeFeedTab): List<SwipeCard> {
         val profile = swipeTaste.profile()
@@ -4899,11 +4912,21 @@ class PlayerActivity : WatchDisplayActivity() {
         } else {
             cards.filter { it.id !in profile.hidden }
         }
-        return if (swipeTasteOff) {
-            visible
-        } else {
-            SwipeTaste.rank(visible, profile, trustServerOrder = keepServerOrder(tab))
-        }
+        if (swipeTasteOff) return visible
+        return SwipeRecommender.rank(
+            cards = visible,
+            profile = profile,
+            exposure = swipeExposure.read(),
+            now = System.currentTimeMillis(),
+            config = SwipeRecommender.Config(personalizeLocal = !keepServerOrder(tab)),
+        )
+    }
+
+    /** 把刚推到用户面前的剧记入曝光历史：下次重排会被沉底，换出新鲜内容。 */
+    private fun rememberSwipeExposure(cards: List<SwipeCard>) {
+        val ids = cards.mapNotNull { card -> card.id.takeIf { it.isNotBlank() } }
+        if (ids.isEmpty()) return
+        runCatching { swipeExposure.record(ids) }
     }
 
     /** 后台补卡：去重后插在当前部之后，当前索引不动，相邻封面立即刷新。 */
@@ -5099,10 +5122,38 @@ class PlayerActivity : WatchDisplayActivity() {
         swipeTransitioning = true
         swipeFillJob?.cancel()
         swipeFeedJob = lifecycleScope.launch {
-            val batch = SwipeFeedLoader.firstPage(repo, tab, personalized = serverPersonalized())
+            var batch = SwipeFeedLoader.firstPage(repo, tab, personalized = serverPersonalized())
             if (!isAlive(tab)) {
                 swipeTransitioning = false
                 return@launch
+            }
+            // 第一页重排后仍是老面孔（服务端第一页固定）时，沿游标多翻几页凑新，换一批才真换得出东西
+            if (!swipeTasteOff) {
+                val config = SwipeRecommender.Config(personalizeLocal = !keepServerOrder(tab))
+                var pool = batch.cards
+                var more = 0
+                while (more < SWIPE_REFRESH_RECALL_PAGES && batch.hasMore &&
+                    SwipeRecommender.freshCount(pool, swipeExposure.read(), System.currentTimeMillis(), config) <
+                    SwipeRecommender.MIN_FRESH
+                ) {
+                    val next = SwipeFeedLoader.next(
+                        repo = repo,
+                        tab = tab,
+                        page = batch.page,
+                        offset = batch.offset,
+                        sessionId = batch.sessionId,
+                        personalized = serverPersonalized(),
+                    )
+                    if (!isAlive(tab)) {
+                        swipeTransitioning = false
+                        return@launch
+                    }
+                    if (next.cards.isEmpty()) break
+                    batch = next
+                    pool = SwipeFeedLoader.append(pool, next.cards)
+                    more++
+                }
+                batch = batch.copy(cards = pool)
             }
             var cards = rankSwipe(batch.cards, tab)
             val current = seriesId
@@ -5822,6 +5873,8 @@ class PlayerActivity : WatchDisplayActivity() {
         private const val SWIPE_FIRST_TRIES = 3
         /** 后台加深最多再翻几页。 */
         private const val SWIPE_FILL_PAGES = 4
+        /** 换一批时，第一页老面孔太多最多再沿游标翻几页凑新。 */
+        private const val SWIPE_REFRESH_RECALL_PAGES = 3
         /** 停留超过 20s 视作真看了，给一点弱正反馈；快速划走不扣分。 */
         private const val SWIPE_DWELL_MS = 20_000L
         private const val SWIPE_DWELL_WEIGHT = 0.4f
