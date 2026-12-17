@@ -29,7 +29,7 @@ object RemoteUpdate {
 
     /**
      * 更新通道：用户可在更新页切换。
-     * [STABLE] 只检测/推送正式版；[BETA] 检测版本号最高的版本（含 beta / rc）。
+     * [STABLE] 只检测/推送正式版；[BETA] 只检测/推送预发布版（beta / rc）。
      */
     enum class Channel(val storageValue: String) {
         STABLE("stable"),
@@ -73,8 +73,11 @@ object RemoteUpdate {
             .apply()
     }
 
-    /** 按通道决定检查是否纳入预发布版：只有测试通道才检测 beta。 */
-    fun includePrerelease(channel: Channel): Boolean = channel == Channel.BETA
+    /** 版本名是否带预发布后缀（beta / rc / alpha），兼容 GitHub prerelease 标记漏标的情况。 */
+    fun isPrereleaseVersion(versionName: String): Boolean {
+        val marker = versionName.substringAfter('-', "").lowercase()
+        return marker.startsWith("beta") || marker.startsWith("rc") || marker.startsWith("alpha")
+    }
 
     /** 静默检查间隔：一天一次。 */
     private const val CHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
@@ -225,22 +228,25 @@ object RemoteUpdate {
     /**
      * 阻塞检查，调用方放在 IO 线程。
      *
-     * @param includePrerelease 是否把 beta / rc 等预发布版纳入比较。
-     *   仅在用户主动点「检查更新」时为 true；启动时的静默检查必须为 false，
-     *   保证 beta 不会主动弹给普通用户。
+     * 按所选通道严格隔离：正式通道只认正式版（`releases/latest`）；
+     * 测试通道只认预发布版（beta / rc），不会把正式版当成测试通道的更新，
+     * 也绝不回落到正式版。
      */
-    fun checkLatest(includePrerelease: Boolean = false): CheckResult {
-        if (includePrerelease) {
-            val fromList = runCatching { fetchFromList(includePrerelease = true) }.getOrNull()
-            if (fromList != null) return toResult(fromList)
+    fun checkLatest(channel: Channel = Channel.STABLE): CheckResult =
+        when (channel) {
+            Channel.STABLE -> checkStable()
+            Channel.BETA -> checkBeta()
         }
-        val viaApi = runCatching { fetchViaApi() }.getOrNull()
-        if (viaApi != null) return toResult(viaApi)
 
+    private fun checkStable(): CheckResult {
+        val viaApi = runCatching { fetchViaApi() }.getOrNull()
+            ?.takeUnless { it.prerelease || isPrereleaseVersion(it.versionName) }
+        if (viaApi != null) return toResult(viaApi)
         val tag = runCatching { fetchLatestTag() }.getOrNull()
             ?: return CheckResult.Failed("无法连接更新服务")
         val version = versionLabelFrom(tag)
             ?: return CheckResult.Failed("版本号解析失败")
+        if (isPrereleaseVersion(version)) return CheckResult.Failed("更新服务返回了非正式版")
         val release = Release(
             versionName = version,
             tag = tag,
@@ -250,6 +256,18 @@ object RemoteUpdate {
             notes = builtInNotes(version),
             pageUrl = "https://github.com/$REPO/releases/tag/$tag",
         )
+        return toResult(release)
+    }
+
+    /** 测试通道：只从 `/releases` 列表里挑预发布版，没有或拉不到都不回落正式版。 */
+    private fun checkBeta(): CheckResult {
+        val text = fetchBody(API_RELEASES, accept = "application/vnd.github+json")
+            ?: return CheckResult.Failed("无法连接更新服务")
+        if (runCatching { JSONArray(text) }.isFailure) {
+            return CheckResult.Failed("更新服务返回异常")
+        }
+        val release = pickBestRelease(text, Channel.BETA)
+            ?: return CheckResult.UpToDate(null)
         return toResult(release)
     }
 
@@ -266,39 +284,28 @@ object RemoteUpdate {
     }
 
     /**
-     * 从 `/releases` 列表里挑出版本号最高的一个。
-     *
-     * `releases/latest` 只返回最新正式版，预发布版（beta）永远查不到，
-     * 所以主动检查走这个接口。draft 一律跳过；`includePrerelease` 为 false
-     * 时跳过预发布版——这一步是「beta 不主动弹」的硬约束。
+     * 从 `/releases` 的 JSON 数组里按通道挑出版本号最高的一个：
+     * 正式通道只看正式版，测试通道只看预发布版（beta / rc / alpha）。
+     * 两个通道互不混入；没有匹配项返回 null。抽成纯函数便于单测覆盖过滤规则。
      */
-    private fun fetchFromList(includePrerelease: Boolean): Release? {
-        val text = fetchBody(API_RELEASES, accept = "application/vnd.github+json") ?: return null
-        return pickBestRelease(text, includePrerelease)
-    }
-
-    /**
-     * 从 `/releases` 的 JSON 数组里挑出版本号最高的一个。
-     *
-     * `includePrerelease` 为 false 时跳过预发布版——这是「beta 不主动弹」的硬约束。
-     * 抽成纯函数便于单测覆盖过滤规则。
-     */
-    internal fun pickBestRelease(listJson: String, includePrerelease: Boolean): Release? {
+    internal fun pickBestRelease(listJson: String, channel: Channel): Release? {
         val array = runCatching { JSONArray(listJson) }.getOrNull() ?: return null
         var best: Release? = null
         for (i in 0 until array.length()) {
             val item = array.optJSONObject(i) ?: continue
             if (item.optBoolean("draft")) continue
-            val prerelease = item.optBoolean("prerelease")
-            if (prerelease && !includePrerelease) continue
             val release = buildRelease(item) ?: continue
+            val prerelease = release.prerelease || isPrereleaseVersion(release.versionName)
+            val matches = when (channel) {
+                Channel.STABLE -> !prerelease
+                Channel.BETA -> prerelease
+            }
+            if (!matches) continue
             val current = best
             best = when {
                 current == null -> release
-                // 版本号高者优先；同版本号时正式版优先于预发布版
                 compareVersion(release.versionName, current.versionName) > 0 -> release
-                compareVersion(release.versionName, current.versionName) < 0 -> current
-                else -> if (current.prerelease && !release.prerelease) release else current
+                else -> current
             }
         }
         return best
@@ -307,7 +314,7 @@ object RemoteUpdate {
     private fun buildRelease(json: JSONObject): Release? {
         val tag = json.optString("tag_name").ifBlank { return null }
         val versionName = versionLabelFrom(tag) ?: return null
-        val prerelease = json.optBoolean("prerelease")
+        val prerelease = json.optBoolean("prerelease") || isPrereleaseVersion(versionName)
         var assetName: String? = null
         var assetSize = 0L
         var digest: String? = null

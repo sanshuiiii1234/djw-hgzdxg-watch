@@ -152,11 +152,9 @@ class UpdateActivity : WatchDisplayActivity() {
         val requestChannel = channel
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
-                // 正式通道只查正式版；测试通道才把 beta / rc 纳入比较
+                // 正式通道只查正式版；测试通道只查 beta / rc，两者严格隔离
                 runCatching {
-                    RemoteUpdate.checkLatest(
-                        includePrerelease = RemoteUpdate.includePrerelease(requestChannel),
-                    )
+                    RemoteUpdate.checkLatest(requestChannel)
                 }.getOrElse { RemoteUpdate.CheckResult.Failed(it.message.orEmpty()) }
             }
             if (isFinishing || generation != checkGeneration) return@launch

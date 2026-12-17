@@ -105,7 +105,7 @@ class RemoteUpdateTest {
             releaseJson("v2.11.3"),
             releaseJson("v2.11.5-beta", prerelease = true),
         )
-        val picked = RemoteUpdate.pickBestRelease(json, includePrerelease = true)
+        val picked = RemoteUpdate.pickBestRelease(json, RemoteUpdate.Channel.BETA)
         assertEquals("2.11.5-beta", picked?.versionName)
         assertTrue(picked!!.prerelease)
     }
@@ -116,7 +116,7 @@ class RemoteUpdateTest {
             releaseJson("v2.11.3"),
             releaseJson("v2.11.5-beta", prerelease = true),
         )
-        val picked = RemoteUpdate.pickBestRelease(json, includePrerelease = false)
+        val picked = RemoteUpdate.pickBestRelease(json, RemoteUpdate.Channel.STABLE)
         assertEquals("2.11.3", picked?.versionName)
         assertFalse(picked!!.prerelease)
     }
@@ -127,7 +127,7 @@ class RemoteUpdateTest {
             releaseJson("v2.11.2"),
             releaseJson("v2.12.0-beta", prerelease = true),
         )
-        assertEquals("2.11.2", RemoteUpdate.pickBestRelease(json, includePrerelease = false)?.versionName)
+        assertEquals("2.11.2", RemoteUpdate.pickBestRelease(json, RemoteUpdate.Channel.STABLE)?.versionName)
     }
 
     @Test
@@ -136,18 +136,21 @@ class RemoteUpdateTest {
             releaseJson("v2.11.3"),
             releaseJson("v2.12.0", draft = true),
         )
-        assertEquals("2.11.3", RemoteUpdate.pickBestRelease(json, includePrerelease = true)?.versionName)
+        assertEquals("2.11.3", RemoteUpdate.pickBestRelease(json, RemoteUpdate.Channel.STABLE)?.versionName)
     }
 
     @Test
-    fun stableWinsOverSameVersionPrerelease() {
+    fun sameVersionStableAndBetaAreSeparatedByChannel() {
         val json = listJson(
             releaseJson("v2.12.0-beta", prerelease = true),
             releaseJson("v2.12.0"),
         )
-        val picked = RemoteUpdate.pickBestRelease(json, includePrerelease = true)
-        assertEquals("2.12.0", picked?.versionName)
-        assertFalse(picked!!.prerelease)
+        val beta = RemoteUpdate.pickBestRelease(json, RemoteUpdate.Channel.BETA)
+        assertEquals("2.12.0-beta", beta?.versionName)
+        assertTrue(beta!!.prerelease)
+        val stable = RemoteUpdate.pickBestRelease(json, RemoteUpdate.Channel.STABLE)
+        assertEquals("2.12.0", stable?.versionName)
+        assertFalse(stable!!.prerelease)
     }
 
     @Test
@@ -159,7 +162,7 @@ class RemoteUpdateTest {
                 body = "## 更新内容\\n- 支持 beta 通道\\n- 修复图标",
             ),
         )
-        val picked = RemoteUpdate.pickBestRelease(json, includePrerelease = true)!!
+        val picked = RemoteUpdate.pickBestRelease(json, RemoteUpdate.Channel.BETA)!!
         assertEquals("hongguo-watch-2.11.5-beta-universal.apk", picked.assetName)
         assertEquals(12345678L, picked.assetSize)
         assertEquals("abc123", picked.assetDigest)
@@ -168,8 +171,8 @@ class RemoteUpdateTest {
 
     @Test
     fun brokenJsonReturnsNull() {
-        assertNull(RemoteUpdate.pickBestRelease("not json", includePrerelease = true))
-        assertNull(RemoteUpdate.pickBestRelease("[]", includePrerelease = true))
+        assertNull(RemoteUpdate.pickBestRelease("not json", RemoteUpdate.Channel.BETA))
+        assertNull(RemoteUpdate.pickBestRelease("[]", RemoteUpdate.Channel.BETA))
     }
 
     @Test
@@ -206,19 +209,48 @@ class RemoteUpdateTest {
     }
 
     @Test
-    fun onlyBetaChannelIncludesPrerelease() {
-        assertFalse(RemoteUpdate.includePrerelease(RemoteUpdate.Channel.STABLE))
-        assertTrue(RemoteUpdate.includePrerelease(RemoteUpdate.Channel.BETA))
+    fun stableChannelPicksLatestStableEvenWhenBetaIsNewer() {
+        val json = listJson(
+            releaseJson("v2.25.0"),
+            releaseJson("v2.25.1-beta", prerelease = true),
+        )
+        val picked = RemoteUpdate.pickBestRelease(json, RemoteUpdate.Channel.STABLE)
+        assertEquals("2.25.0", picked?.versionName)
+        assertFalse(picked!!.prerelease)
     }
 
     @Test
-    fun stableChannelPicksLatestStableEvenWhenBetaIsNewer() {
+    fun betaChannelPicksOnlyPrereleaseAndNeverStable() {
+        // 测试通道里同时有更新的正式版与更旧的测试版时，只能选出测试版
         val json = listJson(
-            releaseJson("v2.24.1"),
-            releaseJson("v2.24.8-beta", prerelease = true),
+            releaseJson("v2.25.0"),
+            releaseJson("v2.25.1-beta", prerelease = true),
+            releaseJson("v2.24.9-beta", prerelease = true),
         )
-        val picked = RemoteUpdate.pickBestRelease(json, includePrerelease = false)
-        assertEquals("2.24.1", picked?.versionName)
-        assertFalse(picked!!.prerelease)
+        val picked = RemoteUpdate.pickBestRelease(json, RemoteUpdate.Channel.BETA)
+        assertEquals("2.25.1-beta", picked?.versionName)
+        assertTrue(picked!!.prerelease)
+    }
+
+    @Test
+    fun betaChannelReturnsNullWhenNoPrereleaseExists() {
+        val json = listJson(
+            releaseJson("v2.25.0"),
+            releaseJson("v2.24.1"),
+        )
+        assertNull(RemoteUpdate.pickBestRelease(json, RemoteUpdate.Channel.BETA))
+    }
+
+    @Test
+    fun betaSuffixCountsAsPrereleaseEvenIfFlagMissed() {
+        val json = listJson(
+            releaseJson("v2.25.0"),
+            releaseJson("v2.25.1-beta", prerelease = false),
+        )
+        val picked = RemoteUpdate.pickBestRelease(json, RemoteUpdate.Channel.BETA)
+        assertEquals("2.25.1-beta", picked?.versionName)
+        assertTrue(picked!!.prerelease)
+        // 正式通道里带 beta 后缀的包即使漏标也不能混入
+        assertEquals("2.25.0", RemoteUpdate.pickBestRelease(json, RemoteUpdate.Channel.STABLE)?.versionName)
     }
 }

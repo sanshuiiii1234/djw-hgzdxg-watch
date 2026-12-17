@@ -544,17 +544,12 @@ class MainActivity : WatchDisplayActivity() {
             if (RemoteUpdate.shouldAutoCheck(this@MainActivity)) {
                 val channel = RemoteUpdate.channel(this@MainActivity)
                 val result = runCatching {
-                    RemoteUpdate.checkLatest(includePrerelease = RemoteUpdate.includePrerelease(channel))
+                    RemoteUpdate.checkLatest(channel)
                 }.getOrNull()
                 when (result) {
                     is RemoteUpdate.CheckResult.Newer -> {
                         RemoteUpdate.markChecked(this@MainActivity)
-                        if (result.release.prerelease && channel != RemoteUpdate.Channel.BETA) {
-                            // 双保险：正式通道下预发布版即使被拿到也不落盘提示
-                            RemoteUpdate.clearPending(this@MainActivity)
-                        } else {
-                            RemoteUpdate.savePending(this@MainActivity, result.release)
-                        }
+                        RemoteUpdate.savePending(this@MainActivity, result.release)
                     }
                     is RemoteUpdate.CheckResult.UpToDate -> {
                         RemoteUpdate.markChecked(this@MainActivity)

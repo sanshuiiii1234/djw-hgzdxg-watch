@@ -441,9 +441,9 @@ class SettingsActivity : WatchDisplayActivity() {
         lifecycleScope.launch {
             val channel = RemoteUpdate.channel(this@SettingsActivity)
             val result = withContext(Dispatchers.IO) {
-                // 按更新通道检查：正式版通道只推正式版，测试版通道才检测 beta
+                // 按更新通道检查：正式版通道只查正式版，测试版通道只查 beta，互不混入
                 runCatching {
-                    RemoteUpdate.checkLatest(includePrerelease = RemoteUpdate.includePrerelease(channel))
+                    RemoteUpdate.checkLatest(channel)
                 }.getOrElse { RemoteUpdate.CheckResult.Failed(it.message.orEmpty()) }
             }
             updateChecking = false

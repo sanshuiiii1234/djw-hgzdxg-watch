@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.25.1",
+            date = "2026-12-17",
+            headline = "正式版：修复更新通道隔离，正式通道只检测正式版，测试通道只检测 beta",
+            notes = listOf(
+                "正式版通道：只检测正式版，beta / rc 永远不会出现在正式通道",
+                "测试版通道：只检测测试版（beta / rc），不会再像之前那样把更新的正式版当成测试版更新推出来",
+                "通道切换后立即按新通道重检并记住选择；下载中切换不打断当前下载",
+                "覆盖安装保留数据；线上 v2.25.0 及更早正式版可直接应用内检查更新升级",
+            ),
+        ),
+        AppRelease(
             versionName = "2.25.0",
             date = "2026-12-17",
             headline = "正式版：刷剧推荐重做 + 切集更顺滑 + 更新通道控件",
