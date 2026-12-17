@@ -26,6 +26,18 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.25.7-beta",
+            date = "2026-12-17",
+            headline = "图标改为独立透明镂空图标：桌面直接透出壁纸，不再被系统套黑圆底",
+            notes = listOf(
+                "修复桌面图标仍显示黑色圆底：部分手表桌面会把自适应图标的透明背景渲染成黑底，现改为独立透明 PNG 图标，由桌面直接绘制",
+                "图标本体只保留金色播放环，圆外与三角中心全部透明，直接透出桌面壁纸（与其它圆形/异形图标的透出效果一致）",
+                "播放环在各密度图标中占比统一约八成，视觉大小与之前协调一致",
+                "应用内启动页与界面功能不变",
+                "本版为 beta，仅供真机验证桌面图标透出效果，不影响正式更新通道",
+            ),
+        ),
+        AppRelease(
             versionName = "2.25.6-beta",
             date = "2026-12-17",
             headline = "应用图标改为镂空：去掉黑色底板，金色播放环放大 1.15 倍",
