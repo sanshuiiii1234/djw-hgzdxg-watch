@@ -23,7 +23,7 @@
 | 分支 | `main`（唯一协作分支） |
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.duanjuwu.watch`（同 `applicationId`；2026-12-14 迁移，286 文件，576 单测通过） |
-| 当前版本 | 正式版 v2.26.0 / 131（汇总布局三选一升级 + 镂空透明图标，`releases/latest` 指向它）；最新预发布 v2.25.7-beta / 130（v2.26.1-beta / v2.26.2-beta 已撤销删除）；此前预发布 v2.25.7-beta / 130（独立透明图标）、v2.25.6-beta / 129（应用图标镂空）、v2.25.5-beta / 128（瀑布流通栏卡+加载更多修复）、v2.25.4-beta / 127（修复首页瀑布流）、v2.25.3-beta / 126（瀑布流阶梯）、v2.25.2-beta / 125（对齐宫格三选一）、v2.24.9-beta / 122；此前正式版 v2.25.1 / 124、v2.25.0 / 123、v2.24.1 / 114、v2.24.0 / 113、v2.23.0 / 112、v2.12.0 / 56 |
+| 当前版本 | 正式版 v2.26.0 / 131（汇总布局三选一升级 + 镂空透明图标，`releases/latest` 指向它）；最新预发布 v2.26.3-beta / 134（液态玻璃光学层增强；v2.26.1-beta / v2.26.2-beta 已撤销删除）；此前预发布 v2.25.7-beta / 130（独立透明图标）、v2.25.6-beta / 129（应用图标镂空）、v2.25.5-beta / 128（瀑布流通栏卡+加载更多修复）、v2.25.4-beta / 127（修复首页瀑布流）、v2.25.3-beta / 126（瀑布流阶梯）、v2.25.2-beta / 125（对齐宫格三选一）、v2.24.9-beta / 122；此前正式版 v2.25.1 / 124、v2.25.0 / 123、v2.24.1 / 114、v2.24.0 / 113、v2.23.0 / 112、v2.12.0 / 56 |
 | GitHub 账号 | `sanshuiiii1234` |
 
 ⚠️ **陷阱**：本仓库还有一个远端 `origin` = `jiabenguiyin/hongguo-watch`（v0.7.1，旧包名 `com.hongguo.watch`），那是**另一条不同的版本线，不是本项目的基线**。所有推送一律用 `mine`，**永远不要 `git push origin`**，也不要把两条线合并。
@@ -59,8 +59,8 @@ git push mine main
 
 ## 三、当前状态
 
-- **最后提交**：A 端「撤销 v2.26.1-beta / v2.26.2-beta 线上 Release，并把源码恢复到 v2.26.0 正式版状态」（本轮提交，见五·B 日志）
-- **当前版本**：正式版 `2.26.0` / 131（`releases/latest` 指向它）；最新预发布 `2.25.7-beta` / 130（`2.26.1-beta`、`2.26.2-beta` 已从 GitHub 删除，测试通道回落到 v2.25.7-beta）、`2.25.6-beta` / 129（应用图标镂空）、`2.25.5-beta` / 128（瀑布流通栏卡+加载更多）、`2.25.4-beta` / 127（修复首页瀑布流）、`2.25.3-beta` / 126（瀑布流阶梯）、`2.25.2-beta` / 125（宫格布局）、`2.24.9-beta` / 122；此前正式版 `2.25.1` / 124、`2.25.0` / 123
+- **最后提交**：A 端「液态玻璃新增 Fresnel 轮廓/内阴影/底部聚光/顶部聚焦光学层，升 v2.26.3-beta」（本轮提交，见五·B 日志）
+- **当前版本**：正式版 `2.26.0` / 131（`releases/latest` 指向它）；最新预发布 `2.26.3-beta` / 134（液态玻璃光学层增强；`2.26.1-beta`、`2.26.2-beta` 已从 GitHub 删除）、`2.25.6-beta` / 129（应用图标镂空）、`2.25.5-beta` / 128（瀑布流通栏卡+加载更多）、`2.25.4-beta` / 127（修复首页瀑布流）、`2.25.3-beta` / 126（瀑布流阶梯）、`2.25.2-beta` / 125（宫格布局）、`2.24.9-beta` / 122；此前正式版 `2.25.1` / 124、`2.25.0` / 123
 - **本轮操作（2026-12-17 22:15）**：用户要求「把推送的那几个版本取消吧」，确认范围「仅最近两个 beta」：通过 GitHub API 删除 Release `v2.26.1-beta`（id 486388729）与 `v2.26.2-beta`（id 486479256）及其 tag（均 204 成功）；线上 `releases/latest` 仍为 v2.26.0，测试通道最新预发布回到 `v2.25.7-beta`（Release 485956158）；本地产物与文档已保留记录；随后将 `app/` 源码恢复到 `v2.26.0` 状态（版本号 131/2.26.0，移除 2.26.1/2.26.2 说明条目），代码仓库保留 revert 历史。
 - **上一轮特性（A 端 v2.26.2-beta）**：用户要求「回退版本吧，就回退到没有让你专门处理手机应用图标之前的版本」。执行：`git revert 9936b5b` 撤销 v2.26.1-beta 的手机端 `mipmap-sw280dp-anydpi-v26` 自适应图标与对应版本/说明条目，图标资源恢复为 v2.26.0 的透明 PNG 镂空方案（APK 内 mipmap/ic_launcher 仅 mdpi~xxxhdpi PNG，无 XML）；版本号取递增的 `2.26.2-beta/133` 以便 beta 通道设备升级回退（`2.26.1-beta` Release 保留为历史，不再作为最新 beta 推送）；功能与 v2.26.0 完全一致。全量 695 单测通过（7 skipped，0 失败）、`assembleRelease` 成功、签名 33:B2:1E…0D:17:60、APK 18,380,915 B、SHA `2635945a…3f36`。代码已推 `mine/main`。已发 beta Release 486479256（prerelease=true，latest 仍 v2.26.0），交付 `/workspace/短剧屋-v2.26.2-beta-回退图标改动.apk`
 - **上一轮特性（A 端 v2.26.1-beta）**：用户在红魔 11 Pro+ 手机（应用信息确认版本 2.26.0）反馈桌面图标仍是黑底，重新下载无效。排查：截图图标外圈是银色金属边框、内部纯黑底、金色图案占比约 0.63（新透明 PNG 占比 0.80），说明不是旧图标缓存，而是手机桌面把「无自适应图标」的 App 按旧式图标处理，自动套上系统黑底+金属框并缩小透明 PNG。修复：新增 `app/src/main/res/mipmap-sw280dp-anydpi-v26/ic_launcher.xml` 与 `ic_launcher_round.xml`（`<adaptive-icon>`，background=`@android:color/transparent`，foreground=`@drawable/hg_icon_foreground`）——手机（最小宽度 ≥280dp）走自适应图标，由系统遮罩直接绘制透明背景金环；手表（<280dp）继续匹配 `mipmap-*/ic_launcher(_round).png` 透明 PNG，避免手表桌面把自适应透明背景渲染成黑圆底的问题复发。`aapt2` 校验 APK 资源：mipmap/ic_launcher 含 mdpi~xxxhdpi PNG + sw280dp-anydpi-v26 XML，XML 的 background 为透明色资源 0x0106000d。全量 695 单测通过（7 skipped，0 失败）、`assembleRelease` 成功、签名 33:B2:1E…0D:17:60、APK 18,502,992 B（因自适应图标重新引用 hg_icon_foreground 各密度图，体积增加约 122KB）、SHA `c5a39c64…f921`。代码已推 `mine/main`。已发 beta Release 486388729（prerelease=true，latest 仍 v2.26.0），交付 `/workspace/短剧屋-v2.26.1-beta-手机图标修复.apk`。交棒 B 端真机验证：红魔 11 Pro+ 装后桌面图标应无黑底黑框、只有金环且透出壁纸；手表端图标保持透出壁纸
@@ -274,6 +274,7 @@ git push mine main
 - **A 端 / 2026-12-17 21:05** / 修复手机桌面黑底图标（红魔 11 Pro+ 反馈 2.26.0 仍黑底、重新下载无效）：新增 `mipmap-sw280dp-anydpi-v26/ic_launcher(_round).xml` 自适应透明图标，手机走自适应、手表(<280dp)继续透明 PNG；695 单测全过（7 skipped）、assembleRelease 成功、签名 33:B2:1E…0D:17:60、APK 18,502,992 B、SHA `c5a39c64…f921`；升 v2.26.1-beta/132，发 beta Release 486388729（prerelease=true，latest 仍 v2.26.0），交付 `/workspace/短剧屋-v2.26.1-beta-手机图标修复.apk`；代码+文档已推 `mine/main`
 - **A 端 / 2026-12-17 22:10** / 回退手机图标专项改动（用户「回退到没有让你专门处理手机应用图标之前的版本」）：revert 9936b5b，删除 sw280dp 自适应图标，恢复 v2.26.0 透明 PNG 图标；695 单测全过（7 skipped）、assembleRelease 成功、签名 33:B2:1E…0D:17:60、APK 18,380,915 B、SHA `2635945a…3f36`；升 v2.26.2-beta/133，发 beta Release 486479256（prerelease=true，latest 仍 v2.26.0），交付 `/workspace/短剧屋-v2.26.2-beta-回退图标改动.apk`；代码+文档已推 `mine/main`
 - **A 端 / 2026-12-17 22:15** / 撤销线上 beta Release（用户「把推送的那几个版本取消吧」，确认仅最近两个）：删除 `v2.26.1-beta`(486388729)、`v2.26.2-beta`(486479256) 及其 tag；`releases/latest` 仍 v2.26.0，最新预发布回落 v2.25.7-beta；仅文档登记，无代码改动
+- **A 端 / 2026-12-18 00:20** / 液态玻璃光学层增强（用户发 Kasumi APK 说「这个项目给液态玻璃做出来了」，选「改进短剧屋玻璃效果」）：拆包确认 Kasumi 用 Glasmio(Apache-2.0)+PearMesh GLES 真折射(API 33+)，短剧屋 minSdk 24 改观感近似；新增 `GlassOptics.kt`+8 条单测，`LiquidGlassDrawable` 静态层加 Fresnel 轮廓/内阴影/底部聚光/顶部聚焦；703 单测全过（7 skipped）、assembleRelease 成功、签名 33:B2:1E…0D:17:60、APK 18,382,271 B、SHA `1f1c1e70…b673`；升 v2.26.3-beta/134，发 beta Release 486680586（prerelease=true，latest 仍 v2.26.0），交付 `/workspace/短剧屋-v2.26.3-beta-液态玻璃增强.apk`；代码+文档已推 `mine/main`
 
 ## 五·D、工作前后同步确认（用户要求：每次工作前先同步，完成后再次同步）
 
