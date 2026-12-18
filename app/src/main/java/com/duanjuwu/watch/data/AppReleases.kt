@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.27.8-beta",
+            date = "2026-12-18",
+            headline = "设置页恢复「上传诊断日志」入口",
+            notes = listOf(
+                "此前模板精简时把「上传诊断日志」所在整块控件设为不可见，只剩代码绑定，设置页与「关于与更新」分组里都找不到该入口",
+                "现将「上传诊断日志」移到「关于与更新」分组的「站内消息」下方并正常显示，圆屏、方屏与手机布局同步调整",
+                "点击后按原流程弹出确认说明并上传本机播放/取流诊断日志，便于排查接口限流、取流失败等问题",
+                "本版为 beta，不影响正式更新通道（releases/latest 仍 v2.27.0）",
+            ),
+        ),
+        AppRelease(
             versionName = "2.27.7-beta",
             date = "2026-12-18",
             headline = "修复模糊后设置、关于等页面卡片文字透底看不清",

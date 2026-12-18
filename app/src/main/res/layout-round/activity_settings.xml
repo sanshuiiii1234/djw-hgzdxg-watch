@@ -470,6 +470,21 @@
                     <TextView
                         style="@style/Widget.HongguoWatch.SettingsArrow" />
                 </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/uploadDiagButton"
+                    style="@style/Widget.HongguoWatch.SettingsAction">
+
+                    <ImageView
+                        style="@style/Widget.HongguoWatch.SettingsIcon"
+                        android:src="@drawable/ic_settings_diag" />
+
+                    <TextView
+                        style="@style/Widget.HongguoWatch.SettingsRowTitle"
+                        android:text="@string/upload_diagnostics" />
+
+                    <TextView style="@style/Widget.HongguoWatch.SettingsArrow" />
+                </LinearLayout>
             </LinearLayout>
 
             <!-- 以下为精简掉的冗余项：保留控件与 id 供既有逻辑绑定，界面不再展示 -->
@@ -608,21 +623,6 @@
 
                     <TextView
                         style="@style/Widget.HongguoWatch.SettingsArrow" />
-                </LinearLayout>
-
-                <LinearLayout
-                    android:id="@+id/uploadDiagButton"
-                    style="@style/Widget.HongguoWatch.SettingsAction">
-
-                    <ImageView
-                        style="@style/Widget.HongguoWatch.SettingsIcon"
-                        android:src="@drawable/ic_settings_diag" />
-
-                    <TextView
-                        style="@style/Widget.HongguoWatch.SettingsRowTitle"
-                        android:text="@string/upload_diagnostics" />
-
-                    <TextView style="@style/Widget.HongguoWatch.SettingsArrow" />
                 </LinearLayout>
 
                 <TextView
