@@ -2,7 +2,7 @@
 
 > **这是两个 WorkBuddy 共享的唯一权威资料源。** 任何资料/方案/数据的变更，都必须 commit + push 到 `main`，对方 pull 后生效。**禁止把改动只留在本地**（详见 `HANDOFF.md` 的同步铁律）。
 >
-> 最后整理：2026-12-18 · 最新预发布 v2.27.6-beta（修复模糊后弹窗过于透明看不清，弹窗底按 85–92% 不透明绘制；`releases/latest` 仍 v2.27.0）· 最新正式版 v2.27.0（历史版本一键回退 + 过渡效果开关移入「显示与交互」分组；`releases/latest` 已指向它）· 此前正式版 v2.26.0（布局三选一升级 + 瀑布流阶梯/通栏/加载更多修复 + 镂空透明图标）· 玻璃已回退到 v2.26.0 原始观感（v2.26.3-beta 光学层增强已撤销）· 整理方：A 端
+> 最后整理：2026-12-18 · 最新预发布 v2.27.7-beta（模糊调高后页面玻璃卡片自动加实，修复设置/关于页白字透底；`releases/latest` 仍 v2.27.0）· 最新正式版 v2.27.0（历史版本一键回退 + 过渡效果开关移入「显示与交互」分组；`releases/latest` 已指向它）· 此前正式版 v2.26.0（布局三选一升级 + 瀑布流阶梯/通栏/加载更多修复 + 镂空透明图标）· 玻璃已回退到 v2.26.0 原始观感（v2.26.3-beta 光学层增强已撤销）· 整理方：A 端
 
 ---
 
@@ -15,7 +15,7 @@
 | 应用名 / 定位 | 短剧屋（红果短剧手表版，非官方开源客户端） |
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.duanjuwu.watch`（2026-12-14 由 `com.hongguo.watch` 迁移，`namespace` 与 `applicationId` 已统一） |
-| 当前版本 | 正式版 **v2.27.0 / versionCode 139（`releases/latest` 指向它，更新通道严格隔离）**：历史版本一键回退 + 过渡效果开关移入「显示与交互」分组，玻璃回退到 v2.26.0 观感；当前预发布 **v2.27.6-beta / 145**（Release 487603345，prerelease=true，修复模糊/雾面下弹窗过透看不清：弹窗底按 85–92% 不透明绘制并压低磨砂白雾）；此前预发布 v2.27.5-beta / 144（Release 487591626，通透/雾面合并为玻璃一档 + 推荐标签玻璃修复）、v2.27.4-beta / 143（Release 487577827，背景模糊 0–100% 可调 + 玻璃覆盖补齐）、v2.27.3-beta / 142（Release 487551961，「雾面」外观 + 存储项图标）、v2.27.2-beta / 141（CD56 Max/W527 归 SOFT 软解且不激进丢帧）、v2.27.1-beta / 140（W527 默认硬解，已撤下删除）；此前正式版 v2.26.0 / 131（布局三选一 + 镂空透明图标）；此前预发布 v2.26.7-beta / 138（历史版本回退）、v2.26.6-beta / 137（玻璃回退）、v2.26.3-beta / 134（液态玻璃光学层增强，已回退撤销）、v2.25.7-beta / 130、v2.26.1-beta / 132 与 v2.26.2-beta / 133 已撤下删除；再早 v2.25.6-beta / 129、v2.25.5-beta / 128、v2.25.4-beta / 127、v2.25.3-beta / 126、v2.25.2-beta / 125、v2.24.9-beta / 122；此前正式版 v2.25.1 / 124、v2.25.0 / 123、v2.24.1 / 114、v2.24.0 / 113、v2.23.0 / 112、v2.12.0 / 56 |
+| 当前版本 | 正式版 **v2.27.0 / versionCode 139（`releases/latest` 指向它，更新通道严格隔离）**：历史版本一键回退 + 过渡效果开关移入「显示与交互」分组，玻璃回退到 v2.26.0 观感；当前预发布 **v2.27.7-beta / 146**（Release 487640035，prerelease=true，页面玻璃卡片随模糊强度自动加实，修复设置/关于页文字透底）；此前预发布 v2.27.6-beta / 145（Release 487603345，修复模糊/雾面下弹窗过透看不清：弹窗底按 85–92% 不透明绘制并压低磨砂白雾）、v2.27.5-beta / 144（Release 487591626，通透/雾面合并为玻璃一档 + 推荐标签玻璃修复）、v2.27.4-beta / 143（Release 487577827，背景模糊 0–100% 可调 + 玻璃覆盖补齐）、v2.27.3-beta / 142（Release 487551961，「雾面」外观 + 存储项图标）、v2.27.2-beta / 141（CD56 Max/W527 归 SOFT 软解且不激进丢帧）、v2.27.1-beta / 140（W527 默认硬解，已撤下删除）；此前正式版 v2.26.0 / 131（布局三选一 + 镂空透明图标）；此前预发布 v2.26.7-beta / 138（历史版本回退）、v2.26.6-beta / 137（玻璃回退）、v2.26.3-beta / 134（液态玻璃光学层增强，已回退撤销）、v2.25.7-beta / 130、v2.26.1-beta / 132 与 v2.26.2-beta / 133 已撤下删除；再早 v2.25.6-beta / 129、v2.25.5-beta / 128、v2.25.4-beta / 127、v2.25.3-beta / 126、v2.25.2-beta / 125、v2.24.9-beta / 122；此前正式版 v2.25.1 / 124、v2.25.0 / 123、v2.24.1 / 114、v2.24.0 / 113、v2.23.0 / 112、v2.12.0 / 56 |
 | 上游项目 | `jiabenguiyin/hongguo-watch`（原作者 张の梦想，GPL-3.0）；独立化计划见 `docs/independence/README.md` |
 | 短剧屋更新群 | QQ 1139828358（本分支安装包只在此 + GitHub Releases 发布） |
 | 上游交流群 | QQ 1130845653（原作者维护，与短剧屋无关） |
@@ -192,6 +192,8 @@
 - **通透/雾面合一 + 推荐标签修复（2026-12-18 16:30，已发 2.27.5-beta）**：用户说明「通透和模糊结合为一个整体，通过滑块调节模糊程度来实现通透/模糊变化」，并要求修复视频中「推荐标签玻璃卡片切换后消失」。① 个性化页风格改回两档「原生 / 玻璃」（移除独立 `styleBlurChip`）；`SettingsStore.visualStyle` 将旧值 2（雾面）归一为 1，旧雾面未自定义模糊时 `personalBlurStrength` 兼容返回 1，实现无感迁移；② `LiquidGlassDrawable` 静态层改为按 `PersonalGlassMode.frostAmountFor(style, blurStrength)` 混合：0 = `drawLiquidStatic`（通透），1 = `drawFrostedStatic`（雾面），中间用 `saveLayerAlpha` 渐变叠加；`styleKey()` 加入模糊百分比，滑块拖动即重算静态层；`PersonalBackgroundLayer` scrim 随强度线性过渡；③ 滑块调到 >0% 时默认关闭实时流光（仍可手动打开）；拖动时调用 `applyGlassBlocks()` 实时刷新整页卡片材质与预览；④ 修复 `MainActivity.highlightHomeNav()`：玻璃风格下不再把导航标签写回原生金线/金字，选中用 `applyGlassAccentBlock(10f)` 保持玻璃胶囊、未选中用 `bg_nav_idle` + 前景柔化灰，切到榜单/分类再切回推荐不再掉玻璃；⑤ 单测 710 全过（7 skipped，0 失败）。APK 18,390,695 B、SHA `9adfcc1f…49ba9`，Release 487591626（prerelease=true，latest 仍 v2.27.0）。
 
 - **弹窗可读性修复（2026-12-18 16:40，已发 v2.27.6-beta）**：用户反馈「模糊后所有的弹窗都会看不清」（截图里公告弹窗透出底层设置页文字）。根因：弹窗走 `alphaBoost=100` 的加实逻辑，但 `LiquidGlassDrawable.drawFrostedStatic` 的磨砂底硬编码 alpha 0x66/0x52/0x6E（约 32–43%），完全没叠加 `alphaBoost`，模糊越高弹窗越透。修复：新增纯函数 `boostedAlpha(base, target, boost)`，`baseAlphas()`（通透）与 `drawFrostedStatic`（磨砂）都按 boost 从卡片值抬向弹窗目标（通透 0xEA/0xDA/0xE2，磨砂 0xE6/0xD8/0xE8，约 85–92% 不透明），磨砂顶部乳雾/高光按 boost 压低至 45% 以免冲淡白字对比度；注释同步更新。覆盖公告/确认/列表弹窗、历史筛选面板、图片查看弹窗；页面卡片 boost=0 观感不变。新增 `LiquidGlassAlphaTest` 3 条；全量 713 单测通过（7 skipped，0 失败）。APK 18,391,155 B、SHA `8c03faac…12c96b`，Release 487603345（prerelease=true，latest 仍 v2.27.0）。
+
+- **页面卡片可读性修复（2026-12-18 17:15，已发 v2.27.7-beta）**：用户截图反馈模糊后设置页、「关于短剧屋」等**页面分组卡片**仍透底、白字看不清（上一版只修了弹窗）。根因：页面卡片 `alphaBoost=0`，`drawFrostedStatic` 磨砂底只有 0x66/0x52/0x6E（约 32–43%）不透明，虚化照片的明暗仍整片透出。修复：新增纯函数 `frostedBoostFor(alphaBoost, blurAmount)`，页面卡片 boost 随模糊强度从 0 线性抬到 `FROST_READABILITY_BOOST=80`（弹窗传 100 取较大值保持原样）；100% 模糊时页面卡片磨砂底约 77–84% 不透明，顶部乳雾/高光按同一 boost 压低 55%，通透（0%）观感不变；`styleKey()` 已含模糊百分比，滑块拖动/重启按新 boost 重建静态层。新增 `LiquidGlassAlphaTest` 第 4 条（0% 不加实、100% 约 77–84%、弹窗恒 100、中间单调）；全量 714 单测通过（7 skipped，0 失败）。APK 18,391,319 B、SHA `c1cc19a1…de0d42`，Release 487640035（prerelease=true，latest 仍 v2.27.0）。
 
 ### 2.6 诊断与隐私（`docs/compatibility.md`）
 - 诊断 NDJSON 本机落盘 `filesDir/diagnostics.ndjson`（超限裁剪），仅用户确认后上传。
