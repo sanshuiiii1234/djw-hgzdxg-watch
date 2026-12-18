@@ -1274,8 +1274,24 @@ class MainActivity : WatchDisplayActivity() {
     private fun highlightHomeNav() {
         val muted = ContextCompat.getColor(this, R.color.text_secondary)
         val gold = ContextCompat.getColor(this, R.color.accent)
+        val glass = PersonalGlassMode.glassEnabled
         fun style(view: TextView, selected: Boolean) {
-            // 短剧屋：首页导航用「文字 + 底部金线」，不做实心色块
+            view.isSelected = selected
+            if (glass) {
+                // 玻璃风格下不能写回原生金线/金黄字：否则切走再切回「推荐」时
+                // 选中块会从玻璃胶囊变回金线（用户反馈「推荐的玻璃卡片切换之后就没了」）。
+                if (selected) {
+                    view.applyGlassAccentBlock(10f)
+                    view.setTextColor(GlassForeground.frostedColor(0xFFFFFFFF.toInt()))
+                } else {
+                    view.setBackgroundResource(R.drawable.bg_nav_idle)
+                    view.setTextColor(GlassForeground.frostedColor(0xFF9A9A9A.toInt()))
+                }
+                view.paint.isFakeBoldText = selected
+                view.invalidate()
+                return
+            }
+            // 短剧屋原生：首页导航用「文字 + 底部金线」，不做实心色块
             view.setTextColor(if (selected) gold else muted)
             view.setBackgroundResource(
                 if (selected) R.drawable.bg_nav_underline else R.drawable.bg_nav_idle,

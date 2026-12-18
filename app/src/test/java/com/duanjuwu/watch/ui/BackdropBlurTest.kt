@@ -56,6 +56,19 @@ class BackdropBlurTest {
     }
 
     @Test
+    fun unifiedGlassStyle_migratesLegacyBlurAndDrivesFrostByStrength() {
+        // 旧「雾面」风格值 2 迁移为玻璃风格 1
+        assertEquals(PersonalGlassMode.STYLE_GLASS, PersonalGlassMode.normalizeStyleFor(PersonalGlassMode.STYLE_BLUR))
+        assertEquals(PersonalGlassMode.STYLE_GLASS, PersonalGlassMode.normalizeStyleFor(PersonalGlassMode.STYLE_GLASS))
+        assertEquals(PersonalGlassMode.STYLE_ORIGINAL, PersonalGlassMode.normalizeStyleFor(PersonalGlassMode.STYLE_ORIGINAL))
+        // 卡片磨砂程度跟滑块强度走：0 = 通透，1 = 雾面，中间连续过渡
+        assertEquals(0f, PersonalGlassMode.frostAmountFor(PersonalGlassMode.STYLE_GLASS, 0f), 0f)
+        assertEquals(1f, PersonalGlassMode.frostAmountFor(PersonalGlassMode.STYLE_GLASS, 1f), 0f)
+        assertEquals(0.35f, PersonalGlassMode.frostAmountFor(PersonalGlassMode.STYLE_GLASS, 0.35f), 0.0001f)
+        assertEquals(0f, PersonalGlassMode.frostAmountFor(PersonalGlassMode.STYLE_ORIGINAL, 1f), 0f)
+    }
+
+    @Test
     fun blurArgb_uniformImageUnchanged() {
         val w = 9
         val h = 7

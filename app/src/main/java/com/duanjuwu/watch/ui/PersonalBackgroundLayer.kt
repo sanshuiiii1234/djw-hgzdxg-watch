@@ -163,8 +163,8 @@ object PersonalBackgroundLayer {
         }
 
         /**
-         * 照片 centerCrop + scrim 一次性合成，尺寸/风格不变就复用。
-         * 雾面风格（[PersonalGlassMode.STYLE_BLUR]）先走 [BackdropBlur] 预模糊再叠 scrim。
+         * 照片 centerCrop + scrim 一次性合成，尺寸/模糊强度不变就复用。
+         * 模糊强度 > 0 时先走 [BackdropBlur] 预模糊再叠 scrim；scrim 随强度从通透过渡到雾面。
          */
         private fun prerender(b: Rect, w: Int, h: Int): Bitmap {
             val bgStyle = PersonalGlassMode.style
@@ -197,10 +197,13 @@ object PersonalBackgroundLayer {
             // scrim：顶部更暗（状态栏/标题），底部略暗（底栏），中间最亮。
             // 玻璃风格下减轻遮罩，让照片更清晰、卡片更通透；雾面风格背景已柔化，
             // 中间再略轻一点让雾色透出，文字靠玻璃描边与卡片底保证可读。
-            val (topA, midA, botA) = when (bgStyle) {
-                PersonalGlassMode.STYLE_BLUR -> Triple(0x76, 0x28, 0x74)
-                PersonalGlassMode.STYLE_GLASS -> Triple(0x78, 0x2E, 0x70)
-                else -> Triple(0x9A, 0x4D, 0x8F)
+            val (topA, midA, botA) = if (!PersonalGlassMode.glassEnabledFor(bgStyle)) {
+                Triple(0x9A, 0x4D, 0x8F)
+            } else {
+                // 通透 scrim (0x78/0x2E/0x70) → 雾面 scrim (0x76/0x28/0x74) 随滑块线性过渡。
+                fun mix(clear: Int, frost: Int): Int =
+                    (clear + (frost - clear) * strength).roundToInt()
+                Triple(mix(0x78, 0x76), mix(0x2E, 0x28), mix(0x70, 0x74))
             }
             val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.FILL

@@ -61,8 +61,8 @@ class SettingsStore(private val context: Context) {
     /** 实时渲染开关（流光/漂移光斑逐帧），关闭时用静态玻璃。跟随「过渡效果」默认开。 */
     private val personalLiveGlassKey = booleanPreferencesKey("personal_live_glass")
     /**
-     * 全局视觉风格：0=原生（默认，无玻璃/无自定义背景）；1=全局通透玻璃（可自定义背景）；
-     * 2=全局雾面玻璃（预模糊背景 + 磨砂卡片）。
+     * 全局视觉风格：0=原生（默认，无玻璃/无自定义背景）；1=玻璃（可自定义背景，
+     * 背景模糊滑块在 0% 通透 ↔ 100% 雾面之间连续调节）；旧值 2（雾面）读取时迁移为 1。
      */
     private val visualStyleKey = intPreferencesKey("visual_style")
     /**
@@ -131,13 +131,22 @@ class SettingsStore(private val context: Context) {
     val personalLiveGlass: Flow<Boolean> = context.dataStore.data.map {
         it[personalLiveGlassKey] ?: true
     }
-    /** 全局视觉风格，默认 0=原生。0/1/2 见 [visualStyleKey] 注释。 */
+    /** 全局视觉风格，默认 0=原生。旧「雾面」值 2 迁移为 1（玻璃 + 100% 模糊见下方）。 */
     val visualStyle: Flow<Int> = context.dataStore.data.map {
-        (it[visualStyleKey] ?: 0).coerceIn(0, 2)
+        val raw = (it[visualStyleKey] ?: 0).coerceIn(0, 2)
+        if (raw == 2) 1 else raw
     }
-    /** 背景模糊强度原始存储值；负数表示未自定义（由风格默认决定）。 */
+    /**
+     * 背景模糊强度原始存储值；负数表示未自定义（玻璃默认 0% 通透）。
+     * 旧「雾面」风格（visual_style=2）且未自定义模糊时兼容为 1（满强度），保持旧观感。
+     */
     val personalBlurStrength: Flow<Float> = context.dataStore.data.map {
-        it[personalBlurStrengthKey] ?: com.duanjuwu.watch.ui.PersonalGlassMode.BLUR_UNSET
+        val saved = it[personalBlurStrengthKey]
+        when {
+            saved != null -> saved.coerceIn(0f, 1f)
+            (it[visualStyleKey] ?: 0) == 2 -> 1f
+            else -> com.duanjuwu.watch.ui.PersonalGlassMode.BLUR_UNSET
+        }
     }
     /** 默认 480；可选 720 / 1080（手动高清，低配表可能发热/卡顿）。 */
     val maxQuality: Flow<Int> = context.dataStore.data.map {
@@ -241,7 +250,8 @@ class SettingsStore(private val context: Context) {
 
     /** 设置全局视觉风格（0 原生 / 1 透明玻璃 / 2 高斯模糊毛玻璃）。 */
     suspend fun setVisualStyle(style: Int) {
-        context.dataStore.edit { it[visualStyleKey] = style.coerceIn(0, 2) }
+        val normalized = if (style == 2) 1 else style.coerceIn(0, 2)
+        context.dataStore.edit { it[visualStyleKey] = normalized }
     }
 
     suspend fun setLibraryLayoutStyle(style: LibraryLayoutStyle) {

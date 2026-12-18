@@ -21,6 +21,7 @@ import com.duanjuwu.watch.R
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
@@ -160,13 +161,31 @@ class LiquidGlassDrawable(
         canvas.translate(-left, -top)
         buildPaint.alpha = 255
         rimPaint.alpha = 255
-        if (PersonalGlassMode.blurEnabled) {
-            drawFrostedStatic(canvas)
-        } else {
-            drawLiquidStatic(canvas)
-        }
+        drawBlendedStatic(canvas)
         staticLayer = bitmap
     }
+
+    /**
+     * 按当前模糊强度绘制静态层：0 = 通透玻璃，1 = 雾面磨砂，中间在两张静态层之间渐变。
+     * 这样只用滑块就能从通透连续过渡到雾面，不需要两档独立风格。
+     */
+    private fun drawBlendedStatic(canvas: Canvas) {
+        val amount = materialBlurAmount()
+        when {
+            amount <= 0.001f -> drawLiquidStatic(canvas)
+            amount >= 0.999f -> drawFrostedStatic(canvas)
+            else -> {
+                drawLiquidStatic(canvas)
+                val layerAlpha = (amount * 255f).roundToInt().coerceIn(1, 255)
+                val save = canvas.saveLayerAlpha(left, top, left + w, top + h, layerAlpha)
+                drawFrostedStatic(canvas)
+                canvas.restoreToCount(save)
+            }
+        }
+    }
+
+    private fun materialBlurAmount(): Float =
+        PersonalGlassMode.frostAmountFor(PersonalGlassMode.style, PersonalGlassMode.blurStrength)
 
     /**
      * 通透风格静态层：深色半透底 + 顶部柔光 + 斜向描边。
@@ -272,7 +291,11 @@ class LiquidGlassDrawable(
         canvas.drawPath(rimPath, rimPaint)
     }
 
-    private fun styleKey(): Int = PersonalGlassMode.style
+    /** 静态层缓存键：风格 + 模糊强度百分比（滑块变化时触发重算一次）。 */
+    private fun styleKey(): Int {
+        val percent = (materialBlurAmount() * 100f).roundToInt().coerceIn(0, 100)
+        return PersonalGlassMode.style.coerceIn(0, 2) * 101 + percent
+    }
 
     /**
      * 通透玻璃底色三段 alpha（上 / 中 / 下），已叠加 [alphaBoost]。
@@ -342,37 +365,22 @@ class LiquidGlassDrawable(
 
     /** 超大卡片不缓存静态层时的逐帧兜底（仅底 + 柔光 + 描边）。 */
     private fun drawStaticFallback(canvas: Canvas) {
+        val amount = materialBlurAmount()
         buildPaint.alpha = alphaValue
         rimPaint.alpha = alphaValue
-        if (PersonalGlassMode.blurEnabled) {
-            drawFrostedStatic(canvas)
-            buildPaint.alpha = 255
-            rimPaint.alpha = 255
-            return
+        when {
+            amount <= 0.001f -> drawLiquidStatic(canvas)
+            amount >= 0.999f -> drawFrostedStatic(canvas)
+            else -> {
+                drawLiquidStatic(canvas)
+                buildPaint.alpha = 255
+                rimPaint.alpha = 255
+                val layerAlpha = (alphaValue * amount).roundToInt().coerceIn(1, 255)
+                val save = canvas.saveLayerAlpha(left, top, left + w, top + h, layerAlpha)
+                drawFrostedStatic(canvas)
+                canvas.restoreToCount(save)
+            }
         }
-        val (baseTop, baseMid, baseBot) = baseAlphas()
-        buildPaint.shader = LinearGradient(
-            0f, top, 0f, top + h,
-            intArrayOf(
-                Color.argb(baseTop, 0x24, 0x25, 0x29),
-                Color.argb(baseMid, 0x18, 0x19, 0x1C),
-                Color.argb(baseBot, 0x10, 0x10, 0x12),
-            ),
-            floatArrayOf(0f, 0.45f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawPath(path, buildPaint)
-        rimPaint.shader = LinearGradient(
-            left, top, left + w, top + h,
-            intArrayOf(
-                Color.argb(0x8C, 0xFF, 0xFF, 0xFF),
-                Color.argb(0x1A, 0xFF, 0xFF, 0xFF),
-                Color.argb(0x38, 0xFF, 0xFF, 0xFF),
-            ),
-            floatArrayOf(0f, 0.5f, 1f),
-            Shader.TileMode.CLAMP,
-        )
-        canvas.drawPath(rimPath, rimPaint)
         buildPaint.alpha = 255
         rimPaint.alpha = 255
     }

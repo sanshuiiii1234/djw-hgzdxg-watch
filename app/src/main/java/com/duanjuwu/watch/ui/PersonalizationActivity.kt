@@ -39,7 +39,6 @@ class PersonalizationActivity : WatchDisplayActivity() {
         listOf(
             binding.styleOriginalChip,
             binding.styleGlassChip,
-            binding.styleBlurChip,
             binding.layoutWaterfallChip,
             binding.layoutGridChip,
             binding.layoutListChip,
@@ -55,9 +54,9 @@ class PersonalizationActivity : WatchDisplayActivity() {
     private var glassFg = true
     private var liveGlass = true
     private var visualStyle = PersonalGlassMode.STYLE_ORIGINAL
-    /** 当前生效的背景模糊强度 0..1（通透默认 0，雾面默认 1，可被滑块覆盖）。 */
+    /** 当前生效的背景模糊强度 0..1（0 通透、1 雾面，由滑块决定）。 */
     private var blurStrength = 0f
-    /** 原始存储值：<0 表示未自定义，随风格取默认。 */
+    /** 原始存储值：<0 表示未自定义（默认通透 0%）。 */
     private var blurSavedRaw = PersonalGlassMode.BLUR_UNSET
     /** 当前已解码的照片，始终保留（含原生风格期间），切风格/返回时直接复用，避免重复解码。 */
     private var currentBitmap: Bitmap? = null
@@ -84,7 +83,6 @@ class PersonalizationActivity : WatchDisplayActivity() {
 
         binding.styleOriginalChip.setOnClickListener { chooseStyle(PersonalGlassMode.STYLE_ORIGINAL) }
         binding.styleGlassChip.setOnClickListener { chooseStyle(PersonalGlassMode.STYLE_GLASS) }
-        binding.styleBlurChip.setOnClickListener { chooseStyle(PersonalGlassMode.STYLE_BLUR) }
         binding.layoutWaterfallChip.setOnClickListener { chooseLayout(LibraryLayoutStyle.WATERFALL) }
         binding.layoutGridChip.setOnClickListener { chooseLayout(LibraryLayoutStyle.GRID) }
         binding.layoutListChip.setOnClickListener { chooseLayout(LibraryLayoutStyle.LIST) }
@@ -95,6 +93,7 @@ class PersonalizationActivity : WatchDisplayActivity() {
         }
         binding.liveGlassSwitch.setOnCheckedChangeListener { _, checked ->
             liveGlass = checked
+            PersonalGlassMode.liveEnabled = checked
         }
         binding.blurSlider.max = 100
         binding.blurSlider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
@@ -106,7 +105,10 @@ class PersonalizationActivity : WatchDisplayActivity() {
             override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
 
             override fun onStopTrackingTouch(seekBar: SeekBar?) {
-                lifecycleScope.launch { settings.setPersonalBlurStrength(blurStrength) }
+                lifecycleScope.launch {
+                    settings.setPersonalBlurStrength(blurStrength)
+                    settings.setPersonalLiveGlass(liveGlass)
+                }
             }
         })
 
@@ -150,31 +152,22 @@ class PersonalizationActivity : WatchDisplayActivity() {
         )
     }
 
-    /** 三档风格切换：原生不显示照片；通透/雾面可自定义背景（雾面多一层磨砂材质）。 */
+    /** 两档风格切换：原生不显示照片；玻璃风格由下方模糊滑块在通透↔雾面间连续调节。 */
     private fun chooseStyle(style: Int) {
-        visualStyle = style
-        PersonalGlassMode.style = style
-        // 未自定义模糊时跟随风格默认：通透 0%（保持原观感）、雾面 100%（强虚化）。
+        val normalized = PersonalGlassMode.normalizeStyleFor(style)
+        visualStyle = normalized
+        PersonalGlassMode.style = normalized
+        // 未自定义模糊时用默认 0%（通透原观感）；旧雾面迁移数据已在读取时解析为 1（保存为自定义）。
         if (blurSavedRaw < 0f) {
-            blurStrength = PersonalGlassMode.resolveBlurStrength(PersonalGlassMode.BLUR_UNSET, style)
+            blurStrength = PersonalGlassMode.resolveBlurStrength(PersonalGlassMode.BLUR_UNSET, normalized)
             binding.blurSlider.progress = (blurStrength * 100f).roundToInt()
             updateBlurValue()
         }
         PersonalGlassMode.blurStrength = blurStrength
-        // 用户要求：选择「雾面」默认关闭实时流光（仍可手动再打开）。
-        val turnOffLive = style == PersonalGlassMode.STYLE_BLUR
-        if (turnOffLive) {
-            liveGlass = false
-            PersonalGlassMode.liveEnabled = false
-            if (binding.liveGlassSwitch.isChecked) binding.liveGlassSwitch.isChecked = false
-        }
-        lifecycleScope.launch {
-            settings.setVisualStyle(style)
-            if (turnOffLive) settings.setPersonalLiveGlass(false)
-        }
+        lifecycleScope.launch { settings.setVisualStyle(normalized) }
         // 同步写缓存：切风格立即生效，且带上已持有的照片，无需回读。
         PersonalLookCache.update(
-            style = style,
+            style = normalized,
             path = currentPath,
             glassForeground = glassFg,
             live = liveGlass,
@@ -194,13 +187,12 @@ class PersonalizationActivity : WatchDisplayActivity() {
     /** 高亮当前风格芯片，并更新风格说明文案。 */
     private fun renderStyleChips() {
         markChip(binding.styleOriginalChip, visualStyle == PersonalGlassMode.STYLE_ORIGINAL)
-        markChip(binding.styleGlassChip, visualStyle == PersonalGlassMode.STYLE_GLASS)
-        markChip(binding.styleBlurChip, visualStyle == PersonalGlassMode.STYLE_BLUR)
+        markChip(binding.styleGlassChip, visualStyle != PersonalGlassMode.STYLE_ORIGINAL)
         binding.styleHint.text = getString(
-            when (visualStyle) {
-                PersonalGlassMode.STYLE_GLASS -> R.string.visual_style_glass_hint
-                PersonalGlassMode.STYLE_BLUR -> R.string.visual_style_blur_hint
-                else -> R.string.visual_style_original_hint
+            if (visualStyle == PersonalGlassMode.STYLE_ORIGINAL) {
+                R.string.visual_style_original_hint
+            } else {
+                R.string.visual_style_glass_hint
             },
         )
     }
@@ -249,14 +241,22 @@ class PersonalizationActivity : WatchDisplayActivity() {
         )
     }
 
-    /** 滑块进度（0..100）→ 全局强度，实时刷新本页背景与预览。 */
+    /** 滑块进度（0..100）→ 全局强度，实时刷新本页背景、卡片材质与预览。 */
     private fun applyBlurProgress(progress: Int) {
         val value = progress.coerceIn(0, 100) / 100f
+        // 用户要求：进入模糊（>0%）默认关闭实时流光，仍可手动再打开。
+        if (value > 0.001f && liveGlass) {
+            liveGlass = false
+            PersonalGlassMode.liveEnabled = false
+            if (binding.liveGlassSwitch.isChecked) binding.liveGlassSwitch.isChecked = false
+        }
         blurSavedRaw = value
         blurStrength = value
         PersonalGlassMode.blurStrength = value
         updateBlurValue()
         PersonalBackgroundLayer.install(this, currentBitmap)
+        // 卡片材质跟随强度从通透渐变到雾面：重挂一次玻璃（幂等，仅失效重绘静态层）。
+        applyGlassBlocks()
         PersonalLookCache.update(
             style = visualStyle,
             path = currentPath,

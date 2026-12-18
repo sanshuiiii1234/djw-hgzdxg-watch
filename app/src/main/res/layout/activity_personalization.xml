@@ -61,7 +61,7 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-            <!-- 三档视觉风格 -->
+            <!-- 两档视觉风格：原生 / 玻璃（滑块调节通透 ↔ 雾面） -->
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -110,20 +110,6 @@
                         android:textColor="@color/chip_text"
                         android:textSize="@dimen/watch_meta" />
 
-                    <TextView
-                        android:id="@+id/styleBlurChip"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="6dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_quality_chip"
-                        android:focusable="true"
-                        android:gravity="center"
-                        android:minHeight="@dimen/watch_control_h"
-                        android:text="@string/visual_style_blur"
-                        android:textColor="@color/chip_text"
-                        android:textSize="@dimen/watch_meta" />
-
                 </LinearLayout>
 
                 <TextView
@@ -135,7 +121,7 @@
                     android:textColor="@color/text_secondary"
                     android:textSize="@dimen/watch_meta" />
 
-                <!-- 背景模糊强度：通透 / 雾面共用，可自行调节 -->
+                <!-- 模糊滑块：0% 通透 ↔ 100% 雾面（背景模糊与卡片磨砂同步变化） -->
                 <LinearLayout
                     android:id="@+id/blurBlock"
                     android:layout_width="match_parent"
