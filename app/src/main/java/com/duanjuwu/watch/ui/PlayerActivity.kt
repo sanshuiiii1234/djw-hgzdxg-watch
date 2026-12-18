@@ -3745,6 +3745,15 @@ class PlayerActivity : WatchDisplayActivity() {
             PlayerDiagLog.w("failover cap reached ($playbackFailoverAttempts) reason=$reason")
             return false
         }
+        // 硬解失败：先同档同流切软解重试（保住 480p），再走阶梯降档切流
+        if (WatchDecodePolicy.shouldRetryDecodeBeforeFailover(
+                reason = reason,
+                softDecode = softDecodePreferred,
+                recoveryStage = blackScreenRecoveryStage,
+            )
+        ) {
+            if (tryDecodeRecovery(stream, positionMs, reason)) return true
+        }
         val currentKey = activeStreamKey
             ?: StreamFailover.key(stream.quality, stream.codec, stream.url)
         // currentQuality 已与用户设置同步；切流不改写 DataStore

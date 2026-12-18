@@ -34,6 +34,23 @@ object WatchDecodePolicy {
     /** 软解连续播放多久后，若再遇久卡才允许会话内降一档（毫秒）。 */
     const val SOFT_LAG_STEP_DOWN_AFTER_MS = 3 * 60_000L
 
+    /** 展锐 W527 穿戴平台标识（model / board / hardware / device / product / SOC_MODEL 任一命中）。 */
+    private const val W527_MARKER = "w527"
+
+    /** 仍需 fragile 兜底的老展锐（含展讯）平台关键字。 */
+    private val FRAGILE_SOC_MARKERS = listOf(
+        "unisoc",
+        "spreadtrum",
+        "sprd",
+        "ums",
+        "uws", // CD12 Max / UWS6152（paste kzty6）
+        "sc98",
+        "sc77",
+        "sp7731",
+        "sp9832",
+        "cd12",
+    )
+
     enum class VideoCodecMode {
         /** 系统默认顺序 */
         Default,
@@ -46,6 +63,8 @@ object WatchDecodePolicy {
     }
 
     fun shouldPreferSoftwareDecode(context: Context): Boolean {
+        // 展锐 W527：12nm A75+A55，硬解可用，不进手表/低内存软解兜底（否则仍会被 isWatchLike 截住）
+        if (unisocWearTier() == UnisocWearTier.W527) return false
         if (isWatchLike(context)) return true
         if (isFragileSoc()) return true
         val mem = memoryClassMb(context)
@@ -179,29 +198,73 @@ object WatchDecodePolicy {
     fun preferLightIjkSoftLoad(context: Context, softDecode: Boolean): Boolean =
         softDecode && (isFragileSoc() || shouldPreferSoftwareDecode(context))
 
+    /**
+     * 展锐（Unisoc）穿戴平台分档：
+     * - [W527]：12nm、1×A75 2.0GHz + 3×A55 1.8GHz、IMG8300，支持 1080P30 H.264/H.265 硬解
+     *   → 性能足够，不按 fragile 兜底，默认硬解 + AVC 优先；
+     * - [FRAGILE]：W377E / 8541E / UWS6152 / CD12 等老展锐穿戴平台
+     *   → 继续软解 + 轻量丢帧的「硬扛」策略；
+     * - [OTHER]：非展锐平台，走默认策略。
+     */
+    enum class UnisocWearTier { W527, FRAGILE, OTHER }
+
+    fun unisocWearTier(
+        manufacturer: String = Build.MANUFACTURER.orEmpty(),
+        brand: String = Build.BRAND.orEmpty(),
+        hardware: String = Build.HARDWARE.orEmpty(),
+        board: String = Build.BOARD.orEmpty(),
+        model: String = Build.MODEL.orEmpty(),
+        device: String = Build.DEVICE.orEmpty(),
+        product: String = Build.PRODUCT.orEmpty(),
+        socModel: String = socModelOrEmpty(),
+    ): UnisocWearTier {
+        val id = listOf(manufacturer, brand, hardware, board, model, device, product, socModel)
+            .joinToString(" ")
+            .lowercase(Locale.US)
+        // 先判 W527 豁免：同机 manufacturer/brand/hardware 往往仍带 unisoc/sprd/ums，
+        // 只删列表里的 "w527" 会被下方的展锐通用关键字再次命中。
+        if (W527_MARKER in id) return UnisocWearTier.W527
+        return if (FRAGILE_SOC_MARKERS.any { it in id }) {
+            UnisocWearTier.FRAGILE
+        } else {
+            UnisocWearTier.OTHER
+        }
+    }
+
     fun isFragileSoc(
         manufacturer: String = Build.MANUFACTURER.orEmpty(),
         brand: String = Build.BRAND.orEmpty(),
         hardware: String = Build.HARDWARE.orEmpty(),
         board: String = Build.BOARD.orEmpty(),
         model: String = Build.MODEL.orEmpty(),
+        device: String = Build.DEVICE.orEmpty(),
+        product: String = Build.PRODUCT.orEmpty(),
+        socModel: String = socModelOrEmpty(),
+    ): Boolean =
+        unisocWearTier(
+            manufacturer, brand, hardware, board, model, device, product, socModel,
+        ) == UnisocWearTier.FRAGILE
+
+    /**
+     * 硬解失败（解码错误 / 首帧超时 / 解码器为空）时：先在同清晰度、同流上切软解重试，
+     * 再考虑走清晰度阶梯降档切流。避免像 W527 这样本可硬解的设备一次失败就被切到 360p。
+     */
+    fun shouldRetryDecodeBeforeFailover(
+        reason: String,
+        softDecode: Boolean,
+        recoveryStage: Int,
     ): Boolean {
-        val id = listOf(manufacturer, brand, hardware, board, model)
-            .joinToString(" ")
-            .lowercase(Locale.US)
-        return listOf(
-            "unisoc",
-            "spreadtrum",
-            "sprd",
-            "w527",
-            "ums",
-            "uws", // CD12 Max / UWS6152（paste kzty6）
-            "sc98",
-            "sc77",
-            "sp7731",
-            "sp9832",
-            "cd12",
-        ).any { it in id }
+        if (softDecode) return false
+        if (recoveryStage > 0) return false
+        return reason == "decode_error" ||
+            reason == "first_frame_timeout" ||
+            reason == "null_video_decoder"
+    }
+
+    private fun socModelOrEmpty(): String {
+        if (Build.VERSION.SDK_INT < 31) return ""
+        @Suppress("NewApi")
+        return Build.SOC_MODEL.orEmpty()
     }
 
     fun isWatchLike(context: Context): Boolean {
@@ -339,6 +402,7 @@ object WatchDecodePolicy {
             "release" to Build.VERSION.RELEASE.orEmpty(),
             "screen" to "${metrics.widthPixels}x${metrics.heightPixels}",
             "watchLike" to isWatchLike(context).toString(),
+            "unisocWearTier" to unisocWearTier().name,
             "fragileSoc" to isFragileSoc().toString(),
             "preferSoftDefault" to shouldPreferSoftwareDecode(context).toString(),
             "memClassMb" to memoryClassMb(context).toString(),

@@ -180,7 +180,7 @@ class StreamLadderTest {
                 manufacturer = "Unisoc",
                 brand = "spreadtrum",
                 hardware = "ums512",
-                board = "w527",
+                board = "ums512_1h10",
                 model = "CD12 Max",
             ),
         )

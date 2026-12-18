@@ -50,14 +50,25 @@ class WatchDecodePolicyTest {
     }
 
     @Test
-    fun fragileSocIncludesUnisocAndCd12() {
-        assertTrue(
+    fun fragileSocIncludesLegacyUnisocAndCd12() {
+        // W527 是展锐 12nm 穿戴平台：不进 fragile（即便 manufacturer/brand/hardware 仍含展锐关键字）
+        assertFalse(
             WatchDecodePolicy.isFragileSoc(
                 manufacturer = "Unisoc",
                 brand = "sprd",
                 hardware = "ums512",
                 board = "ums512_1h10",
                 model = "W527",
+            ),
+        )
+        // 老展锐穿戴 W377E / 8541E 仍 fragile
+        assertTrue(
+            WatchDecodePolicy.isFragileSoc(
+                manufacturer = "Unisoc",
+                brand = "sprd",
+                hardware = "ums512",
+                board = "ums512_1h10",
+                model = "W377E",
             ),
         )
         assertTrue(
@@ -86,6 +97,100 @@ class WatchDecodePolicyTest {
                 hardware = "tensor",
                 board = "shiba",
                 model = "Pixel 8",
+            ),
+        )
+    }
+
+    @Test
+    fun unisocWearTierSeparatesW527FromLegacy() {
+        org.junit.Assert.assertEquals(
+            WatchDecodePolicy.UnisocWearTier.W527,
+            WatchDecodePolicy.unisocWearTier(
+                manufacturer = "Unisoc",
+                brand = "sprd",
+                hardware = "ums512",
+                board = "ums512_1h10",
+                model = "W527",
+            ),
+        )
+        // 型号不叫 W527 的机型：SOC_MODEL / board 任一命中也要豁免
+        org.junit.Assert.assertEquals(
+            WatchDecodePolicy.UnisocWearTier.W527,
+            WatchDecodePolicy.unisocWearTier(
+                manufacturer = "Unisoc",
+                brand = "sprd",
+                hardware = "ums512",
+                board = "ums512_1h10",
+                model = "R5",
+                socModel = "W527",
+            ),
+        )
+        org.junit.Assert.assertEquals(
+            WatchDecodePolicy.UnisocWearTier.FRAGILE,
+            WatchDecodePolicy.unisocWearTier(
+                manufacturer = "Unisoc",
+                brand = "sprd",
+                hardware = "ums512",
+                board = "ums512_1h10",
+                model = "CD12 Max",
+            ),
+        )
+        org.junit.Assert.assertEquals(
+            WatchDecodePolicy.UnisocWearTier.OTHER,
+            WatchDecodePolicy.unisocWearTier(
+                manufacturer = "Google",
+                brand = "google",
+                hardware = "ranchu",
+                board = "goldfish",
+                model = "sdk_gphone64_arm64",
+            ),
+        )
+    }
+
+    @Test
+    fun hardwareDecodeFailureRetriesSoftBeforeQualityDrop() {
+        assertTrue(
+            WatchDecodePolicy.shouldRetryDecodeBeforeFailover(
+                reason = "decode_error",
+                softDecode = false,
+                recoveryStage = 0,
+            ),
+        )
+        assertTrue(
+            WatchDecodePolicy.shouldRetryDecodeBeforeFailover(
+                reason = "first_frame_timeout",
+                softDecode = false,
+                recoveryStage = 0,
+            ),
+        )
+        assertTrue(
+            WatchDecodePolicy.shouldRetryDecodeBeforeFailover(
+                reason = "null_video_decoder",
+                softDecode = false,
+                recoveryStage = 0,
+            ),
+        )
+        // 已在软解 / 已回过一次软解 → 不再拦截，交回阶梯切流
+        assertFalse(
+            WatchDecodePolicy.shouldRetryDecodeBeforeFailover(
+                reason = "decode_error",
+                softDecode = true,
+                recoveryStage = 0,
+            ),
+        )
+        assertFalse(
+            WatchDecodePolicy.shouldRetryDecodeBeforeFailover(
+                reason = "decode_error",
+                softDecode = false,
+                recoveryStage = 1,
+            ),
+        )
+        // 网络类失败不切软解
+        assertFalse(
+            WatchDecodePolicy.shouldRetryDecodeBeforeFailover(
+                reason = "http_or_io_error",
+                softDecode = false,
+                recoveryStage = 0,
             ),
         )
     }
