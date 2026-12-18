@@ -14,8 +14,8 @@ import java.util.Locale
 
 /**
  * 手表 / 展讯·联发低配 SoC 上的解码策略：
- * - 按设备能力分三档（[PlaybackTier]）：HIGH（已验证可硬解）/ MID（未知，先硬解快速回退）/
- *   FRAGILE（精确硬件指纹命中的已验证问题平台，软解兜底）
+ * - 按设备能力分档（[PlaybackTier]）：HIGH（已验证可硬解）/ MID（未知，先硬解快速回退）/
+ *   SOFT（硬解不可靠但 CPU 足够，默认软解且不激进丢帧）/ FRAGILE（精确硬件指纹命中的已验证问题平台，软解+轻量丢帧兜底）
  * - 「手表形态」不再一票判软解：只影响首帧超时与默认清晰度上限，避免强芯片手表被误伤
  * - 黑屏二段回退：仅保留软件 MediaCodec（排除硬解）
  * - 清晰度选择侧再强偏 AVC，避免 HEVC 硬解黑屏
@@ -36,9 +36,18 @@ object WatchDecodePolicy {
     /** 软解连续播放多久后，若再遇久卡才允许会话内降一档（毫秒）。 */
     const val SOFT_LAG_STEP_DOWN_AFTER_MS = 3 * 60_000L
 
-    /** 已验证可硬解的高性能平台标识（model / board / hardware / device / product / SOC_MODEL 任一命中）。 */
-    private val HIGH_TIER_MARKERS = listOf(
-        "w527", // 展锐 12nm 穿戴：1×A75 2.0GHz + 3×A55 1.8GHz，1080P30 H.264/H.265 硬解
+    /** 已验证可硬解的高性能平台标识（当前暂无实测通过的型号，保留以便后续按实测加入）。 */
+    private val HIGH_TIER_MARKERS = emptyList<String>()
+
+    /**
+     * W527 家族：CPU 足够（A75+A55）但真机硬解不可靠（CD56 Max 实测 Media3 硬解无首帧 →
+     * 弹「画面异常，正在切换兼容解码…」）。因此默认软解，但不开启 skip_frame=8 等激进丢帧，
+     * 只保留 IJK 普通 framedrop=4。
+     */
+    private val SOFT_TIER_MARKERS = listOf(
+        "w527", // 展锐 12nm 穿戴平台名
+        "cd56", // 超戴 CD56 Max 等 W527 机型（Build 字段不含 w527 字样时靠型号兜底）
+        "cd55", // 超戴 CD55 Max（同 W527 平台）
     )
 
     /**
@@ -72,6 +81,7 @@ object WatchDecodePolicy {
      * 默认是否优先软解。
      *
      * - [PlaybackTier.HIGH]：否（已验证硬解可用，即使低内存/手表形态也不回软解）
+     * - [PlaybackTier.SOFT]：是（硬解不可靠但 CPU 足够，软解但不激进丢帧）
      * - [PlaybackTier.FRAGILE]：是（已验证问题平台，软解兜底）
      * - [PlaybackTier.MID]：仅低内存（memoryClass ≤ [LOW_MEM_CLASS_MB]）时软解
      *
@@ -82,16 +92,18 @@ object WatchDecodePolicy {
 
     fun shouldPreferSoftwareDecode(tier: PlaybackTier, memClassMb: Int): Boolean = when (tier) {
         PlaybackTier.HIGH -> false
+        PlaybackTier.SOFT -> true
         PlaybackTier.FRAGILE -> true
         PlaybackTier.MID -> memClassMb in 1..LOW_MEM_CLASS_MB
     }
 
-    /** 脆弱 SoC / 低内存：首帧超时更短，尽快切到 AVC + 更强软解；未知手表 4s 加速自愈。 */
+    /** 首帧超时：FRAGILE 更短尽快切 AVC；SOFT 软解留 4s；未知手表 4s 加速自愈。 */
     fun firstFrameTimeoutMs(context: Context): Long =
         firstFrameTimeoutMs(playbackTier(), isWatchLike(context))
 
     fun firstFrameTimeoutMs(tier: PlaybackTier, watchLike: Boolean): Long = when (tier) {
         PlaybackTier.FRAGILE -> 3_500L
+        PlaybackTier.SOFT -> 4_000L
         PlaybackTier.HIGH -> 5_000L
         PlaybackTier.MID -> if (watchLike) 4_000L else 5_000L
     }
@@ -214,7 +226,7 @@ object WatchDecodePolicy {
         effectiveMaxQuality: Int,
     ): Boolean = false
 
-    /** IJK 软解在脆弱 SoC / 低内存 MID 上减轻解码/缓冲压力（丢帧；不砍默认清晰度）。 */
+    /** IJK 软解在脆弱 SoC / 低内存 MID 上减轻解码/缓冲压力（丢帧；不砍默认清晰度）；SOFT/HIGH 不主动丢帧。 */
     fun preferLightIjkSoftLoad(context: Context, softDecode: Boolean): Boolean =
         preferLightIjkSoftLoad(playbackTier(), softDecode, memoryClassMb(context))
 
@@ -225,21 +237,23 @@ object WatchDecodePolicy {
     ): Boolean =
         softDecode && when (tier) {
             PlaybackTier.FRAGILE -> true
-            PlaybackTier.HIGH -> false
             PlaybackTier.MID -> memClassMb in 1..LOW_MEM_CLASS_MB
+            PlaybackTier.SOFT, PlaybackTier.HIGH -> false
         }
 
     /**
-     * 设备播放分档（替代原「展锐品牌词一刀切」）：
-     * - [HIGH]：已验证可硬解的高性能平台（如 W527，1080P30 H.264/H.265 硬解）
+     * 设备播放分档：
+     * - [HIGH]：已验证可硬解的高性能平台（当前暂无实测通过型号）
      *   → 默认硬解 + AVC 优先 + 不丢帧 + 首帧超时 5s
-     * - [MID]：未知/通用平台（含未收录的新展锐芯片、其他品牌）
+     * - [MID]：未知/通用平台（含未收录的新平台）
      *   → 默认硬解，失败先同档软解重试再降档（[shouldRetryDecodeBeforeFailover]）；
      *     仅低内存（≤192MB）落回软解；手表形态首帧超时 4s 加速自愈
+     * - [SOFT]：W527 家族（`w527` / `cd56` / `cd55`，如 CD56 Max）
+     *   → CPU 足够但真机硬解不可靠：默认 IJK 软解，**不开启 `skip_frame=8` 激进丢帧**（仅普通 `framedrop=4`）
      * - [FRAGILE]：精确硬件指纹命中的已验证问题平台（老展锐 W377E / 8541E / UWS6152 / CD12 等）
      *   → 继续软解 + 轻量丢帧的「硬扛」策略
      */
-    enum class PlaybackTier { HIGH, MID, FRAGILE }
+    enum class PlaybackTier { HIGH, MID, SOFT, FRAGILE }
 
     fun playbackTier(
         manufacturer: String = Build.MANUFACTURER.orEmpty(),
@@ -254,9 +268,9 @@ object WatchDecodePolicy {
         val id = listOf(manufacturer, brand, hardware, board, model, device, product, socModel)
             .joinToString(" ")
             .lowercase(Locale.US)
-        // 先判 HIGH 豁免：同机 manufacturer/brand/hardware 常仍含展锐/老平台字样，
-        // 只删 fragile 列表里的单个词会被通用平台指纹再次命中。
+        // 先判白名单：同机 manufacturer/brand/hardware 常仍含老平台字样，需先于 fragile 匹配。
         if (HIGH_TIER_MARKERS.any { it in id }) return PlaybackTier.HIGH
+        if (SOFT_TIER_MARKERS.any { it in id }) return PlaybackTier.SOFT
         return if (FRAGILE_SOC_MARKERS.any { it in id }) {
             PlaybackTier.FRAGILE
         } else {

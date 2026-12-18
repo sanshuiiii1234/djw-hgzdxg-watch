@@ -26,6 +26,16 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.27.2-beta",
+            date = "2026-12-18",
+            headline = "CD56 Max（W527）修复：默认软解且不激进丢帧，不再弹画面异常",
+            notes = listOf(
+                "修复 CD56 Max 等 W527 机型播放时弹「画面异常，正在切换兼容解码…」：W527 真机硬解不可靠，识别 w527 / cd56 / cd55 机型归入 SOFT 档，默认走软解",
+                "SOFT 档不再开启 skip_frame=8 激进丢帧（只保留 IJK 普通 framedrop=4）：W527 大核软解 480p 不再被主动丢非参考帧，播放更流畅",
+                "其余策略不变：未知新平台默认硬解、失败先同档软解保 480p；已确认问题平台仍走软解 + 轻量丢帧兜底；「通透」改名与「退出保留后台」分组调整沿用 2.27.1-beta；本版为 beta，不影响正式更新通道（releases/latest 仍 v2.27.0）",
+            ),
+        ),
+        AppRelease(
             versionName = "2.27.1-beta",
             date = "2026-12-18",
             headline = "W527 默认硬解 + 设备播放能力分档（手表不再一票判软解）",

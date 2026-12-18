@@ -102,10 +102,10 @@ class WatchDecodePolicyTest {
     }
 
     @Test
-    fun playbackTierSplitsHighMidFragile() {
-        // W527：已验证可硬解 → HIGH
+    fun playbackTierSplitsSoftMidFragile() {
+        // W527：真机硬解不可靠但 CPU 足够 → SOFT（默认软解、不激进丢帧）
         org.junit.Assert.assertEquals(
-            WatchDecodePolicy.PlaybackTier.HIGH,
+            WatchDecodePolicy.PlaybackTier.SOFT,
             WatchDecodePolicy.playbackTier(
                 manufacturer = "Unisoc",
                 brand = "sprd",
@@ -114,16 +114,37 @@ class WatchDecodePolicyTest {
                 model = "W527",
             ),
         )
-        // 型号不叫 W527 的机型：SOC_MODEL 命中也要归 HIGH
+        // 型号不叫 W527 的机型：SOC_MODEL 命中也要归 SOFT
         org.junit.Assert.assertEquals(
-            WatchDecodePolicy.PlaybackTier.HIGH,
+            WatchDecodePolicy.PlaybackTier.SOFT,
             WatchDecodePolicy.playbackTier(
                 manufacturer = "Unisoc",
                 brand = "sprd",
-                hardware = "ums512",
-                board = "ums512_1h10",
+                hardware = "future_hw_v1",
+                board = "future_board",
                 model = "R5",
                 socModel = "W527",
+            ),
+        )
+        // CD56 Max（实测机型，Build 字段不含 w527）靠型号归 SOFT
+        org.junit.Assert.assertEquals(
+            WatchDecodePolicy.PlaybackTier.SOFT,
+            WatchDecodePolicy.playbackTier(
+                manufacturer = "sprd",
+                brand = "sprd",
+                hardware = "unknown_hw_v1",
+                board = "unknown_board",
+                model = "CD56 Max",
+            ),
+        )
+        org.junit.Assert.assertEquals(
+            WatchDecodePolicy.PlaybackTier.SOFT,
+            WatchDecodePolicy.playbackTier(
+                manufacturer = "sprd",
+                brand = "sprd",
+                hardware = "unknown_hw_v1",
+                board = "unknown_board",
+                model = "CD55Max",
             ),
         )
         // 精确硬件指纹命中（ums512 / uws6152）→ FRAGILE
@@ -172,11 +193,17 @@ class WatchDecodePolicyTest {
 
     @Test
     fun watchFormFactorNoLongerForcesSoftwareDecode() {
-        // 手表形态不再一票软解：仅 FRAGILE / 低内存 MID 才默认软解
+        // 手表形态不再一票软解：仅 SOFT / FRAGILE / 低内存 MID 才默认软解
         assertFalse(
             WatchDecodePolicy.shouldPreferSoftwareDecode(
                 WatchDecodePolicy.PlaybackTier.HIGH,
                 memClassMb = 192,
+            ),
+        )
+        assertTrue(
+            WatchDecodePolicy.shouldPreferSoftwareDecode(
+                WatchDecodePolicy.PlaybackTier.SOFT,
+                memClassMb = 512,
             ),
         )
         assertTrue(
@@ -210,6 +237,14 @@ class WatchDecodePolicyTest {
         assertFalse(
             WatchDecodePolicy.preferLightIjkSoftLoad(
                 WatchDecodePolicy.PlaybackTier.HIGH,
+                softDecode = true,
+                memClassMb = 192,
+            ),
+        )
+        // SOFT（W527 / CD56 Max）软解也不开 skip_frame=8 激进丢帧
+        assertFalse(
+            WatchDecodePolicy.preferLightIjkSoftLoad(
+                WatchDecodePolicy.PlaybackTier.SOFT,
                 softDecode = true,
                 memClassMb = 192,
             ),
@@ -249,6 +284,10 @@ class WatchDecodePolicyTest {
         org.junit.Assert.assertEquals(
             3_500L,
             WatchDecodePolicy.firstFrameTimeoutMs(WatchDecodePolicy.PlaybackTier.FRAGILE, watchLike = true),
+        )
+        org.junit.Assert.assertEquals(
+            4_000L,
+            WatchDecodePolicy.firstFrameTimeoutMs(WatchDecodePolicy.PlaybackTier.SOFT, watchLike = true),
         )
         org.junit.Assert.assertEquals(
             5_000L,
