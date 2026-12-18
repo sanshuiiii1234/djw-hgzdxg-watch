@@ -57,12 +57,9 @@ class DisplaySettingsActivity : WatchDisplayActivity() {
             current = current.copy(verticalPercent = it - 1)
         }
         binding.resetButton.setOnClickListener {
-            // 屏幕形状已归「设备与屏幕形状」板块管理，恢复默认时不动它
-            current = WatchDisplaySettings().copy(shape = current.shape)
+            // 屏幕形状归「设备与屏幕形状」、过渡效果归「显示与交互」分组管理，恢复默认时都不动它们
+            current = WatchDisplaySettings().copy(shape = current.shape, transitions = current.transitions)
             refreshControls()
-        }
-        binding.transitionsSwitch.setOnCheckedChangeListener { _, checked ->
-            current = current.copy(transitions = checked)
         }
         binding.keepAliveSwitch.setOnCheckedChangeListener { _, checked ->
             current = current.copy(keepAlive = checked)
@@ -112,7 +109,6 @@ class DisplaySettingsActivity : WatchDisplayActivity() {
         binding.textSlider.progress = (current.textPercent - WatchDisplaySettings.MIN_TEXT) / WatchDisplaySettings.SIZE_STEP
         binding.horizontalSlider.progress = current.horizontalPercent + 1
         binding.verticalSlider.progress = current.verticalPercent + 1
-        binding.transitionsSwitch.isChecked = current.transitions
         binding.keepAliveSwitch.isChecked = current.keepAlive
         binding.scaleValue.text = getString(R.string.display_scale_value, current.scalePercent)
         binding.textValue.text = getString(R.string.display_text_value, current.textPercent)

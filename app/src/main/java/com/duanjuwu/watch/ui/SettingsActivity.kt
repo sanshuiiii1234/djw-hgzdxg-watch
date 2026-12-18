@@ -139,6 +139,14 @@ class SettingsActivity : WatchDisplayActivity() {
         binding.displaySettingsButton.setOnClickListener {
             startActivity(Intent(this, DisplaySettingsActivity::class.java))
         }
+        // 过渡效果开关：从「字体与亮度」页挪到「显示与交互」分组直接可控。
+        // 读写同一份 WatchDisplaySettings，并同步全局 PageAnim 总开关，立即生效。
+        binding.transitionsSwitch.isChecked = WatchDisplaySettings.load(this).transitions
+        binding.transitionsSwitch.setOnCheckedChangeListener { _, checked ->
+            val updated = WatchDisplaySettings.load(this).copy(transitions = checked)
+            updated.save(this)
+            PageAnim.transitionsEnabled = checked
+        }
         binding.personalizationButton.attachPressFeedback()
         binding.personalizationButton.setOnClickListener {
             startActivity(Intent(this, PersonalizationActivity::class.java))

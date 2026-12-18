@@ -220,6 +220,18 @@
                         style="@style/Widget.HongguoWatch.SettingsArrow" />
                 </LinearLayout>
 
+                <LinearLayout style="@style/Widget.HongguoWatch.SettingsRow">
+
+                    <ImageView
+                        style="@style/Widget.HongguoWatch.SettingsIcon"
+                        android:src="@drawable/ic_aspect" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/transitionsSwitch"
+                        style="@style/Widget.HongguoWatch.SettingsSwitch"
+                        android:text="@string/display_transitions" />
+                </LinearLayout>
+
                 <LinearLayout
                     android:id="@+id/personalizationButton"
                     style="@style/Widget.HongguoWatch.SettingsAction">
