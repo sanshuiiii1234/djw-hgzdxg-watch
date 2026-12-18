@@ -710,6 +710,10 @@ class MainActivity : WatchDisplayActivity() {
                 showSearchDiscovery()
             }
             HomeNav.RECOMMEND, HomeNav.RANK, HomeNav.CATEGORY -> {
+                // 分类芯片还没拉到时 selectedCategoryId 仍是推荐页的 "recommend"，
+                // 此时恢复快照会命中推荐流快照，把推荐内容留在分类页（芯片随后高亮真人剧）。
+                // 分类页必须等题材就绪后再按真实分类恢复/加载。
+                val canRestoreSnapshot = HomeNavPolicy.canRestoreSnapshot(nav, categoriesReady)
                 selectedCategoryId = HomeNavPolicy.resolveSelectedCategoryId(
                     nav,
                     selectedCategoryId,
@@ -719,7 +723,7 @@ class MainActivity : WatchDisplayActivity() {
                 binding.emptyView.visibility = View.GONE
                 adapter.showResumeHint = false
                 // 有快照：直接恢复列表+滚动，禁止 clear + 整页重拉（体感「冻结/重新刷了」）
-                if (restoreHomeFeedMemoryIfPresent(forceReload = false)) {
+                if (canRestoreSnapshot && restoreHomeFeedMemoryIfPresent(forceReload = false)) {
                     applyListLoading(ListLoadingPolicy.Indicator.NONE)
                     ensureCategoryChipsIfNeeded()
                     return
@@ -733,7 +737,7 @@ class MainActivity : WatchDisplayActivity() {
                         loadHomeNavigation(token)
                     } catch (e: Exception) {
                         if (token != listGeneration || mode != Mode.HOME) return@launch
-                        if (adapter.itemCount > 0) {
+                        if (feedItems.isNotEmpty()) {
                             Toast.makeText(this@MainActivity, R.string.error_network, Toast.LENGTH_SHORT).show()
                         } else {
                             showHomeError(e)
@@ -843,7 +847,7 @@ class MainActivity : WatchDisplayActivity() {
                 if (e is CancellationException) throw e
                 if (token != listGeneration || mode != Mode.HOME) return@launch
                 // 已有缓存/旧内容时只 Toast，勿清空（含冷启动先画缓存后刷网失败）
-                if (adapter.itemCount > 0) {
+                if (feedItems.isNotEmpty()) {
                     if (hasWindowFocus()) {
                         Toast.makeText(this@MainActivity, R.string.error_network, Toast.LENGTH_SHORT).show()
                     }
@@ -868,7 +872,10 @@ class MainActivity : WatchDisplayActivity() {
     private suspend fun loadHomeNavigation(token: Int, forceCategories: Boolean = false) {
         // 推荐和榜单已有本地分类，只在题材页请求题材列表。
         if (homeNav == HomeNav.CATEGORY) {
-            ensureCategories(token, force = forceCategories)
+            val categoriesOk = ensureCategories(token, force = forceCategories)
+            if (!categoriesOk && HomeNavPolicy.genreCategories(categories).isEmpty()) {
+                throw IllegalStateException(getString(R.string.error_network))
+            }
         }
         if (token != listGeneration || mode != Mode.HOME) return
         selectedCategoryId = HomeNavPolicy.resolveSelectedCategoryId(homeNav, selectedCategoryId, categories)
@@ -904,6 +911,7 @@ class MainActivity : WatchDisplayActivity() {
     private fun ensureCategoryChipsIfNeeded() {
         if (homeNav != HomeNav.CATEGORY || categoriesReady) return
         val token = listGeneration
+        val previousCategoryId = selectedCategoryId
         lifecycleScope.launch {
             val ok = runCatching { ensureCategories(token) }.getOrDefault(false)
             if (!ok || token != listGeneration || mode != Mode.HOME || homeNav != HomeNav.CATEGORY) {
@@ -916,6 +924,23 @@ class MainActivity : WatchDisplayActivity() {
             )
             renderSubChips()
             highlightCategoryChips()
+            // 芯片就绪后选中的分类换成了真实题材：快照显示的是旧内容，必须重新加载该分类
+            if (selectedCategoryId != previousCategoryId) {
+                val reloadToken = beginListLoad(clearAdapter = true)
+                applyListLoading(ListLoadingPolicy.Indicator.CENTER)
+                launch reload@ {
+                    try {
+                        loadSelectedCategory(reloadToken)
+                    } catch (e: Exception) {
+                        if (reloadToken != listGeneration || mode != Mode.HOME) return@reload
+                        showHomeError(e)
+                    } finally {
+                        if (reloadToken == listGeneration) {
+                            applyListLoading(ListLoadingPolicy.Indicator.NONE)
+                        }
+                    }
+                }
+            }
         }
     }
 
@@ -1505,32 +1530,43 @@ class MainActivity : WatchDisplayActivity() {
     }
 
     private fun buildHomeRowsForRestore(mem: HomeFeedMemory): List<HomeRow> {
-        val cat = categories.firstOrNull { it.id == mem.categoryId }
-            ?: when (mem.nav) {
-                HomeNav.RANK -> HomeNavPolicy.rankCategories(categories).firstOrNull()
-                HomeNav.CATEGORY -> HomeNavPolicy.genreCategories(categories).firstOrNull()
-                else -> HomeCategory.recommend()
-            }
-            ?: HomeCategory.recommend()
-        val fresh = mem.feedItems
-        val rows = mutableListOf<HomeRow>()
-        if (cat.isRecommend) {
+        if (mem.nav == HomeNav.RECOMMEND) {
+            val fresh = mem.feedItems
+            val rows = mutableListOf<HomeRow>()
             val banners = HomeNavPolicy.bannerSeriesList(fresh)
             if (banners.isNotEmpty()) {
                 rows += HomeRow.Banner(banners, pageIndex = 0)
             }
             rows += HomeRow.Header(title = getString(R.string.section_for_you))
             rows += HomeNavPolicy.recommendListSeries(fresh).map { homeContentRow(it) }
-        } else {
-            rows += HomeRow.Header(
-                title = cat.label,
-                subtitle = if (cat.isRank) getString(R.string.rank_header_hint) else "",
-            )
-            rows += if (cat.isRank) {
-                fresh.mapIndexed { index, series -> homeContentRow(series, rank = index + 1) }
-            } else {
-                fresh.map { homeContentRow(it) }
+            return rows
+        }
+        val cat = categories.firstOrNull { it.id == mem.categoryId }
+            ?: when (mem.nav) {
+                HomeNav.RANK -> HomeNavPolicy.rankCategories(categories).firstOrNull()
+                HomeNav.CATEGORY -> HomeNavPolicy.genreCategories(categories).firstOrNull()
+                else -> null
             }
+        // 分类芯片尚未就绪时，不能把分类快照回退成推荐布局（会渲染 Banner + 为你推荐），
+        // 沿用快照里的分类标题与条目重建，等芯片补齐后再按真实分类刷新。
+        if (cat == null) {
+            if (mem.rows.isEmpty()) return mem.rows
+            val savedHeader = mem.rows.filterIsInstance<HomeRow.Header>().firstOrNull()
+            val rows = mutableListOf<HomeRow>()
+            if (savedHeader != null) rows += savedHeader
+            rows += mem.feedItems.map { homeContentRow(it) }
+            return rows
+        }
+        val fresh = mem.feedItems
+        val rows = mutableListOf<HomeRow>()
+        rows += HomeRow.Header(
+            title = cat.label,
+            subtitle = if (cat.isRank) getString(R.string.rank_header_hint) else "",
+        )
+        rows += if (cat.isRank) {
+            fresh.mapIndexed { index, series -> homeContentRow(series, rank = index + 1) }
+        } else {
+            fresh.map { homeContentRow(it) }
         }
         return rows
     }
@@ -1544,7 +1580,7 @@ class MainActivity : WatchDisplayActivity() {
                 HomeNav.CATEGORY -> HomeNavPolicy.genreCategories(categories).firstOrNull()
                 else -> HomeCategory.recommend()
             }
-            ?: HomeCategory.recommend()
+            ?: return
         selectedCategoryId = cat.id
         highlightCategoryChips()
         scrollSelectedChipIntoView()

@@ -409,7 +409,10 @@ class AppSourceClient(
                     ?: throw IllegalStateException("分类数据缺失")
                 val items = parseLandpageVideos(data)
                 val categories = if (withSelector) parseSelectorCategories(data) else emptyList()
-                if (items.isEmpty() && categories.isEmpty()) {
+                // 带题材/类型筛选时上游可能正常返回空列表（如「魔幻」暂无内容）：
+                // 这是「该分类暂时没有内容」，不是网络异常，不能抛错让页面提示网络异常。
+                val hasFilter = filters.values.any { it.isNotBlank() }
+                if (items.isEmpty() && categories.isEmpty() && !hasFilter) {
                     throw IllegalStateException("分类未返回内容")
                 }
                 val nextOffset = data.optInt("next_offset", offset + items.size)

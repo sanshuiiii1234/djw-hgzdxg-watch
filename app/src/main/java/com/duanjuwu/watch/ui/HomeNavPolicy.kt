@@ -40,6 +40,14 @@ object HomeNavPolicy {
     fun categoriesReady(all: List<HomeCategory>): Boolean = genreCategories(all).isNotEmpty()
 
     /**
+     * 切回顶栏时能否按当前 selectedCategoryId 恢复内存快照。
+     * 分类页题材未就绪时 selectedCategoryId 仍是推荐页的 recommend，
+     * 这时候恢复会命中推荐流快照并把推荐内容错留在分类页。
+     */
+    fun canRestoreSnapshot(nav: HomeNav, categoriesReady: Boolean): Boolean =
+        nav != HomeNav.CATEGORY || categoriesReady
+
+    /**
      * 合并一次分类刷新结果：
      * - 拉到题材分类 → 用新列表；
      * - 请求失败只返回推荐+榜单兜底 → 保留上一次成功的题材列表，避免分类芯片被清空；

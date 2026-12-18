@@ -83,6 +83,16 @@ class HomeNavPolicyTest {
     }
 
     @Test
+    fun categoryRestoreWaitsUntilGenresLoaded() {
+        // 冷启动题材未就绪：分类页不能按 recommend 恢复推荐快照
+        assertFalse(HomeNavPolicy.canRestoreSnapshot(HomeNav.CATEGORY, categoriesReady = false))
+        assertTrue(HomeNavPolicy.canRestoreSnapshot(HomeNav.CATEGORY, categoriesReady = true))
+        // 推荐/榜单不受影响
+        assertTrue(HomeNavPolicy.canRestoreSnapshot(HomeNav.RECOMMEND, categoriesReady = false))
+        assertTrue(HomeNavPolicy.canRestoreSnapshot(HomeNav.RANK, categoriesReady = false))
+    }
+
+    @Test
     fun failedCategoryRefreshKeepsPreviousGenresAndStaysReady() {
         val fallbackOnly = listOf(HomeCategory.recommend()) + HomeCategory.ranks()
         assertFalse(HomeNavPolicy.categoriesReady(fallbackOnly))
