@@ -18,6 +18,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import java.util.WeakHashMap
+import kotlin.math.roundToInt
 
 /**
  * 把个性化照片背景铺到 Activity 的 window，并在布局完成后给前景文字施加玻璃描边。
@@ -50,6 +51,7 @@ object PersonalBackgroundLayer {
             originalBackgrounds[content] = content.background
         }
         val existing = content.background as? PhotoBackdropDrawable
+        val blur = PersonalGlassMode.blurStrength.coerceIn(0f, 1f)
         if (bitmap == null) {
             content.background = originalBackgrounds[content]
         } else if (existing == null || existing.source !== bitmap ||
@@ -57,6 +59,10 @@ object PersonalBackgroundLayer {
         ) {
             // 风格（通透/雾面）变化时重建：既重算预渲染缓存，也借 setBackground 触发整层重绘。
             content.background = PhotoBackdropDrawable(bitmap, activity.resources.displayMetrics.density)
+        } else if (existing.blurAtCreate != blur) {
+            // 同一风格下拖动模糊滑块：保留 Drawable，仅标记强度并重绘（draw 内按 key 重算缓存）。
+            existing.blurAtCreate = blur
+            existing.invalidateSelf()
         }
 
         // 页面根布局自带不透明 @color/bg：有照片时置透明让照片透出来，无照片时还原。
@@ -127,6 +133,8 @@ object PersonalBackgroundLayer {
     private class PhotoBackdropDrawable(val source: Bitmap, private val density: Float) : Drawable() {
         /** 创建时所属的视觉风格，供 [install] 判断是否需要重建（风格切换必须重绘）。 */
         val styleAtCreate: Int = PersonalGlassMode.style
+        /** 绘制时记录的模糊强度，供 [install] 检测滑块变化并触发重绘。 */
+        var blurAtCreate: Float = PersonalGlassMode.blurStrength.coerceIn(0f, 1f)
         private val bitmapW = source.width
         private val bitmapH = source.height
         private var prerendered: Bitmap? = null
@@ -140,7 +148,10 @@ object PersonalBackgroundLayer {
             val w = b.width()
             val h = b.height()
             if (w <= 0 || h <= 0) return
-            val key = backdropKeyOf(w, h, PersonalGlassMode.style)
+            val key = backdropKeyOf(
+                w, h, PersonalGlassMode.style,
+                (PersonalGlassMode.blurStrength.coerceIn(0f, 1f) * 100f).roundToInt(),
+            )
             var layer = prerendered
             if (layer == null || layer.isRecycled || prerenderKey != key) {
                 layer = prerender(b, w, h)
@@ -157,11 +168,13 @@ object PersonalBackgroundLayer {
          */
         private fun prerender(b: Rect, w: Int, h: Int): Bitmap {
             val bgStyle = PersonalGlassMode.style
+            val strength = PersonalGlassMode.blurStrength.coerceIn(0f, 1f)
             val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(out)
-            if (bgStyle == PersonalGlassMode.STYLE_BLUR) {
+            if (PersonalGlassMode.hasBlurFor(bgStyle, strength)) {
                 // 缩小 → 三遍盒式模糊 → 放大铺满：整张背景只算这一次，随后缓存。
-                val blurred = BackdropBlur.blurPhoto(source, w, h, density)
+                // 通透与雾面共用这一个强度；雾面只是默认更糊且卡片为磨砂材质。
+                val blurred = BackdropBlur.blurPhoto(source, w, h, density, strength)
                 canvas.drawBitmap(
                     blurred,
                     null,
@@ -224,8 +237,8 @@ object PersonalBackgroundLayer {
      * 背景预渲染缓存 key：尺寸或视觉风格（原生/通透/雾面）任一变化都要重新合成。
      * 纯函数便于单测。
      */
-    internal fun backdropKeyOf(w: Int, h: Int, style: Int): Int =
-        (w * 31 + h) * 3 + style.coerceIn(0, 2)
+    internal fun backdropKeyOf(w: Int, h: Int, style: Int, blurPercent: Int = 0): Int =
+        ((w * 31 + h) * 3 + style.coerceIn(0, 2)) * 101 + blurPercent.coerceIn(0, 100)
 
     /**
      * 计算把 src 按 centerCrop 铺满 dst 的缩放与偏移，纯函数便于单测。

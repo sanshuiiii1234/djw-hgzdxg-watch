@@ -761,6 +761,8 @@ class PlayerActivity : WatchDisplayActivity() {
             return
         }
         PersonalGlassMode.style = snapshot.style
+        PersonalGlassMode.liveEnabled = snapshot.live
+        PersonalGlassMode.blurStrength = snapshot.blurStrength.coerceIn(0f, 1f)
         val on = snapshot.glassEnabled
         binding.glassLetterbox.visibility = if (on) View.VISIBLE else View.GONE
         if (on) {

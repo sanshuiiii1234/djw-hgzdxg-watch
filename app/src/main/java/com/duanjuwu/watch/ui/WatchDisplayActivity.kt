@@ -82,6 +82,7 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
     private fun applyLookSnapshot(snapshot: PersonalLookCache.Snapshot) {
         PersonalGlassMode.style = snapshot.style
         PersonalGlassMode.liveEnabled = snapshot.live
+        PersonalGlassMode.blurStrength = snapshot.blurStrength.coerceIn(0f, 1f)
         // 兜底：快照声明有照片却没解码出 bitmap（任何缓存/时序不一致）时同步补解码，
         // 保证返回页面首帧就铺上照片，而不是纯黑（用户反馈「背景没改好」）。
         val bitmap = snapshot.bitmap ?: if (snapshot.wantsPhoto) PersonalLookCache.ensureBitmap(this) else null

@@ -178,13 +178,14 @@
 - **硬解失败保画质回退**（`shouldRetryDecodeBeforeFailover()`）：硬解路径遇 `decode_error` / `first_frame_timeout` / `null_video_decoder` 且尚未解码回退（stage==0）→ 先同档同流切软解重试（保住 480p），失败才走清晰度阶梯；网络类失败不触发。
 - **验证**：`WatchDecodePolicyTest` 含 `playbackTierSplitsSoftMidFragile`（含 CD56 Max 仅靠型号归 SOFT）、`watchFormFactorNoLongerForcesSoftwareDecode`、`lightSoftLoadOnlyForFragileOrLowMemMid`（SOFT 软解不开 skip_frame）、`firstFrameTimeoutByTierAndWatchForm`、`hardwareDecodeFailureRetriesSoftBeforeQualityDrop`。全量 701 单测通过（7 skipped，0 失败）。
 
-### 2.5·D 雾面玻璃外观（`STYLE_BLUR`，2026-12-18，已发 2.27.3-beta）
+### 2.5·D 雾面玻璃外观（`STYLE_BLUR`）+ 可调背景模糊（2026-12-18，已发 2.27.3-beta；可调模糊待随下个 beta）
 - **来源**：用户发 DSH 肥鱼 1.15.26 说「这个项目最新版本都模糊效果好好看，可以复刻吗」，选「方案三 · 独立风格」。参考对象其实是「整张背景预模糊 + 卡片自绘玻璃材质」，并非每帧抓背后内容。
 - **背景预模糊**（新增 `ui/BackdropBlur.kt`，internal）：把照片按屏幕比例缩到长边 ≤160px → 三遍分离式盒式模糊（近似高斯，边界 clamp）→ 放大铺满再叠 scrim，结果整张缓存进 `PersonalBackgroundLayer.PhotoBackdropDrawable` 的预渲染 Bitmap。只在换照片 / 改尺寸 / 切风格时计算一次，滚动与播放零额外开销；纯像素运算，minSdk 24 全版本可用，不依赖 API 31 `RenderEffect`。`radiusFor` 按缩放比折算保持屏幕等效 12dp；`backdropKeyOf(w,h,style)` 三态缓存 key（原生/通透/雾面）。
 - **雾面卡片材质**（`LiquidGlassDrawable.drawFrostedStatic`，仅 `STYLE_BLUR` 分支）：半透明灰白磨砂底（0x66/0x52/0x6E 偏冷灰）+ 顶部大范围乳雾 + 左上径向高光 + 上亮下淡竖向描边（0x96 → 0x14）；流光层保留（仍受实时流光/过渡开关控制）。**`STYLE_GLASS` 的 `drawLiquidStatic` 参数与顺序保持 v2.26.0 原样**，未改动「通透」观感。
 - **风格切换重绘**：`LiquidGlassDrawable.isStyleStale()` + `applyGlassStyle` 检测风格变化时 `invalidateSelf()`；`PhotoBackdropDrawable.styleAtCreate` 变化时 `install()` 重建背景 Drawable（触发整层重绘）。解决在「通透 ↔ 雾面」间切换时沿用旧静态层缓存的问题。
 - **UI**：`activity_personalization.xml` 视觉风格从两枚 chip 增加第三枚 `styleBlurChip`（原生 / 通透 / 雾面），`PersonalizationActivity` 绑定点击、高亮、说明文案（`visual_style_blur_hint`）；预览区在雾面下用 `BackdropBlur.blurPhoto` 显示预模糊小图。
 - **验证**：新增 `BackdropBlurTest`（缩放/半径钳制、均匀图不变、硬边平滑且边界不暗、缓存 key 区分尺寸与风格）；全量 707 单测通过（7 skipped，0 失败）。
+- **结合方案 + 可调模糊（后续提交，待发）**：用户要求「走结合方案，像大肥鱼一样自己调节模糊」——通透与雾面继续并存，共用同一枚「背景模糊」滑块（0–100%）：① `PersonalGlassMode.blurStrength`（0..1）+ `resolveBlurStrength(saved, style)`（存储值未自定义时通透默认 0% 保持原观感、雾面默认 100%；自定义后两档共用同一强度）；`SettingsStore` 新增 `personal_blur_strength`（负数=未自定义）与 `setPersonalBlurStrength`；② `BackdropBlur.radiusFor/blurPhoto` 增加 `strength` 参数，强度 0 不模糊、>0 按比例折算等效 12dp；`PersonalBackgroundLayer` 缓存 key 加入模糊百分比 `backdropKeyOf(w,h,style,blurPercent)`，滑块实时 `invalidateSelf` 重算背景（只算一次，滚动/播放仍零逐帧开销）；③ 个性化页风格卡片新增 `blurBlock`（`blurSlider` + `blurValue` 百分比 + 提示），通透/雾面均可见，拖动实时刷新本页背景与预览（0% 显示清晰原图），松手/完成持久化；④ **选择「雾面」时默认关闭「实时渲染流光」**（`liveGlass=false` 并写 DataStore，仍可手动再打开）；⑤ 单测补 `radiusFor` 强度缩放/0 关闭、`resolveBlurStrength` 默认与自定义、缓存 key 区分强度；全量 **709 单测通过（7 skipped，0 失败）**。
 
 ### 2.6 诊断与隐私（`docs/compatibility.md`）
 - 诊断 NDJSON 本机落盘 `filesDir/diagnostics.ndjson`（超限裁剪），仅用户确认后上传。

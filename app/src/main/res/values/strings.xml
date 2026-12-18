@@ -680,6 +680,9 @@
     <string name="personalization_glass_fg_hint">照片背景上给文字加玻璃质感描边，更清晰；纯黑背景时自动停用</string>
     <string name="personalization_live">实时渲染流光</string>
     <string name="personalization_live_hint">玻璃背景逐帧流动，更生动但更耗电；关闭则用静态玻璃，且遵循「过渡效果」总开关</string>
+    <string name="personalization_blur">背景模糊</string>
+    <string name="personalization_blur_value">%1$d%%</string>
+    <string name="personalization_blur_hint">拖动调节照片背景的虚化程度，0% 为清晰原图；雾面风格默认强虚化，可随时调低</string>
     <string name="personalization_note">照片会被压缩后保存在应用内部，不会上传。选图后返回任意页面即可看到效果。</string>
     <string name="personalization_picked">背景已更新</string>
     <string name="personalization_pick_failed">读取照片失败，请换一张</string>

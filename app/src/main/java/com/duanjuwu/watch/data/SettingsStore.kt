@@ -61,10 +61,14 @@ class SettingsStore(private val context: Context) {
     /** 实时渲染开关（流光/漂移光斑逐帧），关闭时用静态玻璃。跟随「过渡效果」默认开。 */
     private val personalLiveGlassKey = booleanPreferencesKey("personal_live_glass")
     /**
-     * 全局视觉风格：0=原生（默认，无玻璃/无自定义背景）；1=全局透明玻璃（可自定义背景）；
-     * 2=全局高斯模糊毛玻璃（可自定义背景，暂未开放）。
+     * 全局视觉风格：0=原生（默认，无玻璃/无自定义背景）；1=全局通透玻璃（可自定义背景）；
+     * 2=全局雾面玻璃（预模糊背景 + 磨砂卡片）。
      */
     private val visualStyleKey = intPreferencesKey("visual_style")
+    /**
+     * 背景模糊强度 0..1；负数 = 未自定义，按风格取默认（通透 0 / 雾面 1）。
+     */
+    private val personalBlurStrengthKey = floatPreferencesKey("personal_blur_strength")
     /**
      * 首页与库共用布局模式（推荐/榜单/分类 + 收藏/历史/离线）：
      * false=海报（默认）；true=列表（原列表 UI）。
@@ -130,6 +134,10 @@ class SettingsStore(private val context: Context) {
     /** 全局视觉风格，默认 0=原生。0/1/2 见 [visualStyleKey] 注释。 */
     val visualStyle: Flow<Int> = context.dataStore.data.map {
         (it[visualStyleKey] ?: 0).coerceIn(0, 2)
+    }
+    /** 背景模糊强度原始存储值；负数表示未自定义（由风格默认决定）。 */
+    val personalBlurStrength: Flow<Float> = context.dataStore.data.map {
+        it[personalBlurStrengthKey] ?: com.duanjuwu.watch.ui.PersonalGlassMode.BLUR_UNSET
     }
     /** 默认 480；可选 720 / 1080（手动高清，低配表可能发热/卡顿）。 */
     val maxQuality: Flow<Int> = context.dataStore.data.map {
@@ -224,6 +232,11 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setPersonalLiveGlass(enabled: Boolean) {
         context.dataStore.edit { it[personalLiveGlassKey] = enabled }
+    }
+
+    /** 保存背景模糊强度（0..1，覆盖风格默认）。 */
+    suspend fun setPersonalBlurStrength(strength: Float) {
+        context.dataStore.edit { it[personalBlurStrengthKey] = strength.coerceIn(0f, 1f) }
     }
 
     /** 设置全局视觉风格（0 原生 / 1 透明玻璃 / 2 高斯模糊毛玻璃）。 */

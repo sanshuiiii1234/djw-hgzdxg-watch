@@ -31,6 +31,8 @@ object PersonalLookCache {
         val glassForeground: Boolean,
         val live: Boolean,
         val bitmap: Bitmap?,
+        /** 生效的背景模糊强度 0..1（通透默认 0、雾面默认 1，可被滑块覆盖）。 */
+        val blurStrength: Float = 0f,
     ) {
         val glassEnabled: Boolean
             get() = style == PersonalGlassMode.STYLE_GLASS || style == PersonalGlassMode.STYLE_BLUR
@@ -57,6 +59,9 @@ object PersonalLookCache {
     @Volatile
     private var bitmap: Bitmap? = null
 
+    @Volatile
+    private var blurStrength: Float = 0f
+
     /** 缓存是否已填充；未填充时页面仍走异步兜底。 */
     @Volatile
     var ready: Boolean = false
@@ -75,6 +80,7 @@ object PersonalLookCache {
             // 个性化页 update 了「新风格 + 新 bitmap」，若此刻全局 style 尚未同步，
             // 用全局判断会把刚写入的 bitmap 吞成 null → 返回页面背景不铺。
             bitmap = if (PersonalGlassMode.glassEnabledFor(s)) bitmap else null,
+            blurStrength = blurStrength,
         )
     }
 
@@ -87,6 +93,7 @@ object PersonalLookCache {
         val p = settings.personalBgPath.first()
         val fg = settings.personalGlassForeground.first()
         val lv = settings.personalLiveGlass.first()
+        val blur = PersonalGlassMode.resolveBlurStrength(settings.personalBlurStrength.first(), s)
         val decoded = if (PersonalGlassMode.glassEnabledFor(s) && p.isNotBlank()) {
             withContext(Dispatchers.IO) { PersonalBackground.decode(context) }
         } else {
@@ -97,16 +104,25 @@ object PersonalLookCache {
         glassForeground = fg
         live = lv
         bitmap = decoded
+        blurStrength = blur
         ready = true
     }
 
     /** 个性化页改了设置后直接写缓存，返回上一页无需再读盘。 */
-    fun update(style: Int, path: String, glassForeground: Boolean, live: Boolean, bitmap: Bitmap?) {
+    fun update(
+        style: Int,
+        path: String,
+        glassForeground: Boolean,
+        live: Boolean,
+        bitmap: Bitmap?,
+        blurStrength: Float = PersonalGlassMode.blurStrength,
+    ) {
         this.style = style
         this.path = path
         this.glassForeground = glassForeground
         this.live = live
         this.bitmap = bitmap
+        this.blurStrength = blurStrength.coerceIn(0f, 1f)
         ready = true
     }
 

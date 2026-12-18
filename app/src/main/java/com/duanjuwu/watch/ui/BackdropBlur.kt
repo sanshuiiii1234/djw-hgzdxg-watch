@@ -33,10 +33,21 @@ internal object BackdropBlur {
         return if (longEdge > maxEdge) maxEdge.toFloat() / longEdge else 1f
     }
 
-    /** 缩略图上的盒式模糊半径（px）：按缩放比折算，保持屏幕等效半径约 [RADIUS_DP]。 */
-    fun radiusFor(smallWidth: Int, smallHeight: Int, density: Float, scale: Float): Int {
+    /**
+     * 缩略图上的盒式模糊半径（px）：按缩放比与强度折算，满强度时屏幕等效半径约 [RADIUS_DP]。
+     * [strength] 0..1，0 表示不模糊（返回 0）；>0 时至少 2px，保证最轻档也平滑。
+     */
+    fun radiusFor(
+        smallWidth: Int,
+        smallHeight: Int,
+        density: Float,
+        scale: Float,
+        strength: Float = 1f,
+    ): Int {
+        val amount = strength.coerceIn(0f, 1f)
+        if (amount <= 0f) return 0
         val shortEdge = minOf(smallWidth, smallHeight).coerceAtLeast(1)
-        val wanted = (RADIUS_DP * density.coerceAtLeast(1f) * scale).roundToInt()
+        val wanted = (RADIUS_DP * amount * density.coerceAtLeast(1f) * scale).roundToInt()
         return wanted.coerceIn(2, max(2, shortEdge / 3))
     }
 
@@ -44,7 +55,13 @@ internal object BackdropBlur {
      * 把照片按 [outWidth]x[outHeight] 比例 centerCrop 后缩小并做三遍盒式模糊。
      * 返回的小图长边不超过 [MAX_EDGE_PX]，可直接放大绘制（全屏背景）或作为预览。
      */
-    fun blurPhoto(source: Bitmap, outWidth: Int, outHeight: Int, density: Float): Bitmap {
+    fun blurPhoto(
+        source: Bitmap,
+        outWidth: Int,
+        outHeight: Int,
+        density: Float,
+        strength: Float = 1f,
+    ): Bitmap {
         val w = outWidth.coerceAtLeast(1)
         val h = outHeight.coerceAtLeast(1)
         val scale = scaleFor(w, h)
@@ -65,7 +82,8 @@ internal object BackdropBlur {
 
         val pixels = IntArray(sw * sh)
         small.getPixels(pixels, 0, sw, 0, 0, sw, sh)
-        blurArgb(pixels, sw, sh, radiusFor(sw, sh, density, scale))
+        val radius = radiusFor(sw, sh, density, scale, strength)
+        if (radius > 0) blurArgb(pixels, sw, sh, radius)
         small.setPixels(pixels, 0, sw, 0, 0, sw, sh)
         return small
     }

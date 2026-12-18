@@ -671,6 +671,8 @@ class MainActivity : WatchDisplayActivity() {
             return
         }
         PersonalGlassMode.style = snapshot.style
+        PersonalGlassMode.liveEnabled = snapshot.live
+        PersonalGlassMode.blurStrength = snapshot.blurStrength.coerceIn(0f, 1f)
         binding.searchInput.applyGlassStyle(8f, R.drawable.bg_search)
         // 2.22.20-beta：首页「搜索」按钮（Button + backgroundTint=accent）在部分 ROM /
         // MaterialButton 上 backgroundTintList 读不到默认态 accent，applyGlassChips 漏掉，

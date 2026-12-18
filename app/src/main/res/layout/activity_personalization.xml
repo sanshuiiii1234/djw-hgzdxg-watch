@@ -134,6 +134,54 @@
                     android:text="@string/visual_style_original_hint"
                     android:textColor="@color/text_secondary"
                     android:textSize="@dimen/watch_meta" />
+
+                <!-- 背景模糊强度：通透 / 雾面共用，可自行调节 -->
+                <LinearLayout
+                    android:id="@+id/blurBlock"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <LinearLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:gravity="center_vertical"
+                        android:orientation="horizontal">
+
+                        <TextView
+                            android:layout_width="0dp"
+                            android:layout_height="wrap_content"
+                            android:layout_weight="1"
+                            android:labelFor="@id/blurSlider"
+                            android:text="@string/personalization_blur"
+                            android:textColor="@color/text_primary"
+                            android:textSize="@dimen/watch_meta" />
+
+                        <TextView
+                            android:id="@+id/blurValue"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="@dimen/watch_meta" />
+                    </LinearLayout>
+
+                    <SeekBar
+                        android:id="@+id/blurSlider"
+                        android:layout_width="match_parent"
+                        android:layout_height="@dimen/watch_control_h"
+                        android:max="100"
+                        android:progressTint="@color/accent"
+                        android:thumbTint="@color/accent" />
+
+                    <TextView
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/personalization_blur_hint"
+                        android:textColor="@color/text_secondary"
+                        android:textSize="@dimen/watch_meta" />
+                </LinearLayout>
             </LinearLayout>
 
             <!-- 个性化显示：库页布局样式（由设置页「个性化显示」入口合并至此） -->

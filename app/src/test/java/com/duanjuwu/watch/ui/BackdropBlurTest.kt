@@ -30,6 +30,32 @@ class BackdropBlurTest {
     }
 
     @Test
+    fun radiusFor_scalesWithBlurStrengthAndZeroDisables() {
+        // 同一尺寸/密度下，强度减半半径减半
+        assertEquals(8, BackdropBlur.radiusFor(160, 160, 2f, 1f / 3f, strength = 1f))
+        assertEquals(4, BackdropBlur.radiusFor(160, 160, 2f, 1f / 3f, strength = 0.5f))
+        // 0% 完全不模糊
+        assertEquals(0, BackdropBlur.radiusFor(160, 160, 2f, 1f / 3f, strength = 0f))
+        // 越界强度被 clamp
+        assertEquals(8, BackdropBlur.radiusFor(160, 160, 2f, 1f / 3f, strength = 5f))
+    }
+
+    @Test
+    fun resolveBlurStrength_defaultsByStyleAndHonorsSavedValue() {
+        // 未自定义：通透 0%，雾面 100%
+        assertEquals(0f, PersonalGlassMode.resolveBlurStrength(PersonalGlassMode.BLUR_UNSET, PersonalGlassMode.STYLE_GLASS), 0f)
+        assertEquals(1f, PersonalGlassMode.resolveBlurStrength(PersonalGlassMode.BLUR_UNSET, PersonalGlassMode.STYLE_BLUR), 0f)
+        // 已自定义：两档共用同一强度，越界 clamp
+        assertEquals(0.42f, PersonalGlassMode.resolveBlurStrength(0.42f, PersonalGlassMode.STYLE_GLASS), 0.0001f)
+        assertEquals(0.42f, PersonalGlassMode.resolveBlurStrength(0.42f, PersonalGlassMode.STYLE_BLUR), 0.0001f)
+        assertEquals(1f, PersonalGlassMode.resolveBlurStrength(2f, PersonalGlassMode.STYLE_GLASS), 0f)
+        // 原生风格不算模糊
+        assertTrue(!PersonalGlassMode.hasBlurFor(PersonalGlassMode.STYLE_ORIGINAL, 1f))
+        assertTrue(PersonalGlassMode.hasBlurFor(PersonalGlassMode.STYLE_GLASS, 0.5f))
+        assertTrue(!PersonalGlassMode.hasBlurFor(PersonalGlassMode.STYLE_BLUR, 0f))
+    }
+
+    @Test
     fun blurArgb_uniformImageUnchanged() {
         val w = 9
         val h = 7
@@ -81,6 +107,17 @@ class BackdropBlurTest {
         assertNotEquals(glass, blur)
         assertNotEquals(glass, original)
         assertNotEquals(blur, bigger)
+        // 模糊强度变化需要重算背景缓存
+        val half = PersonalBackgroundLayer.backdropKeyOf(480, 480, PersonalGlassMode.STYLE_BLUR, 50)
+        assertNotEquals(blur, half)
+        assertEquals(
+            PersonalBackgroundLayer.backdropKeyOf(480, 480, PersonalGlassMode.STYLE_BLUR, 100),
+            PersonalBackgroundLayer.backdropKeyOf(480, 480, PersonalGlassMode.STYLE_BLUR, 100),
+        )
+        assertNotEquals(
+            blur,
+            PersonalBackgroundLayer.backdropKeyOf(480, 480, PersonalGlassMode.STYLE_BLUR, 100),
+        )
         // 越界风格值被 clamp 成同一 key
         assertEquals(blur, PersonalBackgroundLayer.backdropKeyOf(480, 480, 99))
     }

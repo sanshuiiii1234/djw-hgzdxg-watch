@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import android.net.Uri
 import android.os.Bundle
+import android.widget.SeekBar
 import android.widget.Toast
 import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
@@ -17,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 /**
  * 个性化外观设置：选照片替代纯黑背景，前景文字转玻璃质感描边字。
@@ -53,6 +55,10 @@ class PersonalizationActivity : WatchDisplayActivity() {
     private var glassFg = true
     private var liveGlass = true
     private var visualStyle = PersonalGlassMode.STYLE_ORIGINAL
+    /** 当前生效的背景模糊强度 0..1（通透默认 0，雾面默认 1，可被滑块覆盖）。 */
+    private var blurStrength = 0f
+    /** 原始存储值：<0 表示未自定义，随风格取默认。 */
+    private var blurSavedRaw = PersonalGlassMode.BLUR_UNSET
     /** 当前已解码的照片，始终保留（含原生风格期间），切风格/返回时直接复用，避免重复解码。 */
     private var currentBitmap: Bitmap? = null
     private var currentPath: String = ""
@@ -90,6 +96,19 @@ class PersonalizationActivity : WatchDisplayActivity() {
         binding.liveGlassSwitch.setOnCheckedChangeListener { _, checked ->
             liveGlass = checked
         }
+        binding.blurSlider.max = 100
+        binding.blurSlider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                applyBlurProgress(progress)
+            }
+
+            override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+
+            override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                lifecycleScope.launch { settings.setPersonalBlurStrength(blurStrength) }
+            }
+        })
 
         lifecycleScope.launch {
             currentPath = settings.personalBgPath.first()
@@ -97,12 +116,17 @@ class PersonalizationActivity : WatchDisplayActivity() {
             glassFg = settings.personalGlassForeground.first()
             liveGlass = settings.personalLiveGlass.first()
             visualStyle = settings.visualStyle.first()
+            blurSavedRaw = settings.personalBlurStrength.first()
+            blurStrength = PersonalGlassMode.resolveBlurStrength(blurSavedRaw, visualStyle)
             libraryLayoutStyle = settings.libraryLayoutStyleNow()
             // 有照片就解码一份并持有：原生风格下也保留在内存，切到玻璃时无需再读盘。
             currentBitmap = withContext(Dispatchers.IO) { PersonalBackground.decode(this@PersonalizationActivity) }
             binding.glassFgSwitch.isChecked = glassFg
             binding.liveGlassSwitch.isChecked = liveGlass
             PersonalGlassMode.style = visualStyle
+            PersonalGlassMode.blurStrength = blurStrength
+            binding.blurSlider.progress = (blurStrength * 100f).roundToInt()
+            updateBlurValue()
             renderStyleChips()
             renderLayoutChips()
             applyCustomizationVisibility()
@@ -115,6 +139,7 @@ class PersonalizationActivity : WatchDisplayActivity() {
                 glassForeground = glassFg,
                 live = liveGlass,
                 bitmap = currentBitmap,
+                blurStrength = blurStrength,
             )
         }
     }
@@ -125,11 +150,28 @@ class PersonalizationActivity : WatchDisplayActivity() {
         )
     }
 
-    /** 三档风格切换：原生不显示照片；通透/雾面可自定义背景（雾面多一层预模糊与磨砂材质）。 */
+    /** 三档风格切换：原生不显示照片；通透/雾面可自定义背景（雾面多一层磨砂材质）。 */
     private fun chooseStyle(style: Int) {
         visualStyle = style
         PersonalGlassMode.style = style
-        lifecycleScope.launch { settings.setVisualStyle(style) }
+        // 未自定义模糊时跟随风格默认：通透 0%（保持原观感）、雾面 100%（强虚化）。
+        if (blurSavedRaw < 0f) {
+            blurStrength = PersonalGlassMode.resolveBlurStrength(PersonalGlassMode.BLUR_UNSET, style)
+            binding.blurSlider.progress = (blurStrength * 100f).roundToInt()
+            updateBlurValue()
+        }
+        PersonalGlassMode.blurStrength = blurStrength
+        // 用户要求：选择「雾面」默认关闭实时流光（仍可手动再打开）。
+        val turnOffLive = style == PersonalGlassMode.STYLE_BLUR
+        if (turnOffLive) {
+            liveGlass = false
+            PersonalGlassMode.liveEnabled = false
+            if (binding.liveGlassSwitch.isChecked) binding.liveGlassSwitch.isChecked = false
+        }
+        lifecycleScope.launch {
+            settings.setVisualStyle(style)
+            if (turnOffLive) settings.setPersonalLiveGlass(false)
+        }
         // 同步写缓存：切风格立即生效，且带上已持有的照片，无需回读。
         PersonalLookCache.update(
             style = style,
@@ -137,6 +179,7 @@ class PersonalizationActivity : WatchDisplayActivity() {
             glassForeground = glassFg,
             live = liveGlass,
             bitmap = currentBitmap,
+            blurStrength = blurStrength,
         )
         // 2.22.21-beta：切换风格后必须重跑整页玻璃挂载/还原——此前只更新了预览区，
         // 玻璃块（含底部「完成」按钮的 GlassAccentDrawable）在切回原生时不再绘制、
@@ -195,13 +238,40 @@ class PersonalizationActivity : WatchDisplayActivity() {
         }
     }
 
-    /** 原生风格隐藏「选照片 / 描边字 / 实时流光」区块；玻璃风格显示。 */
+    /** 原生风格隐藏「背景模糊 / 选照片 / 描边字 / 实时流光」区块；玻璃风格显示。 */
     private fun applyCustomizationVisibility() {
         val show = visualStyle != PersonalGlassMode.STYLE_ORIGINAL
+        binding.blurBlock.visibility = if (show) android.view.View.VISIBLE else android.view.View.GONE
         binding.photoBlock.visibility = if (show) android.view.View.VISIBLE else android.view.View.GONE
         binding.glassBlock.visibility = if (show) android.view.View.VISIBLE else android.view.View.GONE
         binding.previewText.text = getString(
             if (show) R.string.personalization_preview_hint else R.string.visual_style_original_hint,
+        )
+    }
+
+    /** 滑块进度（0..100）→ 全局强度，实时刷新本页背景与预览。 */
+    private fun applyBlurProgress(progress: Int) {
+        val value = progress.coerceIn(0, 100) / 100f
+        blurSavedRaw = value
+        blurStrength = value
+        PersonalGlassMode.blurStrength = value
+        updateBlurValue()
+        PersonalBackgroundLayer.install(this, currentBitmap)
+        PersonalLookCache.update(
+            style = visualStyle,
+            path = currentPath,
+            glassForeground = glassFg,
+            live = liveGlass,
+            bitmap = currentBitmap,
+            blurStrength = value,
+        )
+        refreshPreview()
+    }
+
+    private fun updateBlurValue() {
+        binding.blurValue.text = getString(
+            R.string.personalization_blur_value,
+            (blurStrength * 100f).roundToInt(),
         )
     }
 
@@ -221,20 +291,20 @@ class PersonalizationActivity : WatchDisplayActivity() {
         }
         val bitmap = currentBitmap
         if (bitmap != null) {
-            val drawable = if (visualStyle == PersonalGlassMode.STYLE_BLUR) {
-                // 雾面预览：淡出模糊后的小图放大铺满，与全局背景同一套算法；切风格即见虚化效果。
-                val w = binding.previewArea.width
-                val h = binding.previewArea.height
-                if ((w <= 0 || h <= 0) && hasPhoto) {
-                    binding.previewArea.post {
-                        if (visualStyle == PersonalGlassMode.STYLE_BLUR) refreshPreview()
-                    }
-                }
+            val wantsBlur = PersonalGlassMode.hasBlurFor(visualStyle, blurStrength)
+            val w = binding.previewArea.width
+            val h = binding.previewArea.height
+            if (wantsBlur && (w <= 0 || h <= 0) && hasPhoto) {
+                binding.previewArea.post { if (blurStrength > 0.001f) refreshPreview() }
+            }
+            val drawable = if (wantsBlur) {
+                // 与全局背景同一套预模糊算法，强度跟随滑块；0% 时直接显示清晰原图。
                 val soft = BackdropBlur.blurPhoto(
                     bitmap,
                     w.takeIf { it > 0 } ?: 240,
                     h.takeIf { it > 0 } ?: 160,
                     resources.displayMetrics.density,
+                    blurStrength,
                 )
                 BitmapDrawable(resources, soft).apply { gravity = android.view.Gravity.FILL }
             } else {
@@ -276,6 +346,7 @@ class PersonalizationActivity : WatchDisplayActivity() {
                 glassForeground = glassFg,
                 live = liveGlass,
                 bitmap = currentBitmap,
+                blurStrength = blurStrength,
             )
             Toast.makeText(this@PersonalizationActivity, R.string.personalization_picked, Toast.LENGTH_SHORT).show()
         }
@@ -304,6 +375,7 @@ class PersonalizationActivity : WatchDisplayActivity() {
                 glassForeground = glassFg,
                 live = liveGlass,
                 bitmap = null,
+                blurStrength = blurStrength,
             )
             Toast.makeText(this@PersonalizationActivity, R.string.personalization_cleared, Toast.LENGTH_SHORT).show()
         }
@@ -313,12 +385,14 @@ class PersonalizationActivity : WatchDisplayActivity() {
         lifecycleScope.launch {
             settings.setPersonalGlassForeground(glassFg)
             settings.setPersonalLiveGlass(liveGlass)
+            settings.setPersonalBlurStrength(blurStrength)
             PersonalLookCache.update(
                 style = visualStyle,
                 path = currentPath,
                 glassForeground = glassFg,
                 live = liveGlass,
                 bitmap = currentBitmap,
+                blurStrength = blurStrength,
             )
             finish()
         }
