@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.27.1-beta",
+            date = "2026-12-18",
+            headline = "W527 默认硬解 + 设备播放能力分档（手表不再一票判软解）",
+            notes = listOf(
+                "展锐 W527 播放优化：W527 移出脆弱芯片兜底，默认走硬解 + AVC 优先；不再强制软解，也不再启用 framedrop=8 / skip_frame=8 激进丢帧",
+                "设备播放能力分档：手表形态不再一票判软解，只影响首帧超时与默认清晰度上限；仅已验证问题平台按精确硬件指纹（UMS / UWS / SC98 / SC77 等）走软解兜底，其余未知新平台默认硬解，失败先同档软解重试保住 480p，再走降档",
+                "硬解失败保画质：遇到解码错误 / 首帧超时 / 解码器为空，先同清晰度同流切软解重试，不再直接掉到 360p",
+                "「透明玻璃」更名为「通透」（仅改名，效果不变）；「退出保留后台」开关移到「存储与缓存」作为独立开关；本版为 beta，不影响正式更新通道（releases/latest 仍 v2.27.0）",
+            ),
+        ),
+        AppRelease(
             versionName = "2.27.0",
             date = "2026-12-18",
             headline = "正式版：历史版本一键回退 + 过渡效果开关移入「显示与交互」",
