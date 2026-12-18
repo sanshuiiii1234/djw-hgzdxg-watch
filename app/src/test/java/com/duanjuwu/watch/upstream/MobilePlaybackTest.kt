@@ -207,7 +207,7 @@ class MobilePlaybackTest {
         val signing = MobilePlaybackSigner { target, bytes, identity ->
             assertEquals("123456", identity["device_id"])
             assertEquals("654321", identity["iid"])
-            assertEquals(VendorConstants.OFFICIAL_VERSION_CODE, identity["version_code"])
+            assertEquals(MobilePlayback.PLAYBACK_VERSION_CODE, identity["version_code"])
             signed = requireNotNull(bytes).copyOf()
             url = target
             MobileSignedRequest(target, mapOf("X-Argus" to "test-signature"))
@@ -222,12 +222,12 @@ class MobilePlaybackTest {
                 assertEquals("/novel/player/multi_video_model/v1", request.url.encodedPath)
                 assertEquals("123456", request.url.queryParameter("device_id"))
                 assertEquals("654321", request.url.queryParameter("iid"))
-                assertEquals(VendorConstants.OFFICIAL_VERSION_CODE, request.url.queryParameter("version_code"))
-                assertEquals(VendorConstants.OFFICIAL_VERSION_NAME, request.url.queryParameter("version_name"))
+                assertEquals(MobilePlayback.PLAYBACK_VERSION_CODE, request.url.queryParameter("version_code"))
+                assertEquals(MobilePlayback.PLAYBACK_VERSION_NAME, request.url.queryParameter("version_name"))
                 assertEquals("update_64", request.url.queryParameter("channel"))
                 assertEquals("gzip", request.header("Content-Encoding"))
                 assertEquals("test-signature", request.header("X-Argus"))
-                assertTrue(request.header("User-Agent")!!.startsWith("com.phoenix.read/" + VendorConstants.OFFICIAL_VERSION_CODE + " "))
+                assertTrue(request.header("User-Agent")!!.startsWith("com.phoenix.read/" + MobilePlayback.PLAYBACK_VERSION_CODE + " "))
                 assertNull(request.header("Cookie"))
                 assertEquals(
                     MessageDigest.getInstance("MD5").digest(bytes)
@@ -253,7 +253,7 @@ class MobilePlaybackTest {
             http(listOf(model(typed = true))) { request ->
                 assertEquals(MobilePlayback.PRELOAD_HOST, request.url.host)
                 assertEquals("/novel/player/multi_video_model/preload/v1", request.url.encodedPath)
-                assertEquals("74532", request.url.queryParameter("version_code"))
+                assertEquals("74932", request.url.queryParameter("version_code"))
                 assertEquals("update_64", request.url.queryParameter("channel"))
                 val compressed = Buffer().apply { request.body!!.writeTo(this) }.readByteArray()
                 val inflated = GZIPInputStream(compressed.inputStream()).reader().readText()
@@ -307,7 +307,7 @@ class MobilePlaybackTest {
             when {
                 target.contains("/novel/player/video_model/v1/") -> {
                     assertTrue(body != null && body.isNotEmpty())
-                    assertEquals(VendorConstants.OFFICIAL_VERSION_CODE, profile["version_code"])
+                    assertEquals(MobilePlayback.PLAYBACK_VERSION_CODE, profile["version_code"])
                     assertEquals("123456", profile["device_id"])
                     signedVideoModel = true
                 }
@@ -315,8 +315,8 @@ class MobilePlaybackTest {
                     target.contains("/reading/bookapi/video_tab/multi_video_model/v1/") -> {
                     assertNotNull(body)
                     assertTrue(body!!.isEmpty())
-                    assertEquals(VendorConstants.OFFICIAL_VERSION_CODE, profile["version_code"])
-                    assertEquals(VendorConstants.OFFICIAL_VERSION_NAME, profile["version_name"])
+                    assertEquals(MobilePlayback.PLAYBACK_VERSION_CODE, profile["version_code"])
+                    assertEquals(MobilePlayback.PLAYBACK_VERSION_NAME, profile["version_name"])
                     assertEquals("123456", profile["device_id"])
                     signedVideoTab = true
                 }
@@ -335,7 +335,7 @@ class MobilePlaybackTest {
                     when (request.url.encodedPath) {
                         "/novel/player/video_model/v1/" -> {
                             assertEquals("POST", request.method)
-                            assertEquals(VendorConstants.OFFICIAL_VERSION_CODE, request.url.queryParameter("version_code"))
+                            assertEquals(MobilePlayback.PLAYBACK_VERSION_CODE, request.url.queryParameter("version_code"))
                             assertEquals("signed", request.header("X-Test-Signature"))
                             val compressed = Buffer().apply { request.body!!.writeTo(this) }.readByteArray()
                             val payload = GZIPInputStream(compressed.inputStream()).reader().readText()
@@ -348,15 +348,15 @@ class MobilePlaybackTest {
                             assertEquals("GET", request.method)
                             assertEquals(null, request.body)
                             assertEquals("123", request.url.queryParameter("video_id"))
-                            assertEquals(VendorConstants.OFFICIAL_VERSION_CODE, request.url.queryParameter("version_code"))
-                            assertEquals(VendorConstants.OFFICIAL_VERSION_CODE, request.url.queryParameter("manifest_version_code"))
-                            assertEquals(VendorConstants.OFFICIAL_VERSION_CODE, request.url.queryParameter("update_version_code"))
-                            assertTrue(request.header("User-Agent")!!.startsWith("com.phoenix.read/" + VendorConstants.OFFICIAL_VERSION_CODE + " "))
+                            assertEquals(MobilePlayback.PLAYBACK_VERSION_CODE, request.url.queryParameter("version_code"))
+                            assertEquals(MobilePlayback.PLAYBACK_VERSION_CODE, request.url.queryParameter("manifest_version_code"))
+                            assertEquals(MobilePlayback.PLAYBACK_VERSION_CODE, request.url.queryParameter("update_version_code"))
+                            assertTrue(request.header("User-Agent")!!.startsWith("com.phoenix.read/" + MobilePlayback.PLAYBACK_VERSION_CODE + " "))
                             assertEquals("signed", request.header("X-Test-Signature"))
                         }
                         "/novel/player/multi_video_model/v1" -> {
                             assertEquals("POST", request.method)
-                            assertEquals(VendorConstants.OFFICIAL_VERSION_CODE, request.url.queryParameter("version_code"))
+                            assertEquals(MobilePlayback.PLAYBACK_VERSION_CODE, request.url.queryParameter("version_code"))
                         }
                         "/novel/player/multi_video_model/preload/v1" -> {
                             assertEquals("POST", request.method)
@@ -1018,11 +1018,11 @@ class MobilePlaybackTest {
 
     @Test
     fun defaultSignerKeepsMedusaV5HeadersNotPlayerSigner() {
-        assertEquals(312, V5Constants.field21)
+        assertEquals(369, V5Constants.field21)
         val query = linkedMapOf(
             "aid" to "8662",
-            "version_code" to "74532",
-            "version_name" to "7.4.5.32",
+            "version_code" to "74932",
+            "version_name" to "7.4.9.32",
             "channel" to "update_64",
             "device_id" to "1",
             "iid" to "2",

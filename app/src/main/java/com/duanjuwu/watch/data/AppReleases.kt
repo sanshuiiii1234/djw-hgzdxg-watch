@@ -26,6 +26,18 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.27.11-beta",
+            date = "2026-12-18",
+            headline = "适配最新取流协议与签名，恢复播放（HTTP 200 空包修复）",
+            notes = listOf(
+                "上游播放接口升级后，旧版仍按 7.4.5.32 / field21=312 的播放签名请求，各线路均被拒收并返回 HTTP 200 空包，界面误显示为「官方接口限流」；并非账号或设备被封",
+                "播放请求升级到 7.4.9.32 / 74932 档案（详情、搜索、评论仍用 7.4.5.32 不变）",
+                "Medusa V5 播放签名按新版补齐设备信封字段（含 25 位设备令牌、启动时间、品牌/型号等），field21 由 312 调整为 369",
+                "原有线路顺序、线路回退、并发与超时策略保持不变；搜索、详情、评论、离线缓存逻辑不受影响",
+                "本版为 beta，不影响正式更新通道（releases/latest 仍 v2.27.0）",
+            ),
+        ),
+        AppRelease(
             versionName = "2.27.10-beta",
             date = "2026-12-18",
             headline = "上游限流缓解：减少无效请求与 15 秒冷却，恢复代理 / MetaSec 实验入口",
