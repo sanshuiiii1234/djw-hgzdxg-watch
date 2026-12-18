@@ -953,6 +953,9 @@ class DetailActivity : WatchDisplayActivity() {
                 setPadding(padH, padV, padH, padV)
                 includeFontPadding = false
             }
+            // 标签是运行时动态添加的，基类遍历发生在 setContentView 时（当时 tagRow 为空），
+            // 这里创建后立即按当前风格挂玻璃/还原，避免详情页标签仍停留在实心金黄底。
+            chip.applyGlassAccentBlock(6f)
             val lp = android.widget.LinearLayout.LayoutParams(
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,
                 android.widget.LinearLayout.LayoutParams.WRAP_CONTENT,

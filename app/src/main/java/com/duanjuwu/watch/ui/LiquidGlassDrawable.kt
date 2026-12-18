@@ -615,6 +615,19 @@ class GlassAccentDrawable(
         color = 0x80FFFFFF.toInt()
     }
     private val rect = RectF()
+    /**
+     * 强调块也复用液态玻璃材质：通透风格下是带顶部柔光/描边的玻璃，
+     * 雾面风格下是乳白磨砂玻璃，和卡片保持同一套观感（此前只画一层平涂深灰半透明，
+     * 在模糊背景上看起来仍是「没覆盖玻璃」的实心块）。
+     * 不设置 callback，不会注册逐帧流光，保持静态低开销。
+     */
+    private val material = LiquidGlassDrawable(density, radiusDp * density)
+    private var alphaValue = 255
+
+    override fun onBoundsChange(bounds: Rect) {
+        super.onBoundsChange(bounds)
+        material.setBounds(bounds)
+    }
 
     override fun draw(canvas: Canvas) {
         if (!PersonalGlassMode.glassEnabled) return
@@ -624,11 +637,26 @@ class GlassAccentDrawable(
         val highlight = host?.isSelected == true || host?.isPressed == true
         // 内嵌态：常态透明，只在按压 / 选中时给一点反馈。
         if (embedded && !highlight) return
-        paint.color = glassAccentColor(highlight)
         val rad = radiusDp * density
-        rect.set(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat())
-        canvas.drawRoundRect(rect, rad, rad, paint)
+        if (embedded) {
+            paint.color = glassAccentColor(true)
+            rect.set(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat())
+            canvas.drawRoundRect(rect, rad, rad, paint)
+            strokePaint.alpha = alphaValue
+            val inset = strokePaint.strokeWidth / 2f
+            rect.set(b.left + inset, b.top + inset, b.right - inset, b.bottom - inset)
+            canvas.drawRoundRect(rect, rad, rad, strokePaint)
+            return
+        }
+        if (material.bounds != b) material.setBounds(b)
+        material.alpha = alphaValue
+        material.draw(canvas)
         if (highlight) {
+            // 选中 / 按压时叠一层柔白高光 + 描边，保留可点击/选中反馈。
+            paint.color = 0x40FFFFFF
+            rect.set(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat())
+            canvas.drawRoundRect(rect, rad, rad, paint)
+            strokePaint.alpha = alphaValue
             val inset = strokePaint.strokeWidth / 2f
             rect.set(b.left + inset, b.top + inset, b.right - inset, b.bottom - inset)
             canvas.drawRoundRect(rect, rad, rad, strokePaint)
@@ -636,8 +664,10 @@ class GlassAccentDrawable(
     }
 
     override fun setAlpha(alpha: Int) {
+        alphaValue = alpha.coerceIn(0, 255)
         paint.alpha = alpha
         strokePaint.alpha = alpha
+        material.alpha = alpha
         invalidateSelf()
     }
 
@@ -678,6 +708,8 @@ fun View.applyGlassAccentBlock(radiusDp: Float, embedded: Boolean = false) {
             kotlin.math.abs(existing.radiusDp - radiusDp) < 0.5f &&
             existing.embedded == embedded
         ) {
+            // 风格可能在通透/雾面之间切换：让玻璃材质按当前风格重绘。
+            existing.invalidateSelf()
             return
         }
         if (existing == null) {

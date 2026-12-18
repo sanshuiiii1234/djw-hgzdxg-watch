@@ -219,6 +219,7 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
             com.duanjuwu.watch.R.drawable.bg_quality_chip,
             com.duanjuwu.watch.R.drawable.bg_episode_cell,
             com.duanjuwu.watch.R.drawable.bg_episode_download_selected,
+            com.duanjuwu.watch.R.drawable.bg_favorite_action,
             com.duanjuwu.watch.R.drawable.bg_episode_cached,
             com.duanjuwu.watch.R.drawable.bg_control_button,
             com.duanjuwu.watch.R.drawable.bg_lock_chip,
