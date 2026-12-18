@@ -39,6 +39,7 @@ import com.duanjuwu.watch.data.PlaybackRoutePreference
 import com.duanjuwu.watch.data.RemoteUpdate
 import com.duanjuwu.watch.data.UpdateDownloadManager
 import com.duanjuwu.watch.data.UpdateDownloadService
+import com.duanjuwu.watch.data.SettingsPageSnapshot
 import com.duanjuwu.watch.data.SettingsStore
 import com.duanjuwu.watch.data.UpdateApkInstaller
 import com.duanjuwu.watch.databinding.ActivitySettingsBinding
@@ -111,6 +112,8 @@ class SettingsActivity : WatchDisplayActivity() {
     private var downloadProgressViews: DownloadProgressViews? = null
     /** 已处理过的终态 eventId，避免一次下载重复弹安装 / 失败提示。 */
     private var handledDownloadEvent = -1L
+    /** 设置快照是否已落 UI；用于 onResume 二次进入时刷新可能被下级页面改过的状态。 */
+    private var settingsLoaded = false
 
     private val pickApkLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -128,6 +131,8 @@ class SettingsActivity : WatchDisplayActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // 先等快照把右侧数值/开关填好再播进入转场，避免滑入时页面缺字、落定后才弹出。
+        deferEnterAnimation()
         binding = ActivitySettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
         if (WatchUi.isCompactWatch(this)) WatchUi.applyImmersive(this)
@@ -173,90 +178,12 @@ class SettingsActivity : WatchDisplayActivity() {
             getString(R.string.setting_version_status, BuildConfig.VERSION_NAME)
 
         lifecycleScope.launch {
-            binding.wifiOnlySwitch.isChecked = container.settings.wifiOnly.first()
-            binding.wifiOnlySwitch.setOnCheckedChangeListener { _, checked ->
-                lifecycleScope.launch { container.settings.setWifiOnly(checked) }
-            }
-            binding.wifiOnlySwitch.isEnabled = true
-            // 刷剧个性化推荐：默认开；登录账号也默认开，只有用户手动关过才为 false
-            binding.swipePersonalizeSwitch.isChecked = container.settings.swipePersonalizeNow()
-            binding.swipePersonalizeSwitch.setOnCheckedChangeListener { _, checked ->
-                lifecycleScope.launch { container.settings.setSwipePersonalize(checked) }
-            }
-            currentQuality = container.settings.maxQuality.first()
-            currentKernel = container.settings.playerKernel.first()
-            currentDecode = container.settings.decodePath.first()
-            currentRoute = container.settings.playbackRouteNow()
-            currentProxyUrl = container.settings.playbackProxyUrlNow()
-            currentProxyToken = container.settings.playbackProxyTokenNow()
-            currentMetasecExperimental = container.settings.metasecExperimentalNow()
-            currentByteVc2 = container.settings.byteVc2EnabledNow()
-            currentDanmakuEnabled = container.settings.danmakuEnabledNow()
-            currentDanmakuArea = container.settings.danmakuAreaNow()
-            currentDanmakuOpacity = container.settings.danmakuOpacityNow()
-            currentDanmakuTextScale = container.settings.danmakuTextScaleNow()
-            currentDanmakuSpeed = container.settings.danmakuSpeedNow()
-            currentDanmakuMerge = container.settings.danmakuMergeNow()
-            refreshPlaybackLabels()
-            refreshPlaybackRouteLabel()
-            refreshPlaybackProxyLabel()
-            refreshDanmakuLabels()
-            binding.qualityButton.setOnClickListener { showQualityDialog() }
-            binding.kernelButton.setOnClickListener { showKernelDialog() }
-            binding.decodeButton.setOnClickListener { showDecodeDialog() }
-            binding.playbackRouteButton.setOnClickListener { showPlaybackRouteDialog() }
-            binding.playbackProxyButton.setOnClickListener { showPlaybackProxyDialog() }
-            binding.metasecExperimentalSwitch.isChecked = currentMetasecExperimental
-            binding.metasecExperimentalSwitch.setOnCheckedChangeListener { _, checked ->
-                lifecycleScope.launch {
-                    currentMetasecExperimental = checked
-                    container.settings.setMetasecExperimental(checked)
-                    com.duanjuwu.watch.upstream.MetaSecPlayback.setExperimentalEnabled(checked)
-                }
-            }
-            binding.byteVc2Switch.isChecked = currentByteVc2
-            binding.byteVc2Switch.setOnCheckedChangeListener { _, checked ->
-                currentByteVc2 = checked
-                lifecycleScope.launch {
-                    container.settings.setByteVc2Enabled(checked)
-                    com.duanjuwu.watch.upstream.ByteVc2Support.setUserEnabled(checked)
-                }
-                if (checked) {
-                    val hasDecoder = com.duanjuwu.watch.upstream.ByteVc2Support.hasDecoder()
-                    Toast.makeText(
-                        this@SettingsActivity,
-                        if (hasDecoder) R.string.bytevc2_on_hint else R.string.bytevc2_no_decoder,
-                        Toast.LENGTH_LONG,
-                    ).show()
-                }
-            }
-            binding.danmakuMergeSwitch.isChecked = currentDanmakuMerge
-            binding.danmakuSettingsButton.setOnClickListener {
-                startActivity(Intent(this@SettingsActivity, DanmakuSettingsActivity::class.java))
-            }
-            binding.danmakuMergeSwitch.setOnCheckedChangeListener { _, checked ->
-                lifecycleScope.launch {
-                    currentDanmakuMerge = checked
-                    container.settings.setDanmakuMerge(checked)
-                }
-            }
-            binding.danmakuAreaButton.setOnClickListener { showDanmakuAreaDialog() }
-            binding.danmakuOpacityButton.setOnClickListener { showDanmakuOpacityDialog() }
-            binding.danmakuTextScaleButton.setOnClickListener { showDanmakuTextScaleDialog() }
-            binding.danmakuSpeedButton.setOnClickListener { showDanmakuSpeedDialog() }
-            binding.qualityButton.isEnabled = true
-            binding.kernelButton.isEnabled = true
-            binding.decodeButton.isEnabled = true
-            binding.playbackRouteButton.isEnabled = true
-            binding.playbackProxyButton.isEnabled = true
-            binding.metasecExperimentalSwitch.isEnabled = true
-            binding.byteVc2Switch.isEnabled = true
-            binding.danmakuMergeSwitch.isEnabled = true
-            binding.danmakuAreaButton.isEnabled = true
-            binding.danmakuOpacityButton.isEnabled = true
-            binding.danmakuTextScaleButton.isEnabled = true
-            binding.danmakuSpeedButton.isEnabled = true
-            refreshDanmakuDetailEnabled()
+            val snap = runCatching {
+                withContext(Dispatchers.IO) { container.settings.settingsPageSnapshot() }
+            }.getOrNull()
+            if (snap != null) applySettingsSnapshot(snap)
+            settingsLoaded = true
+            releaseEnterAnimation()
         }
 
         binding.manageOfflineButton.setOnClickListener {
@@ -329,6 +256,104 @@ class SettingsActivity : WatchDisplayActivity() {
         if (hasFocus && WatchUi.isCompactWatch(this)) WatchUi.applyImmersive(this)
     }
 
+    /** 单次快照落到设置页：数值、开关与监听全部在主线程一次完成，首帧即完整。 */
+    private fun applySettingsSnapshot(snap: SettingsPageSnapshot) {
+        binding.wifiOnlySwitch.isChecked = snap.wifiOnly
+        binding.wifiOnlySwitch.setOnCheckedChangeListener { _, checked ->
+            lifecycleScope.launch { container.settings.setWifiOnly(checked) }
+        }
+        binding.wifiOnlySwitch.isEnabled = true
+        // 刷剧个性化推荐：默认开；登录账号也默认开，只有用户手动关过才为 false
+        binding.swipePersonalizeSwitch.isChecked = snap.swipePersonalize
+        binding.swipePersonalizeSwitch.setOnCheckedChangeListener { _, checked ->
+            lifecycleScope.launch { container.settings.setSwipePersonalize(checked) }
+        }
+        currentQuality = snap.maxQuality
+        currentKernel = snap.playerKernel
+        currentDecode = snap.decodePath
+        currentRoute = snap.playbackRoute
+        currentProxyUrl = snap.playbackProxyUrl
+        currentProxyToken = snap.playbackProxyToken
+        currentMetasecExperimental = snap.metasecExperimental
+        currentByteVc2 = snap.byteVc2Enabled
+        currentDanmakuEnabled = snap.danmakuEnabled
+        currentDanmakuArea = snap.danmakuArea
+        currentDanmakuOpacity = snap.danmakuOpacity
+        currentDanmakuTextScale = snap.danmakuTextScale
+        currentDanmakuSpeed = snap.danmakuSpeed
+        currentDanmakuMerge = snap.danmakuMerge
+        binding.personalizationStatus.text = getString(
+            if (snap.personalBgPath.isNotBlank()) {
+                R.string.settings_personalization_on
+            } else {
+                R.string.settings_personalization_none
+            },
+        )
+        binding.danmakuSettingsStatus.setText(
+            if (snap.danmakuEnabled) R.string.danmaku_summary_on else R.string.danmaku_summary_off,
+        )
+        refreshPlaybackLabels()
+        refreshPlaybackRouteLabel()
+        refreshPlaybackProxyLabel()
+        refreshDanmakuLabels()
+        binding.qualityButton.setOnClickListener { showQualityDialog() }
+        binding.kernelButton.setOnClickListener { showKernelDialog() }
+        binding.decodeButton.setOnClickListener { showDecodeDialog() }
+        binding.playbackRouteButton.setOnClickListener { showPlaybackRouteDialog() }
+        binding.playbackProxyButton.setOnClickListener { showPlaybackProxyDialog() }
+        binding.metasecExperimentalSwitch.isChecked = currentMetasecExperimental
+        binding.metasecExperimentalSwitch.setOnCheckedChangeListener { _, checked ->
+            lifecycleScope.launch {
+                currentMetasecExperimental = checked
+                container.settings.setMetasecExperimental(checked)
+                com.duanjuwu.watch.upstream.MetaSecPlayback.setExperimentalEnabled(checked)
+            }
+        }
+        binding.byteVc2Switch.isChecked = currentByteVc2
+        binding.byteVc2Switch.setOnCheckedChangeListener { _, checked ->
+            currentByteVc2 = checked
+            lifecycleScope.launch {
+                container.settings.setByteVc2Enabled(checked)
+                com.duanjuwu.watch.upstream.ByteVc2Support.setUserEnabled(checked)
+            }
+            if (checked) {
+                val hasDecoder = com.duanjuwu.watch.upstream.ByteVc2Support.hasDecoder()
+                Toast.makeText(
+                    this@SettingsActivity,
+                    if (hasDecoder) R.string.bytevc2_on_hint else R.string.bytevc2_no_decoder,
+                    Toast.LENGTH_LONG,
+                ).show()
+            }
+        }
+        binding.danmakuMergeSwitch.isChecked = currentDanmakuMerge
+        binding.danmakuSettingsButton.setOnClickListener {
+            startActivity(Intent(this@SettingsActivity, DanmakuSettingsActivity::class.java))
+        }
+        binding.danmakuMergeSwitch.setOnCheckedChangeListener { _, checked ->
+            lifecycleScope.launch {
+                currentDanmakuMerge = checked
+                container.settings.setDanmakuMerge(checked)
+            }
+        }
+        binding.danmakuAreaButton.setOnClickListener { showDanmakuAreaDialog() }
+        binding.danmakuOpacityButton.setOnClickListener { showDanmakuOpacityDialog() }
+        binding.danmakuTextScaleButton.setOnClickListener { showDanmakuTextScaleDialog() }
+        binding.danmakuSpeedButton.setOnClickListener { showDanmakuSpeedDialog() }
+        binding.qualityButton.isEnabled = true
+        binding.kernelButton.isEnabled = true
+        binding.decodeButton.isEnabled = true
+        binding.playbackRouteButton.isEnabled = true
+        binding.playbackProxyButton.isEnabled = true
+        binding.metasecExperimentalSwitch.isEnabled = true
+        binding.byteVc2Switch.isEnabled = true
+        binding.danmakuMergeSwitch.isEnabled = true
+        binding.danmakuAreaButton.isEnabled = true
+        binding.danmakuOpacityButton.isEnabled = true
+        binding.danmakuTextScaleButton.isEnabled = true
+        binding.danmakuSpeedButton.isEnabled = true
+        refreshDanmakuDetailEnabled()
+    }
+
     override fun onResume() {
         super.onResume()
         if (recreateForDisplaySizeChange()) return
@@ -352,12 +377,14 @@ class SettingsActivity : WatchDisplayActivity() {
         )
         refreshVideoCacheUi()
         refreshTimeLockStatus()
-        lifecycleScope.launch {
-            val danmakuOn = container.settings.danmakuEnabledNow()
-            currentDanmakuEnabled = danmakuOn
-            binding.danmakuSettingsStatus.setText(
-                if (danmakuOn) R.string.danmaku_summary_on else R.string.danmaku_summary_off,
-            )
+        if (settingsLoaded) {
+            lifecycleScope.launch {
+                val danmakuOn = container.settings.danmakuEnabledNow()
+                currentDanmakuEnabled = danmakuOn
+                binding.danmakuSettingsStatus.setText(
+                    if (danmakuOn) R.string.danmaku_summary_on else R.string.danmaku_summary_off,
+                )
+            }
         }
     }
 
@@ -407,8 +434,16 @@ class SettingsActivity : WatchDisplayActivity() {
         }
     }
 
-    /** 个性化背景状态：读 DataStore 里的本地路径，有路径即显示「已启用」。 */
+    /** 个性化背景状态：优先同步读已预热的个人外观缓存，避免进入/返回时状态文字延迟弹出。 */
     private fun refreshPersonalizationStatus() {
+        val cachedPath = PersonalLookCache.snapshot()?.path
+        if (cachedPath != null) {
+            binding.personalizationStatus.text = getString(
+                if (cachedPath.isNotBlank()) R.string.settings_personalization_on
+                else R.string.settings_personalization_none,
+            )
+            return
+        }
         lifecycleScope.launch {
             val path = container.settings.personalBgPath.first()
             binding.personalizationStatus.text = getString(

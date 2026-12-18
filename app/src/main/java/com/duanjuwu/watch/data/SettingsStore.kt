@@ -19,6 +19,30 @@ import kotlinx.coroutines.flow.map
 
 private val Context.dataStore by preferencesDataStore("settings")
 
+/**
+ * 设置页首帧所需的一次性快照：从同一份 DataStore Preferences 映射出全部展示值，
+ * 避免进入设置页时在主线程串行 await 十几次 `first()`，导致转场动画期间右侧数值延迟弹出。
+ */
+data class SettingsPageSnapshot(
+    val wifiOnly: Boolean,
+    val swipePersonalize: Boolean,
+    val maxQuality: Int,
+    val playerKernel: PlayerKernel,
+    val decodePath: DecodePath,
+    val playbackRoute: PlaybackRoutePreference,
+    val playbackProxyUrl: String,
+    val playbackProxyToken: String,
+    val metasecExperimental: Boolean,
+    val byteVc2Enabled: Boolean,
+    val danmakuEnabled: Boolean,
+    val danmakuArea: DanmakuArea,
+    val danmakuOpacity: Float,
+    val danmakuTextScale: Float,
+    val danmakuSpeed: String,
+    val danmakuMerge: Boolean,
+    val personalBgPath: String,
+)
+
 class SettingsStore(private val context: Context) {
     internal val playbackQualityConsent = PlaybackQualityConsent()
     private val wifiOnlyKey = booleanPreferencesKey("wifi_only")
@@ -376,6 +400,30 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setDanmakuMerge(merge: Boolean) {
         context.dataStore.edit { it[danmakuMergeKey] = merge }
+    }
+
+    /** 一次读取 DataStore，映射出设置页所需的全部展示字段（默认值与各 Flow 保持一致）。 */
+    suspend fun settingsPageSnapshot(): SettingsPageSnapshot {
+        val p = context.dataStore.data.first()
+        return SettingsPageSnapshot(
+            wifiOnly = p[wifiOnlyKey] ?: false,
+            swipePersonalize = p[swipePersonalizeKey] ?: true,
+            maxQuality = normalizeQuality(p[maxQualityKey] ?: 480),
+            playerKernel = PlayerKernel.fromStorage(p[playerKernelKey]),
+            decodePath = DecodePath.fromStorage(p[decodePathKey]),
+            playbackRoute = PlaybackRoutePreference.fromStorage(p[playbackRouteKey]),
+            playbackProxyUrl = normalizeProxyUrl(p[playbackProxyUrlKey].orEmpty()),
+            playbackProxyToken = p[playbackProxyTokenKey].orEmpty().trim(),
+            metasecExperimental = p[metasecExperimentalKey] ?: false,
+            byteVc2Enabled = p[byteVc2EnabledKey] ?: false,
+            danmakuEnabled = p[danmakuEnabledKey] ?: false,
+            danmakuArea = DanmakuArea.fromPreference(p[danmakuAreaKey]),
+            danmakuOpacity = normalizeDanmakuOpacity(p[danmakuOpacityKey] ?: 0.85f),
+            danmakuTextScale = normalizeDanmakuTextScale(p[danmakuTextScaleKey] ?: 0.85f),
+            danmakuSpeed = normalizeDanmakuSpeed(p[danmakuSpeedKey]),
+            danmakuMerge = p[danmakuMergeKey] ?: true,
+            personalBgPath = p[personalBgPathKey] ?: "",
+        )
     }
 
     suspend fun wifiOnlyNow(): Boolean = wifiOnly.first()

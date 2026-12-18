@@ -81,4 +81,25 @@ class HomeNavPolicyTest {
         assertEquals(listOf("1", "2", "3"), HomeNavPolicy.recommendListSeries(items).map { it.id })
         assertTrue(HomeNavPolicy.listSeriesAfterBanner(items).isEmpty())
     }
+
+    @Test
+    fun failedCategoryRefreshKeepsPreviousGenresAndStaysReady() {
+        val fallbackOnly = listOf(HomeCategory.recommend()) + HomeCategory.ranks()
+        assertFalse(HomeNavPolicy.categoriesReady(fallbackOnly))
+        assertTrue(HomeNavPolicy.categoriesReady(all))
+
+        // 首次失败：接受兜底，仍标记未就绪，下次进入分类页会重试
+        val first = HomeNavPolicy.mergeCategories(emptyList(), fallbackOnly)
+        assertEquals(fallbackOnly, first)
+        assertFalse(HomeNavPolicy.categoriesReady(first))
+
+        // 已成功过：刷新失败（只有兜底）不能把题材芯片清空
+        val kept = HomeNavPolicy.mergeCategories(all, fallbackOnly)
+        assertEquals(all, kept)
+        assertTrue(HomeNavPolicy.categoriesReady(kept))
+
+        // 刷新成功：用新题材列表
+        val refreshed = HomeNavPolicy.mergeCategories(fallbackOnly, all)
+        assertEquals(all, refreshed)
+    }
 }

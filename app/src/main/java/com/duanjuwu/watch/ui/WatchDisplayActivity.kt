@@ -3,6 +3,8 @@ package com.duanjuwu.watch.ui
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.view.View
+import android.view.ViewTreeObserver
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.duanjuwu.watch.HongguoWatchApp
@@ -16,6 +18,9 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
     private var enterKind: PageAnim.Kind? = null
     private var enterPrepared = false
     private var enterPlayed = false
+    private var enterReleased = true
+    private var enterResumed = false
+    private var firstDrawDone = false
     private var exitStarted = false
     private var exitDone = false
 
@@ -237,22 +242,85 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         GlassTicker.setForeground(true)
+        enterResumed = true
         // 从个性化设置返回时即时刷新背景/描边（onContentChanged 只在首次 setContentView 走）。
         applyPersonalLook()
         tryPrepareEnter()
-        if (!enterPlayed) {
-            enterPlayed = true
-            enterKind?.let { PageAnim.playEnter(this, it) }
-        } else {
+        if (enterPlayed) {
             // 从下级页面返回：撤销进入下级时施加的压暗
             PageAnim.popIn(this)
+        } else if (enterKind == null) {
+            // 未准备转场（关闭过渡效果 / 非动画页）
+            if (enterReleased) enterPlayed = true
+        } else if (enterReleased) {
+            schedulePlayEnterWhenDrawn()
         }
     }
 
     override fun onPause() {
         // 退后台：玻璃流光整体停摆，省电也避免后台空跑帧回调。
         GlassTicker.setForeground(false)
+        enterResumed = false
         super.onPause()
+    }
+
+    /**
+     * 暂缓进入转场，等子类把首帧内容（数值/开关等）填完再调用 [releaseEnterAnimation]。
+     * 避免「整页滑到位时右侧文字还是空白，落定后才突然弹出」。
+     * 在 content 仍停在屏幕外期间，下层旧页保持可见，不会露白。
+     */
+    protected fun deferEnterAnimation() {
+        enterReleased = false
+    }
+
+    protected fun releaseEnterAnimation() {
+        enterReleased = true
+        if (enterResumed) schedulePlayEnterWhenDrawn()
+    }
+
+    /**
+     * 等第一帧真正完成布局/预绘后再启动进入动画。
+     *
+     * 之前直接在 onResume 里播：此时窗口尚未 addView/完成首次遍历，首帧布局、玻璃挂载、
+     * 背景预渲染都在动画计时内完成，手表上常出现「只见一帧半页，随后直接跳到终点」。
+     * 先让内容以初始偏移完整预绘一帧（仍是透明屏外），下一帧起再按真实 vsync 推进位移。
+     */
+    private fun schedulePlayEnterWhenDrawn() {
+        if (enterPlayed || enterKind == null) return
+        if (firstDrawDone) {
+            maybePlayEnter()
+            return
+        }
+        val content = findViewById<View>(android.R.id.content) ?: return
+        val vto = content.viewTreeObserver
+        if (!vto.isAlive) return
+        val listener = object : ViewTreeObserver.OnPreDrawListener {
+            override fun onPreDraw(): Boolean {
+                val observer = content.viewTreeObserver
+                if (observer.isAlive) observer.removeOnPreDrawListener(this)
+                firstDrawDone = true
+                content.post { if (enterResumed) maybePlayEnter() }
+                return true
+            }
+        }
+        vto.addOnPreDrawListener(listener)
+        // 确保即使此刻视图已静止，也会在下一次遍历触发 preDraw（否则动画可能一直不启动）。
+        content.invalidate()
+    }
+
+    private fun maybePlayEnter() {
+        if (enterPlayed || !enterResumed || !enterReleased) return
+        val kind = enterKind
+        if (kind == null) {
+            enterPlayed = true
+            return
+        }
+        if (!firstDrawDone) {
+            schedulePlayEnterWhenDrawn()
+            return
+        }
+        enterPlayed = true
+        PageAnim.playEnter(this, kind)
     }
 
     override fun startActivity(intent: Intent) {

@@ -37,6 +37,18 @@ object PersonalBackgroundLayer {
     private val originalBackgrounds = WeakHashMap<View, Drawable?>()
 
     /**
+     * 最近一次合成的整屏背景（照片/模糊 + scrim）。
+     *
+     * 每个 Activity 都有自己的 content 与 Drawable，之前每进一页都要在首帧重新做一次
+     * centerCrop/模糊/渐变合成；手表上这会拖慢进入转场（动画帧被首帧绘制卡住、看起来跳帧）。
+     * 页面大小 / 照片 / 风格 / 模糊强度都相同时直接复用同一张只读 Bitmap。
+     * 单条缓存即可覆盖「首页 ↔ 设置」这类相邻页面转场；源图或参数变化会立即重建。
+     */
+    private var cachedBackdrop: Bitmap? = null
+    private var cachedBackdropKey: Int = 0
+    private var cachedBackdropSource: Bitmap? = null
+
+    /**
      * 把照片铺到内容容器（`android.R.id.content`）上。传 null 恢复默认纯黑。
      *
      * 为什么不是 window 背景：`PageAnim.ensureOpaque` 会给 content 容器填 `@color/bg`，
@@ -169,6 +181,12 @@ object PersonalBackgroundLayer {
         private fun prerender(b: Rect, w: Int, h: Int): Bitmap {
             val bgStyle = PersonalGlassMode.style
             val strength = PersonalGlassMode.blurStrength.coerceIn(0f, 1f)
+            val key = backdropKeyOf(w, h, bgStyle, (strength * 100f).roundToInt())
+            cachedBackdrop?.let { cached ->
+                if (!cached.isRecycled && cachedBackdropKey == key && cachedBackdropSource === source) {
+                    return cached
+                }
+            }
             val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(out)
             if (PersonalGlassMode.hasBlurFor(bgStyle, strength)) {
@@ -219,6 +237,9 @@ object PersonalBackgroundLayer {
                 )
             }
             canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), scrimPaint)
+            cachedBackdrop = out
+            cachedBackdropKey = key
+            cachedBackdropSource = source
             return out
         }
 

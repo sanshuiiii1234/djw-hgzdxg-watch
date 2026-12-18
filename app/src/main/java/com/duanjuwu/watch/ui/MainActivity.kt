@@ -721,6 +721,7 @@ class MainActivity : WatchDisplayActivity() {
                 // 有快照：直接恢复列表+滚动，禁止 clear + 整页重拉（体感「冻结/重新刷了」）
                 if (restoreHomeFeedMemoryIfPresent(forceReload = false)) {
                     applyListLoading(ListLoadingPolicy.Indicator.NONE)
+                    ensureCategoryChipsIfNeeded()
                     return
                 }
                 applyListLoading(ListLoadingPolicy.Indicator.CENTER)
@@ -881,14 +882,40 @@ class MainActivity : WatchDisplayActivity() {
         loadSelectedCategory(token)
     }
 
-    private suspend fun ensureCategories(token: Int, force: Boolean = false) {
-        if (!force && categoriesReady) return
+    /**
+     * 拉取题材分类。`homeCategories()` 在请求失败时只会返回「推荐 + 榜单」兜底，
+     * 不含题材；此时不能把 [categoriesReady] 置真，否则分类页会一直空选项，
+     * 只能靠下拉刷新（force=true）碰运气——这正是用户反馈「分类有时要刷新才显示选项」的根因。
+     * 刷新失败时也保留上一次成功的题材列表，不要用兜底列表覆盖掉。
+     */
+    private suspend fun ensureCategories(token: Int, force: Boolean = false): Boolean {
+        if (!force && categoriesReady) return true
         val loaded = repo.homeCategories()
-        if (token != listGeneration || mode != Mode.HOME) return
-        categories = loaded
-        categoriesReady = true
+        if (token != listGeneration || mode != Mode.HOME) return false
+        categories = HomeNavPolicy.mergeCategories(previous = categories, loaded = loaded)
+        categoriesReady = HomeNavPolicy.categoriesReady(categories)
         if (categories.none { it.id == selectedCategoryId }) {
             selectedCategoryId = HomeCategory.ID_RECOMMEND
+        }
+        return categoriesReady
+    }
+
+    /** 快照恢复先返回时，分类列表若还没就绪要在后台补齐并重绘芯片（不打断当前列表）。 */
+    private fun ensureCategoryChipsIfNeeded() {
+        if (homeNav != HomeNav.CATEGORY || categoriesReady) return
+        val token = listGeneration
+        lifecycleScope.launch {
+            val ok = runCatching { ensureCategories(token) }.getOrDefault(false)
+            if (!ok || token != listGeneration || mode != Mode.HOME || homeNav != HomeNav.CATEGORY) {
+                return@launch
+            }
+            selectedCategoryId = HomeNavPolicy.resolveSelectedCategoryId(
+                homeNav,
+                selectedCategoryId,
+                categories,
+            )
+            renderSubChips()
+            highlightCategoryChips()
         }
     }
 

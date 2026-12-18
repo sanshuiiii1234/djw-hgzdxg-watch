@@ -36,6 +36,24 @@ object HomeNavPolicy {
         HomeNav.RECOMMEND, HomeNav.SEARCH -> emptyList()
     }
 
+    /** 题材分类是否已真正就绪（兜底的推荐+榜单不算）。 */
+    fun categoriesReady(all: List<HomeCategory>): Boolean = genreCategories(all).isNotEmpty()
+
+    /**
+     * 合并一次分类刷新结果：
+     * - 拉到题材分类 → 用新列表；
+     * - 请求失败只返回推荐+榜单兜底 → 保留上一次成功的题材列表，避免分类芯片被清空；
+     * - 之前也没有题材 → 接受兜底列表（仍处于未就绪）。
+     */
+    fun mergeCategories(
+        previous: List<HomeCategory>,
+        loaded: List<HomeCategory>,
+    ): List<HomeCategory> = when {
+        genreCategories(loaded).isNotEmpty() -> loaded
+        genreCategories(previous).isEmpty() -> loaded
+        else -> previous
+    }
+
     /**
      * 切换顶栏后应选中的分类 id。
      * 已在对应分组内则保留；否则取该组第一项（推荐固定 recommend）。
