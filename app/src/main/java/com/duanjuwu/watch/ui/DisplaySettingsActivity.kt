@@ -33,7 +33,7 @@ class DisplaySettingsActivity : WatchDisplayActivity() {
             verticalPercent = savedInstanceState?.getInt("vertical") ?: initial.verticalPercent,
             shape = initial.shape,
             transitions = savedInstanceState?.getBoolean("transitions") ?: initial.transitions,
-            keepAlive = savedInstanceState?.getBoolean("keepAlive") ?: initial.keepAlive,
+            keepAlive = initial.keepAlive,
         )
         binding = ActivityDisplaySettingsBinding.inflate(layoutInflater)
         setContentView(binding.root)
@@ -57,12 +57,14 @@ class DisplaySettingsActivity : WatchDisplayActivity() {
             current = current.copy(verticalPercent = it - 1)
         }
         binding.resetButton.setOnClickListener {
-            // 屏幕形状归「设备与屏幕形状」、过渡效果归「显示与交互」分组管理，恢复默认时都不动它们
-            current = WatchDisplaySettings().copy(shape = current.shape, transitions = current.transitions)
+            // 屏幕形状归「设备与屏幕形状」、过渡效果归「显示与交互」、
+            // 退出保留后台归「存储与缓存」分组管理，恢复默认时都不动它们
+            current = WatchDisplaySettings().copy(
+                shape = current.shape,
+                transitions = current.transitions,
+                keepAlive = current.keepAlive,
+            )
             refreshControls()
-        }
-        binding.keepAliveSwitch.setOnCheckedChangeListener { _, checked ->
-            current = current.copy(keepAlive = checked)
         }
         binding.saveButton.setOnClickListener {
             // 先落到运行时开关，保存后这次退出就能立刻看到效果
@@ -83,7 +85,6 @@ class DisplaySettingsActivity : WatchDisplayActivity() {
         outState.putInt("horizontal", current.horizontalPercent)
         outState.putInt("vertical", current.verticalPercent)
         outState.putBoolean("transitions", current.transitions)
-        outState.putBoolean("keepAlive", current.keepAlive)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -109,7 +110,6 @@ class DisplaySettingsActivity : WatchDisplayActivity() {
         binding.textSlider.progress = (current.textPercent - WatchDisplaySettings.MIN_TEXT) / WatchDisplaySettings.SIZE_STEP
         binding.horizontalSlider.progress = current.horizontalPercent + 1
         binding.verticalSlider.progress = current.verticalPercent + 1
-        binding.keepAliveSwitch.isChecked = current.keepAlive
         binding.scaleValue.text = getString(R.string.display_scale_value, current.scalePercent)
         binding.textValue.text = getString(R.string.display_text_value, current.textPercent)
         binding.horizontalValue.text = getString(R.string.display_horizontal_value, marginLabel(current.horizontalPercent))

@@ -338,6 +338,18 @@
                         android:text="@string/wifi_only" />
                 </LinearLayout>
 
+                <LinearLayout style="@style/Widget.HongguoWatch.SettingsRow">
+
+                    <ImageView
+                        style="@style/Widget.HongguoWatch.SettingsIcon"
+                        android:src="@drawable/ic_pause" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/keepAliveSwitch"
+                        style="@style/Widget.HongguoWatch.SettingsSwitch"
+                        android:text="@string/display_keep_alive" />
+                </LinearLayout>
+
                 <LinearLayout
                     android:id="@+id/manageOfflineButton"
                     style="@style/Widget.HongguoWatch.SettingsAction"

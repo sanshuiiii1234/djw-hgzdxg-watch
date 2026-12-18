@@ -136,7 +136,10 @@ git push mine main
 
 ## 五、待办 / 关注点
 
-- [ ] **待下次更新一起发（A 端 2026-12-18）**：用户要求把风格选项名称「透明玻璃」改成「**通透**」。已改 `app/src/main/res/values/strings.xml` 的 `visual_style_glass` = `通透`（个性化外观页风格切换按钮文字；这是唯一用户可见的「透明玻璃」文案，`visual_style_glass_hint` 与代码注释/历史更新日志中的「透明玻璃」是描述性文字与历史记录，未改）。资源编译通过。本轮**不推进版本、不发版**——下次发版时随 AppReleases 更新说明一起带上（可在更新日志加一条「风格名称『透明玻璃』更名为『通透』」），并把版本号递增覆盖安装。
+- [ ] **待下次更新一起发（A 端 2026-12-18，两项）**：本轮只改代码、**不推进版本、不发版**；下次发版时随 AppReleases 更新说明一起带上并递增版本号覆盖安装。编译均已通过。
+  1. 风格选项名称「透明玻璃」改成「**通透**」：已改 `app/src/main/res/values/strings.xml` 的 `visual_style_glass` = `通透`（个性化外观页风格切换按钮文字；这是唯一用户可见的「透明玻璃」文案，`visual_style_glass_hint` 与代码注释/历史更新日志中的「透明玻璃」是描述性文字与历史记录，未改）。
+  2. 「退出后保留后台」开关从「字体与亮度」子页挪到主设置页「**存储与缓存**」分组做独立开关：三个 `activity_settings.xml` 变体在 wifiOnlySwitch 后加 `keepAliveSwitch`（图标 `ic_pause`）；`activity_display_settings.xml` 删除该开关块；`DisplaySettingsActivity` 移除 keepAlive 的初始化覆盖/监听/onSaveInstanceState/refreshControls 赋值，reset 时保留 `keepAlive = current.keepAlive`；`SettingsActivity` 新增绑定读写 `WatchDisplaySettings.keepAlive`（MainActivity 退出时实时读取，保存即生效，无需同步额外运行时变量）。数据字段 `WatchDisplaySettings.keepAlive` 保留不变。
+  - 下次发版更新说明可写：「风格名称『透明玻璃』更名为『通透』；『退出后保留后台』开关移入『存储与缓存』分组」。
 - [x] 配置推送凭证（PAT 需 `Contents: Read and write`；推 workflows 时还需 `Workflows: Read and write`）——A 端已通过 PAT 配置完成，读写正常
 - [ ] 另一位 WorkBuddy 接手时，先在此登记「正在处理的事项」，避免两人改同一文件
 - [x] ~~待用户确认本次协作的具体开发任务~~ —— 用户已给：修上次出问题的 App 图标，出 beta 版并测试（A 端 2026-12-13 完成）

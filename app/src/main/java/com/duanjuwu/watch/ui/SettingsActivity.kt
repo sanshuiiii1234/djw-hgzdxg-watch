@@ -147,6 +147,12 @@ class SettingsActivity : WatchDisplayActivity() {
             updated.save(this)
             PageAnim.transitionsEnabled = checked
         }
+        // 退出保留后台开关：从「字体与亮度」页挪到「存储与缓存」分组直接可控。
+        // MainActivity 每次退出时实时读取 WatchDisplaySettings.keepAlive，保存即生效。
+        binding.keepAliveSwitch.isChecked = WatchDisplaySettings.load(this).keepAlive
+        binding.keepAliveSwitch.setOnCheckedChangeListener { _, checked ->
+            WatchDisplaySettings.load(this).copy(keepAlive = checked).save(this)
+        }
         binding.personalizationButton.attachPressFeedback()
         binding.personalizationButton.setOnClickListener {
             startActivity(Intent(this, PersonalizationActivity::class.java))
