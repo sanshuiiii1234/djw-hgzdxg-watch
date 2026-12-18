@@ -19,6 +19,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.duanjuwu.watch.BuildConfig
 import com.duanjuwu.watch.R
+import com.duanjuwu.watch.data.AppRelease
 import com.duanjuwu.watch.data.AppReleases
 import com.duanjuwu.watch.data.DownloadProgressRules
 import com.duanjuwu.watch.data.LocalUpdate
@@ -76,12 +77,57 @@ class UpdateActivity : WatchDisplayActivity() {
         binding.channelBeta.setOnClickListener { selectChannel(RemoteUpdate.Channel.BETA) }
 
         observeDownloadState()
+        // 从历史版本列表点「回退」进入：展示指定历史版本，复用同一套下载/安装流程。
+        val rollbackVersion = intent.getStringExtra(EXTRA_ROLLBACK_VERSION)
+        if (!rollbackVersion.isNullOrBlank() && !shouldResume()) {
+            showRollbackTarget(rollbackVersion)
+            return
+        }
         // 通知点击回来：按全局状态恢复；否则自动检查一次。
         if (shouldResume()) {
             resumeFromState()
         } else {
             checkForUpdate()
         }
+    }
+
+    /**
+     * 历史版本回退：由 [AppRelease.versionName] 推出 GitHub Release 的 tag / asset，
+     * 构造一个 [RemoteUpdate.Release] 交给现有下载链路。assetSize=0 时校验只保证文件非空，
+     * 下载失败会在 FetchFailed 分支提示用户打开下载页手动安装。
+     */
+    private fun showRollbackTarget(versionName: String) {
+        val release = RemoteUpdate.Release(
+            versionName = versionName,
+            tag = RemoteUpdate.rollbackTag(versionName),
+            assetName = RemoteUpdate.rollbackAsset(versionName),
+            assetSize = 0L,
+            assetDigest = null,
+            notes = AppReleases.ALL.firstOrNull { it.versionName == versionName }?.notes.orEmpty(),
+            pageUrl = RemoteUpdate.rollbackPageUrl(versionName),
+            prerelease = RemoteUpdate.isPrereleaseVersion(versionName),
+        )
+        binding.versionTitle.text = getString(R.string.rollback_title, versionName)
+        binding.versionMeta.text = getString(
+            R.string.rollback_meta,
+            BuildConfig.VERSION_NAME,
+            versionName,
+        )
+        binding.versionSize.visibility = View.GONE
+        binding.versionNotes.text = buildList {
+            add(getString(R.string.rollback_hint))
+            addAll(release.notes)
+        }.joinToString("\n") { "• $it" }
+        only(binding.infoState)
+
+        primary(
+            label = getString(R.string.rollback_download_action),
+            onClick = { startDownload(release) },
+        )
+        secondary(
+            label = getString(R.string.remote_update_open_page),
+            onClick = { openReleasePage(release) },
+        )
     }
 
     private fun shouldResume(): Boolean {
@@ -484,8 +530,19 @@ class UpdateActivity : WatchDisplayActivity() {
     }
 
     companion object {
+        private const val EXTRA_ROLLBACK_VERSION = "extra_rollback_version"
+
         fun start(context: Context) {
             context.startActivity(Intent(context, UpdateActivity::class.java))
+        }
+
+        /** 从历史版本列表进入，回退安装指定的历史版本。 */
+        fun startForRollback(context: Context, release: AppRelease) {
+            context.startActivity(
+                Intent(context, UpdateActivity::class.java).apply {
+                    putExtra(EXTRA_ROLLBACK_VERSION, release.versionName)
+                },
+            )
         }
     }
 }

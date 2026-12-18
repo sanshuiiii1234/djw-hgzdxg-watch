@@ -56,6 +56,23 @@ class RemoteUpdateTest {
         assertTrue(urls.dropLast(1).all { it.endsWith(direct) })
     }
 
+    @Test
+    fun rollbackDerivesTagAssetAndPageFromVersion() {
+        assertEquals("v2.26.0", RemoteUpdate.rollbackTag("2.26.0"))
+        assertEquals("v2.25.7-beta", RemoteUpdate.rollbackTag("2.25.7-beta"))
+        assertEquals("hongguo-watch-2.26.0-universal.apk", RemoteUpdate.rollbackAsset("2.26.0"))
+        assertEquals(
+            "hongguo-watch-2.26.3-beta-universal.apk",
+            RemoteUpdate.rollbackAsset("2.26.3-beta"),
+        )
+        assertEquals(
+            "https://github.com/sanshuiiii1234/djw-hgzdxg-watch/releases/tag/v2.26.0",
+            RemoteUpdate.rollbackPageUrl("2.26.0"),
+        )
+        // 带空格的版本名应被 trim，避免拼出坏 URL。
+        assertEquals("v2.26.0", RemoteUpdate.rollbackTag("  2.26.0  "))
+    }
+
     // ---- beta 通道：主动检查可见，静默检查不可见 ----
 
     private fun releaseJson(

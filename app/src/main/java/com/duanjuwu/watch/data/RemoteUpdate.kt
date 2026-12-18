@@ -193,6 +193,17 @@ object RemoteUpdate {
         }
     }
 
+    /** 历史版本回退：由版本名推出 Release tag（如 `2.26.0` → `v2.26.0`）。 */
+    internal fun rollbackTag(versionName: String): String = "v${versionName.trim()}"
+
+    /** 历史版本回退：由版本名推出资产名（与打包脚本命名一致）。 */
+    internal fun rollbackAsset(versionName: String): String =
+        "hongguo-watch-${versionName.trim()}-universal.apk"
+
+    /** 历史版本回退：该 tag 的发布页地址。 */
+    internal fun rollbackPageUrl(versionName: String): String =
+        "https://github.com/$REPO/releases/tag/${rollbackTag(versionName)}"
+
     /**
      * 检查更新时 API 候选地址：镜像优先、直连兜底。
      * 抽成 internal 纯函数便于单测确认「镜像排在直连前面」。

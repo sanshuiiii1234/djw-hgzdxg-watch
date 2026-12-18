@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.26.7-beta",
+            date = "2026-12-18",
+            headline = "历史版本可一键回退：更新日志每条支持下载安装旧版",
+            notes = listOf(
+                "新增「回退到此版本」：设置 → 关于 → 更新日志里，每个历史版本右侧增加回退按钮，点击后下载并安装该历史版本，覆盖当前安装包",
+                "回退复用现有更新下载链路（国内镜像 + 直连竞速、前台服务后台下载、完成后拉起安装），无需退出页面；带 beta/rc 后缀的版本按测试版展示",
+                "回退版本只有真正发布到官方发布记录的才能下载成功；若该版本未发布，会提示失败并可打开下载页手动处理。当前版本不显示回退按钮",
+                "本版玻璃恢复 v2.26.0 原始观感（承接 2.26.6-beta 回退）；本版为 beta，不影响正式更新通道（releases/latest 仍 v2.26.0）",
+            ),
+        ),
+        AppRelease(
             versionName = "2.26.6-beta",
             date = "2026-12-18",
             headline = "回退：玻璃恢复 v2.26.0 原始观感，取消四层光学增强",

@@ -21,14 +21,17 @@ import com.duanjuwu.watch.databinding.ActivityReleaseHistoryBinding
  */
 class ReleaseHistoryActivity : WatchDisplayActivity() {
     private lateinit var binding: ActivityReleaseHistoryBinding
-    private val adapter = ReleaseHistoryAdapter { release ->
-        startActivity(
-            Intent(this, ReleaseNotesActivity::class.java).apply {
-                putExtra(ReleaseNotesActivity.EXTRA_TITLE, release.displayTitle)
-                putExtra(ReleaseNotesActivity.EXTRA_BODY, release.body)
-            },
-        )
-    }
+    private val adapter = ReleaseHistoryAdapter(
+        onClick = { release ->
+            startActivity(
+                Intent(this, ReleaseNotesActivity::class.java).apply {
+                    putExtra(ReleaseNotesActivity.EXTRA_TITLE, release.displayTitle)
+                    putExtra(ReleaseNotesActivity.EXTRA_BODY, release.body)
+                },
+            )
+        },
+        onRollback = { release -> UpdateActivity.startForRollback(this, release) },
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -68,6 +71,7 @@ class ReleaseHistoryActivity : WatchDisplayActivity() {
 
     private class ReleaseHistoryAdapter(
         private val onClick: (AppRelease) -> Unit,
+        private val onRollback: (AppRelease) -> Unit,
     ) : RecyclerView.Adapter<ReleaseHistoryAdapter.Holder>() {
         private var rows: List<AppRelease> = emptyList()
 
@@ -83,7 +87,7 @@ class ReleaseHistoryActivity : WatchDisplayActivity() {
         }
 
         override fun onBindViewHolder(holder: Holder, position: Int) {
-            holder.bind(rows[position], position == 0, onClick)
+            holder.bind(rows[position], position == 0, onClick, onRollback)
         }
 
         override fun getItemCount(): Int = rows.size
@@ -91,11 +95,13 @@ class ReleaseHistoryActivity : WatchDisplayActivity() {
         class Holder(itemView: View) : RecyclerView.ViewHolder(itemView) {
             private val title: TextView = itemView.findViewById(R.id.releaseTitle)
             private val meta: TextView = itemView.findViewById(R.id.releaseMeta)
+            private val rollbackButton: TextView = itemView.findViewById(R.id.releaseRollbackButton)
 
             fun bind(
                 release: AppRelease,
                 isLatest: Boolean,
                 onClick: (AppRelease) -> Unit,
+                onRollback: (AppRelease) -> Unit,
             ) {
                 title.text = release.displayTitle
                 val tag = if (isLatest) {
@@ -109,6 +115,14 @@ class ReleaseHistoryActivity : WatchDisplayActivity() {
                     tag,
                 )
                 itemView.setOnClickListener { onClick(release) }
+                // 当前版本回退到自身没有意义，隐藏按钮；历史版本显示回退入口。
+                if (isLatest) {
+                    rollbackButton.visibility = View.GONE
+                } else {
+                    rollbackButton.visibility = View.VISIBLE
+                    // 子 View 自己消费点击，避免整行的 onClick 抢占跳到日志详情。
+                    rollbackButton.setOnClickListener { onRollback(release) }
+                }
             }
         }
     }
