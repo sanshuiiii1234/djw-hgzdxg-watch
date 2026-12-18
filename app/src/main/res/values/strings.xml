@@ -689,6 +689,8 @@
     <string name="visual_style_title">视觉风格</string>
     <string name="visual_style_original">原生</string>
     <string name="visual_style_glass">通透</string>
+    <string name="visual_style_blur">雾面</string>
     <string name="visual_style_original_hint">原生风格不显示照片背景，使用系统默认外观（推荐省电）。</string>
     <string name="visual_style_glass_hint">卡片通透，可透出你自己选的照片背景，文字带玻璃描边。</string>
+    <string name="visual_style_blur_hint">照片背景自动虚化，卡片如磨砂玻璃般柔和，文字带玻璃描边。</string>
 </resources>

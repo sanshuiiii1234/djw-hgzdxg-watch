@@ -385,15 +385,31 @@
                         style="@style/Widget.HongguoWatch.SettingsArrow" />
                 </LinearLayout>
 
-                <TextView
+                <LinearLayout
                     android:id="@+id/clearHistoryButton"
-                    style="@style/Widget.HongguoWatch.SettingsTextAction"
-                    android:text="@string/settings_clear_watch_history" />
+                    style="@style/Widget.HongguoWatch.SettingsAction">
 
-                <TextView
+                    <ImageView
+                        style="@style/Widget.HongguoWatch.SettingsIcon"
+                        android:src="@drawable/ic_settings_clear_history" />
+
+                    <TextView
+                        style="@style/Widget.HongguoWatch.SettingsRowTitle"
+                        android:text="@string/settings_clear_watch_history" />
+                </LinearLayout>
+
+                <LinearLayout
                     android:id="@+id/clearCacheButton"
-                    style="@style/Widget.HongguoWatch.SettingsTextAction"
-                    android:text="@string/settings_clear_temporary_cache" />
+                    style="@style/Widget.HongguoWatch.SettingsAction">
+
+                    <ImageView
+                        style="@style/Widget.HongguoWatch.SettingsIcon"
+                        android:src="@drawable/ic_settings_clear_cache" />
+
+                    <TextView
+                        style="@style/Widget.HongguoWatch.SettingsRowTitle"
+                        android:text="@string/settings_clear_temporary_cache" />
+                </LinearLayout>
             </LinearLayout>
 
             <!-- ⑤ 关于与更新 -->

@@ -110,6 +110,20 @@
                         android:textColor="@color/chip_text"
                         android:textSize="@dimen/watch_meta" />
 
+                    <TextView
+                        android:id="@+id/styleBlurChip"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="6dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_quality_chip"
+                        android:focusable="true"
+                        android:gravity="center"
+                        android:minHeight="@dimen/watch_control_h"
+                        android:text="@string/visual_style_blur"
+                        android:textColor="@color/chip_text"
+                        android:textSize="@dimen/watch_meta" />
+
                 </LinearLayout>
 
                 <TextView

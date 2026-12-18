@@ -37,6 +37,7 @@ class PersonalizationActivity : WatchDisplayActivity() {
         listOf(
             binding.styleOriginalChip,
             binding.styleGlassChip,
+            binding.styleBlurChip,
             binding.layoutWaterfallChip,
             binding.layoutGridChip,
             binding.layoutListChip,
@@ -77,6 +78,7 @@ class PersonalizationActivity : WatchDisplayActivity() {
 
         binding.styleOriginalChip.setOnClickListener { chooseStyle(PersonalGlassMode.STYLE_ORIGINAL) }
         binding.styleGlassChip.setOnClickListener { chooseStyle(PersonalGlassMode.STYLE_GLASS) }
+        binding.styleBlurChip.setOnClickListener { chooseStyle(PersonalGlassMode.STYLE_BLUR) }
         binding.layoutWaterfallChip.setOnClickListener { chooseLayout(LibraryLayoutStyle.WATERFALL) }
         binding.layoutGridChip.setOnClickListener { chooseLayout(LibraryLayoutStyle.GRID) }
         binding.layoutListChip.setOnClickListener { chooseLayout(LibraryLayoutStyle.LIST) }
@@ -123,7 +125,7 @@ class PersonalizationActivity : WatchDisplayActivity() {
         )
     }
 
-    /** 两档风格切换：原生不显示照片；透明玻璃可自定义背景。 */
+    /** 三档风格切换：原生不显示照片；通透/雾面可自定义背景（雾面多一层预模糊与磨砂材质）。 */
     private fun chooseStyle(style: Int) {
         visualStyle = style
         PersonalGlassMode.style = style
@@ -150,9 +152,11 @@ class PersonalizationActivity : WatchDisplayActivity() {
     private fun renderStyleChips() {
         markChip(binding.styleOriginalChip, visualStyle == PersonalGlassMode.STYLE_ORIGINAL)
         markChip(binding.styleGlassChip, visualStyle == PersonalGlassMode.STYLE_GLASS)
+        markChip(binding.styleBlurChip, visualStyle == PersonalGlassMode.STYLE_BLUR)
         binding.styleHint.text = getString(
             when (visualStyle) {
                 PersonalGlassMode.STYLE_GLASS -> R.string.visual_style_glass_hint
+                PersonalGlassMode.STYLE_BLUR -> R.string.visual_style_blur_hint
                 else -> R.string.visual_style_original_hint
             },
         )
@@ -217,8 +221,25 @@ class PersonalizationActivity : WatchDisplayActivity() {
         }
         val bitmap = currentBitmap
         if (bitmap != null) {
-            val drawable = BitmapDrawable(resources, bitmap)
-            drawable.gravity = android.view.Gravity.CENTER
+            val drawable = if (visualStyle == PersonalGlassMode.STYLE_BLUR) {
+                // 雾面预览：淡出模糊后的小图放大铺满，与全局背景同一套算法；切风格即见虚化效果。
+                val w = binding.previewArea.width
+                val h = binding.previewArea.height
+                if ((w <= 0 || h <= 0) && hasPhoto) {
+                    binding.previewArea.post {
+                        if (visualStyle == PersonalGlassMode.STYLE_BLUR) refreshPreview()
+                    }
+                }
+                val soft = BackdropBlur.blurPhoto(
+                    bitmap,
+                    w.takeIf { it > 0 } ?: 240,
+                    h.takeIf { it > 0 } ?: 160,
+                    resources.displayMetrics.density,
+                )
+                BitmapDrawable(resources, soft).apply { gravity = android.view.Gravity.FILL }
+            } else {
+                BitmapDrawable(resources, bitmap).apply { gravity = android.view.Gravity.CENTER }
+            }
             binding.previewArea.background = drawable
         } else {
             binding.previewArea.background = androidx.core.content.ContextCompat.getDrawable(

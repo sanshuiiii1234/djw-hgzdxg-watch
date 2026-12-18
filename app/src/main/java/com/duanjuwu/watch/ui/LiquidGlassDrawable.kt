@@ -79,6 +79,8 @@ class LiquidGlassDrawable(
     /** 静态层（底 + 柔光 + 描边）缓存；尺寸/风格变化才重建。 */
     private var staticLayer: Bitmap? = null
     private var staticLayerKey: Int = 0
+    /** 已按哪个视觉风格重建过静态层；用于 applyGlassStyle 检测「通透 ↔ 雾面」切换并触发重绘。 */
+    private var builtStyle: Int = -1
 
     private var w = 0f
     private var h = 0f
@@ -148,6 +150,7 @@ class LiquidGlassDrawable(
         if (w <= 0f || h <= 0f) return
         val key = styleKey()
         staticLayerKey = key
+        builtStyle = key
         val widthPx = w.toInt().coerceAtLeast(1)
         val heightPx = h.toInt().coerceAtLeast(1)
         // 过大卡片不缓存（避免大图占内存），退回逐帧直画。
@@ -155,7 +158,21 @@ class LiquidGlassDrawable(
         val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.translate(-left, -top)
+        buildPaint.alpha = 255
+        rimPaint.alpha = 255
+        if (PersonalGlassMode.blurEnabled) {
+            drawFrostedStatic(canvas)
+        } else {
+            drawLiquidStatic(canvas)
+        }
+        staticLayer = bitmap
+    }
 
+    /**
+     * 通透风格静态层：深色半透底 + 顶部柔光 + 斜向描边。
+     * 保持 v2.26.0 玻璃观感——不改这里的参数与绘制顺序。
+     */
+    private fun drawLiquidStatic(canvas: Canvas) {
         val (baseTop, baseMid, baseBot) = baseAlphas()
         buildPaint.shader = LinearGradient(
             0f, top, 0f, top + h,
@@ -169,12 +186,11 @@ class LiquidGlassDrawable(
         )
         canvas.drawPath(path, buildPaint)
 
-        // 顶部柔光：通透态更亮一点，玻璃边缘的折射感更强
-        val glossTop = if (PersonalGlassMode.blurEnabled) 0x3D else 0x4A
+        // 顶部柔光
         buildPaint.shader = LinearGradient(
             0f, top, 0f, top + h * 0.55f,
             intArrayOf(
-                Color.argb(glossTop, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x4A, 0xFF, 0xFF, 0xFF),
                 Color.argb(0x10, 0xFF, 0xFF, 0xFF),
                 Color.argb(0x00, 0xFF, 0xFF, 0xFF),
             ),
@@ -195,23 +211,79 @@ class LiquidGlassDrawable(
             Shader.TileMode.CLAMP,
         )
         canvas.drawPath(rimPath, rimPaint)
-        staticLayer = bitmap
+    }
+
+    /**
+     * 雾面玻璃静态层（DSH 肥鱼式材质）：
+     * 乳白磨砂底 + 大范围顶部雾光 + 左上径向高光 + 上亮下淡的竖向描边。
+     * 背景已由 [PersonalBackgroundLayer] 预模糊，卡片只负责“磨砂 + 柔和受光”的质感。
+     */
+    private fun drawFrostedStatic(canvas: Canvas) {
+        // 1) 磨砂底：比通透更偏灰白、略实，透出背后的模糊色彩
+        buildPaint.shader = LinearGradient(
+            0f, top, 0f, top + h,
+            intArrayOf(
+                Color.argb(0x66, 0x3E, 0x40, 0x46),
+                Color.argb(0x52, 0x32, 0x34, 0x38),
+                Color.argb(0x6E, 0x26, 0x27, 0x2B),
+            ),
+            floatArrayOf(0f, 0.45f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawPath(path, buildPaint)
+
+        // 2) 顶部乳雾：大范围柔光让上半部“起雾”
+        buildPaint.shader = LinearGradient(
+            0f, top, 0f, top + h * 0.62f,
+            intArrayOf(
+                Color.argb(0x42, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x14, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x00, 0xFF, 0xFF, 0xFF),
+            ),
+            floatArrayOf(0f, 0.5f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawPath(path, buildPaint)
+
+        // 3) 左上径向高光：磨砂表面的柔和受光
+        buildPaint.shader = RadialGradient(
+            left + w * 0.16f, top + h * 0.10f, max(w, h) * 0.85f,
+            intArrayOf(
+                Color.argb(0x22, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x08, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x00, 0xFF, 0xFF, 0xFF),
+            ),
+            floatArrayOf(0f, 0.5f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawPath(path, buildPaint)
+
+        // 4) 竖向描边：上白 59% → 下白 8%，上亮下淡
+        rimPaint.shader = LinearGradient(
+            left, top, left, top + h,
+            intArrayOf(
+                Color.argb(0x96, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x24, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x14, 0xFF, 0xFF, 0xFF),
+            ),
+            floatArrayOf(0f, 0.45f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+        canvas.drawPath(rimPath, rimPaint)
     }
 
     private fun styleKey(): Int = PersonalGlassMode.style
 
     /**
-     * 玻璃底色三段 alpha（上 / 中 / 下），已叠加 [alphaBoost]。
+     * 通透玻璃底色三段 alpha（上 / 中 / 下），已叠加 [alphaBoost]。
      *
-     * 风格 1/2 走「通透玻璃」：底色 alpha 大幅降低，让背后的自定义照片透出来；
-     * [alphaBoost] 用于弹窗这类需要更高对比度的宿主——同一个 Drawable 既能画通透卡片
-     * 也能画加实面板，不必再造一个类。
+     * 底色 alpha 压低，让背后的自定义照片透出来；[alphaBoost] 用于弹窗这类需要
+     * 更高对比度的宿主——同一个 Drawable 既能画通透卡片也能画加实面板。
      */
     private fun baseAlphas(): Triple<Int, Int, Int> {
-        val blur = PersonalGlassMode.blurEnabled
-        val top = (if (blur) 0x4D else 0x54) + alphaBoost
-        val mid = (if (blur) 0x38 else 0x30) + alphaBoost
-        val bot = (if (blur) 0x59 else 0x46) + alphaBoost
+        val top = 0x54 + alphaBoost
+        val mid = 0x30 + alphaBoost
+        val bot = 0x46 + alphaBoost
         return Triple(top.coerceAtMost(0xF0), mid.coerceAtMost(0xF0), bot.coerceAtMost(0xF0))
     }
 
@@ -270,8 +342,15 @@ class LiquidGlassDrawable(
 
     /** 超大卡片不缓存静态层时的逐帧兜底（仅底 + 柔光 + 描边）。 */
     private fun drawStaticFallback(canvas: Canvas) {
-        val (baseTop, baseMid, baseBot) = baseAlphas()
         buildPaint.alpha = alphaValue
+        rimPaint.alpha = alphaValue
+        if (PersonalGlassMode.blurEnabled) {
+            drawFrostedStatic(canvas)
+            buildPaint.alpha = 255
+            rimPaint.alpha = 255
+            return
+        }
+        val (baseTop, baseMid, baseBot) = baseAlphas()
         buildPaint.shader = LinearGradient(
             0f, top, 0f, top + h,
             intArrayOf(
@@ -283,7 +362,6 @@ class LiquidGlassDrawable(
             Shader.TileMode.CLAMP,
         )
         canvas.drawPath(path, buildPaint)
-        rimPaint.alpha = alphaValue
         rimPaint.shader = LinearGradient(
             left, top, left + w, top + h,
             intArrayOf(
@@ -295,7 +373,12 @@ class LiquidGlassDrawable(
             Shader.TileMode.CLAMP,
         )
         canvas.drawPath(rimPath, rimPaint)
+        buildPaint.alpha = 255
+        rimPaint.alpha = 255
     }
+
+    /** 全局视觉风格是否已与该 Drawable 的静态层不一致（通透 ↔ 雾面切换后需要重绘）。 */
+    fun isStyleStale(): Boolean = builtStyle != styleKey()
 
     /** 是否值得继续逐帧：宿主 View 必须挂载且可见。 */
     fun isGlassActive(): Boolean {
@@ -381,7 +464,11 @@ fun View.applyGlassStyle(radiusDp: Float, originalResId: Int, alphaBoost: Int = 
         if (existing != null &&
             kotlin.math.abs(existing.radiusPx - radiusDp * d) < 0.5f &&
             existing.alphaBoost == alphaBoost
-        ) return
+        ) {
+            // 通透 ↔ 雾面切换：静态层材质不同，同一实例需要主动重绘一次。
+            if (existing.isStyleStale()) existing.invalidateSelf()
+            return
+        }
         background = LiquidGlassDrawable(d, radiusDp * d, alphaBoost)
     } else {
         // 2.22.18-beta：优先还原 View **真正原本**的背景。自动推断挂玻璃的路径传进来的

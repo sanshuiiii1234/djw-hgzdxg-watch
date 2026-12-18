@@ -10,7 +10,7 @@ object PersonalGlassMode {
     const val STYLE_ORIGINAL = 0
     /** 全局透明玻璃：卡片通透可透出自定义照片背景，前景玻璃描边字。 */
     const val STYLE_GLASS = 1
-    /** 全局高斯模糊毛玻璃：背景高斯模糊 + 毛玻璃卡片（暂未开放）。 */
+    /** 全局雾面玻璃：照片背景预模糊 + 乳白磨砂卡片材质（与通透并存）。 */
     const val STYLE_BLUR = 2
 
     /** 当前视觉风格；默认原生。 */
@@ -31,6 +31,6 @@ object PersonalGlassMode {
     /** 给定风格是否启用玻璃观感（缓存预热时用，避免先写全局再判断）。 */
     fun glassEnabledFor(value: Int): Boolean = value == STYLE_GLASS || value == STYLE_BLUR
 
-    /** 是否为高斯模糊风格（当前只占位，渲染先复用玻璃态）。 */
+    /** 是否为雾面玻璃风格（背景预模糊 + 磨砂卡片材质）。 */
     val blurEnabled: Boolean get() = style == STYLE_BLUR
 }

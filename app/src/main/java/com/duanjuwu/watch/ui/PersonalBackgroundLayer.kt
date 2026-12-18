@@ -9,6 +9,7 @@ import android.graphics.ColorFilter
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.drawable.Drawable
 import android.os.Handler
@@ -51,8 +52,11 @@ object PersonalBackgroundLayer {
         val existing = content.background as? PhotoBackdropDrawable
         if (bitmap == null) {
             content.background = originalBackgrounds[content]
-        } else if (existing == null || existing.source !== bitmap) {
-            content.background = PhotoBackdropDrawable(bitmap)
+        } else if (existing == null || existing.source !== bitmap ||
+            existing.styleAtCreate != PersonalGlassMode.style
+        ) {
+            // 风格（通透/雾面）变化时重建：既重算预渲染缓存，也借 setBackground 触发整层重绘。
+            content.background = PhotoBackdropDrawable(bitmap, activity.resources.displayMetrics.density)
         }
 
         // 页面根布局自带不透明 @color/bg：有照片时置透明让照片透出来，无照片时还原。
@@ -120,7 +124,9 @@ object PersonalBackgroundLayer {
     }
 
     /** 照片 + 深色渐变的背景 Drawable（整块预渲染，逐帧只贴图）。 */
-    private class PhotoBackdropDrawable(val source: Bitmap) : Drawable() {
+    private class PhotoBackdropDrawable(val source: Bitmap, private val density: Float) : Drawable() {
+        /** 创建时所属的视觉风格，供 [install] 判断是否需要重建（风格切换必须重绘）。 */
+        val styleAtCreate: Int = PersonalGlassMode.style
         private val bitmapW = source.width
         private val bitmapH = source.height
         private var prerendered: Bitmap? = null
@@ -134,7 +140,7 @@ object PersonalBackgroundLayer {
             val w = b.width()
             val h = b.height()
             if (w <= 0 || h <= 0) return
-            val key = keyOf(w, h, PersonalGlassMode.glassEnabled)
+            val key = backdropKeyOf(w, h, PersonalGlassMode.style)
             var layer = prerendered
             if (layer == null || layer.isRecycled || prerenderKey != key) {
                 layer = prerender(b, w, h)
@@ -145,27 +151,44 @@ object PersonalBackgroundLayer {
             canvas.drawBitmap(layer, b.left.toFloat(), b.top.toFloat(), paint)
         }
 
-        /** 照片 centerCrop + scrim 一次性合成，尺寸/风格不变就复用。 */
+        /**
+         * 照片 centerCrop + scrim 一次性合成，尺寸/风格不变就复用。
+         * 雾面风格（[PersonalGlassMode.STYLE_BLUR]）先走 [BackdropBlur] 预模糊再叠 scrim。
+         */
         private fun prerender(b: Rect, w: Int, h: Int): Bitmap {
+            val bgStyle = PersonalGlassMode.style
             val out = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
             val canvas = Canvas(out)
-            val crop = centerCrop(bitmapW, bitmapH, w, h)
-            val matrix = android.graphics.Matrix()
-            matrix.setScale(crop[0], crop[0])
-            matrix.postTranslate(crop[1], crop[2])
-            val photoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                shader = android.graphics.BitmapShader(
-                    source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP,
-                ).also { it.setLocalMatrix(matrix) }
+            if (bgStyle == PersonalGlassMode.STYLE_BLUR) {
+                // 缩小 → 三遍盒式模糊 → 放大铺满：整张背景只算这一次，随后缓存。
+                val blurred = BackdropBlur.blurPhoto(source, w, h, density)
+                canvas.drawBitmap(
+                    blurred,
+                    null,
+                    RectF(0f, 0f, w.toFloat(), h.toFloat()),
+                    Paint(Paint.FILTER_BITMAP_FLAG),
+                )
+            } else {
+                val crop = centerCrop(bitmapW, bitmapH, w, h)
+                val matrix = android.graphics.Matrix()
+                matrix.setScale(crop[0], crop[0])
+                matrix.postTranslate(crop[1], crop[2])
+                val photoPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    shader = android.graphics.BitmapShader(
+                        source, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP,
+                    ).also { it.setLocalMatrix(matrix) }
+                }
+                canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), photoPaint)
             }
-            canvas.drawRect(0f, 0f, w.toFloat(), h.toFloat(), photoPaint)
 
             // scrim：顶部更暗（状态栏/标题），底部略暗（底栏），中间最亮。
-            // 透明玻璃风格下减轻遮罩，让照片更清晰、卡片更通透；文字靠玻璃描边保证可读。
-            val glassLook = PersonalGlassMode.glassEnabled
-            val topA = if (glassLook) 0x78 else 0x9A
-            val midA = if (glassLook) 0x2E else 0x4D
-            val botA = if (glassLook) 0x70 else 0x8F
+            // 玻璃风格下减轻遮罩，让照片更清晰、卡片更通透；雾面风格背景已柔化，
+            // 中间再略轻一点让雾色透出，文字靠玻璃描边与卡片底保证可读。
+            val (topA, midA, botA) = when (bgStyle) {
+                PersonalGlassMode.STYLE_BLUR -> Triple(0x76, 0x28, 0x74)
+                PersonalGlassMode.STYLE_GLASS -> Triple(0x78, 0x2E, 0x70)
+                else -> Triple(0x9A, 0x4D, 0x8F)
+            }
             val scrimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 style = Paint.Style.FILL
                 shader = android.graphics.LinearGradient(
@@ -183,9 +206,6 @@ object PersonalBackgroundLayer {
             return out
         }
 
-        private fun keyOf(w: Int, h: Int, glass: Boolean): Int =
-            (w * 31 + h) * 2 + if (glass) 1 else 0
-
         override fun onBoundsChange(bounds: Rect) {
             super.onBoundsChange(bounds)
             prerendered = null
@@ -199,6 +219,13 @@ object PersonalBackgroundLayer {
         @Deprecated("Deprecated in Java")
         override fun getOpacity(): Int = PixelFormat.OPAQUE
     }
+
+    /**
+     * 背景预渲染缓存 key：尺寸或视觉风格（原生/通透/雾面）任一变化都要重新合成。
+     * 纯函数便于单测。
+     */
+    internal fun backdropKeyOf(w: Int, h: Int, style: Int): Int =
+        (w * 31 + h) * 3 + style.coerceIn(0, 2)
 
     /**
      * 计算把 src 按 centerCrop 铺满 dst 的缩放与偏移，纯函数便于单测。

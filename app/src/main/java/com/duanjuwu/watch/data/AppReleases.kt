@@ -26,6 +26,16 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.27.3-beta",
+            date = "2026-12-18",
+            headline = "新增「雾面」外观风格（背景预模糊 + 磨砂玻璃卡片）+ 存储项图标",
+            notes = listOf(
+                "个性化外观新增第三档「雾面」：照片背景自动预模糊（缩小后做三遍盒式模糊再放大，整张缓存、零逐帧开销），卡片改为乳白磨砂材质（顶部乳雾 + 左上柔光 + 上亮下淡描边），流光照常可用；与「通透」并存可随时切换，原有通透观感不变",
+                "「存储与缓存」里的「清空本机观看历史」「清除临时缓存」补上前置图标，三套布局（默认 / 圆形 / 大屏）同步对齐",
+                "本版为 beta，不影响正式更新通道（releases/latest 仍 v2.27.0）；带上此前待发的「通透」命名与「退出保留后台」分组调整",
+            ),
+        ),
+        AppRelease(
             versionName = "2.27.2-beta",
             date = "2026-12-18",
             headline = "CD56 Max（W527）修复：默认软解且不激进丢帧，不再弹画面异常",
