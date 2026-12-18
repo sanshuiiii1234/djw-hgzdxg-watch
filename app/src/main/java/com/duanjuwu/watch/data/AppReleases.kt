@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.26.5-beta",
+            date = "2026-12-18",
+            headline = "玻璃过渡柔化：收细亮边、压低高光，边界不再是一条明显亮带",
+            notes = listOf(
+                "回应用户反馈「过渡太明显」：卡片边界那条横向亮线主要来自 Fresnel 顶边高光与描边，本版把四边高光峰值再压约 1/3（顶 0x78→0x50）、带宽 3→2.5dp",
+                "内侧暗边、底部反射、顶部聚焦、顶部柔光、描边亮度同步下调，整块玻璃的明暗过渡更柔和，不再有割裂的亮带",
+                "仍保留顶/左细亮线 + 内侧细暗线的微弱对比，厚度感低调但存在；通透度与 2.26.4 一致，壁纸透出不受影响",
+                "本版为 beta，仅供真机验证玻璃观感，不影响正式更新通道（releases/latest 仍 v2.26.0）",
+            ),
+        ),
+        AppRelease(
             versionName = "2.26.4-beta",
             date = "2026-12-18",
             headline = "玻璃通透化：大面积透出壁纸 + 细亮线/细暗线保留厚度",

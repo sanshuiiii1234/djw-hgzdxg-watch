@@ -182,8 +182,8 @@ class LiquidGlassDrawable(
         )
         canvas.drawPath(path, buildPaint)
 
-        // 顶部柔光：2.26.4 从 0x4A 压到 0x1A，只留一点折射方向感，整体保持通透
-        val glossTop = if (PersonalGlassMode.blurEnabled) 0x16 else 0x1A
+        // 顶部柔光：2.26.5 再压到 0x12，消除明显的顶部亮带过渡
+        val glossTop = if (PersonalGlassMode.blurEnabled) 0x10 else 0x12
         buildPaint.shader = LinearGradient(
             0f, top, 0f, top + h * 0.55f,
             intArrayOf(
@@ -203,9 +203,9 @@ class LiquidGlassDrawable(
         rimPaint.shader = LinearGradient(
             left, top, left + w, top + h,
             intArrayOf(
-                Color.argb(0x4A, 0xFF, 0xFF, 0xFF),
-                Color.argb(0x0E, 0xFF, 0xFF, 0xFF),
-                Color.argb(0x20, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x34, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x0A, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x18, 0xFF, 0xFF, 0xFF),
             ),
             floatArrayOf(0f, 0.5f, 1f),
             Shader.TileMode.CLAMP,
@@ -405,9 +405,9 @@ class LiquidGlassDrawable(
         rimPaint.shader = LinearGradient(
             left, top, left + w, top + h,
             intArrayOf(
-                Color.argb(0x4A, 0xFF, 0xFF, 0xFF),
-                Color.argb(0x0E, 0xFF, 0xFF, 0xFF),
-                Color.argb(0x20, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x34, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x0A, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x18, 0xFF, 0xFF, 0xFF),
             ),
             floatArrayOf(0f, 0.5f, 1f),
             Shader.TileMode.CLAMP,

@@ -48,11 +48,12 @@ object GlassOptics {
         // 弹窗 alphaBoost 越大，装饰高光越弱：0x40..0xFF 线性压到 ~35%。
         val k = decorScale(alphaBoost)
         fun a(v: Int) = (v * k).toInt().coerceIn(0, 0xFF)
+        // 2.26.5：过渡再收敛——峰值压低约 1/3、带宽 3→2.5dp，边界不再是一条明显亮带。
         return Edge(
-            top = a(if (blur) 0x60 else 0x78),
-            left = a(if (blur) 0x44 else 0x58),
-            right = a(if (blur) 0x28 else 0x30),
-            bottom = a(if (blur) 0x20 else 0x26),
+            top = a(if (blur) 0x40 else 0x50),
+            left = a(if (blur) 0x2C else 0x38),
+            right = a(if (blur) 0x1A else 0x20),
+            bottom = a(if (blur) 0x14 else 0x18),
         )
     }
 
@@ -65,9 +66,10 @@ object GlassOptics {
         if (style == PersonalGlassMode.STYLE_ORIGINAL) return Edge(0, 0, 0, 0)
         val k = decorScale(alphaBoost)
         fun a(v: Int) = (v * k).toInt().coerceIn(0, 0xFF)
+        // 2.26.5：暗边同步压低，避免亮线收细后暗边反而显得突兀。
         return Edge(
-            top = a(0x38),
-            left = a(0x26),
+            top = a(0x22),
+            left = a(0x16),
             right = 0,
             bottom = 0,
         )
@@ -81,7 +83,7 @@ object GlassOptics {
         if (style == PersonalGlassMode.STYLE_ORIGINAL) return intArrayOf(0, 0, 0)
         val blur = style == PersonalGlassMode.STYLE_BLUR
         val k = decorScale(alphaBoost)
-        val peak = ((if (blur) 0x18 else 0x20) * k).toInt().coerceIn(0, 0xFF)
+        val peak = ((if (blur) 0x12 else 0x18) * k).toInt().coerceIn(0, 0xFF)
         return intArrayOf(0, peak, 0)
     }
 
@@ -94,8 +96,8 @@ object GlassOptics {
         if (style == PersonalGlassMode.STYLE_ORIGINAL) return intArrayOf(0, 0)
         val blur = style == PersonalGlassMode.STYLE_BLUR
         val k = decorScale(alphaBoost)
-        val start = ((if (blur) 0x2E else 0x3C) * k).toInt().coerceIn(0, 0xFF)
-        val end = ((if (blur) 0x0A else 0x0C) * k).toInt().coerceIn(0, 0xFF)
+        val start = ((if (blur) 0x22 else 0x2A) * k).toInt().coerceIn(0, 0xFF)
+        val end = ((if (blur) 0x06 else 0x08) * k).toInt().coerceIn(0, 0xFF)
         return intArrayOf(start, end)
     }
 
@@ -107,8 +109,8 @@ object GlassOptics {
 
     /** 底部反射带占卡片高度比例（2.26.4：0.24→0.16，更集中）。 */
     const val BOTTOM_SPECULAR_FRACTION = 0.16f
-    /** 内侧暗边/高光带的宽度（dp）（2.26.4：6→3，从宽白框变细亮线）。 */
-    const val RIM_BAND_DP = 3f
+    /** 内侧暗边/高光带的宽度（dp）（2.26.5：3→2.5，进一步收细过渡带）。 */
+    const val RIM_BAND_DP = 2.5f
     /** 内侧暗边相对高光带的宽度系数（更窄）。 */
     const val INNER_SHADE_RATIO = 0.5f
 }
