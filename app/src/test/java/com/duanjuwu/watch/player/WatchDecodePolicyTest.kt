@@ -102,10 +102,11 @@ class WatchDecodePolicyTest {
     }
 
     @Test
-    fun unisocWearTierSeparatesW527FromLegacy() {
+    fun playbackTierSplitsHighMidFragile() {
+        // W527：已验证可硬解 → HIGH
         org.junit.Assert.assertEquals(
-            WatchDecodePolicy.UnisocWearTier.W527,
-            WatchDecodePolicy.unisocWearTier(
+            WatchDecodePolicy.PlaybackTier.HIGH,
+            WatchDecodePolicy.playbackTier(
                 manufacturer = "Unisoc",
                 brand = "sprd",
                 hardware = "ums512",
@@ -113,10 +114,10 @@ class WatchDecodePolicyTest {
                 model = "W527",
             ),
         )
-        // 型号不叫 W527 的机型：SOC_MODEL / board 任一命中也要豁免
+        // 型号不叫 W527 的机型：SOC_MODEL 命中也要归 HIGH
         org.junit.Assert.assertEquals(
-            WatchDecodePolicy.UnisocWearTier.W527,
-            WatchDecodePolicy.unisocWearTier(
+            WatchDecodePolicy.PlaybackTier.HIGH,
+            WatchDecodePolicy.playbackTier(
                 manufacturer = "Unisoc",
                 brand = "sprd",
                 hardware = "ums512",
@@ -125,9 +126,10 @@ class WatchDecodePolicyTest {
                 socModel = "W527",
             ),
         )
+        // 精确硬件指纹命中（ums512 / uws6152）→ FRAGILE
         org.junit.Assert.assertEquals(
-            WatchDecodePolicy.UnisocWearTier.FRAGILE,
-            WatchDecodePolicy.unisocWearTier(
+            WatchDecodePolicy.PlaybackTier.FRAGILE,
+            WatchDecodePolicy.playbackTier(
                 manufacturer = "Unisoc",
                 brand = "sprd",
                 hardware = "ums512",
@@ -136,14 +138,129 @@ class WatchDecodePolicyTest {
             ),
         )
         org.junit.Assert.assertEquals(
-            WatchDecodePolicy.UnisocWearTier.OTHER,
-            WatchDecodePolicy.unisocWearTier(
+            WatchDecodePolicy.PlaybackTier.FRAGILE,
+            WatchDecodePolicy.playbackTier(
+                manufacturer = "sprd",
+                brand = "BiDeZhi",
+                hardware = "uws6152_1h10_go",
+                board = "uws6152_1h10_go",
+                model = "CD_Watch_A",
+            ),
+        )
+        // 只带展锐品牌/厂商词、硬件指纹未收录的新平台 → MID，不再因品牌一票归 fragile
+        org.junit.Assert.assertEquals(
+            WatchDecodePolicy.PlaybackTier.MID,
+            WatchDecodePolicy.playbackTier(
+                manufacturer = "Unisoc",
+                brand = "sprd",
+                hardware = "future_hw_v1",
+                board = "future_board",
+                model = "Future Watch",
+            ),
+        )
+        org.junit.Assert.assertEquals(
+            WatchDecodePolicy.PlaybackTier.MID,
+            WatchDecodePolicy.playbackTier(
                 manufacturer = "Google",
                 brand = "google",
                 hardware = "ranchu",
                 board = "goldfish",
                 model = "sdk_gphone64_arm64",
             ),
+        )
+    }
+
+    @Test
+    fun watchFormFactorNoLongerForcesSoftwareDecode() {
+        // 手表形态不再一票软解：仅 FRAGILE / 低内存 MID 才默认软解
+        assertFalse(
+            WatchDecodePolicy.shouldPreferSoftwareDecode(
+                WatchDecodePolicy.PlaybackTier.HIGH,
+                memClassMb = 192,
+            ),
+        )
+        assertTrue(
+            WatchDecodePolicy.shouldPreferSoftwareDecode(
+                WatchDecodePolicy.PlaybackTier.FRAGILE,
+                memClassMb = 512,
+            ),
+        )
+        assertFalse(
+            WatchDecodePolicy.shouldPreferSoftwareDecode(
+                WatchDecodePolicy.PlaybackTier.MID,
+                memClassMb = 256,
+            ),
+        )
+        assertTrue(
+            WatchDecodePolicy.shouldPreferSoftwareDecode(
+                WatchDecodePolicy.PlaybackTier.MID,
+                memClassMb = 192,
+            ),
+        )
+        assertFalse(
+            WatchDecodePolicy.shouldPreferSoftwareDecode(
+                WatchDecodePolicy.PlaybackTier.MID,
+                memClassMb = 0,
+            ),
+        )
+    }
+
+    @Test
+    fun lightSoftLoadOnlyForFragileOrLowMemMid() {
+        assertFalse(
+            WatchDecodePolicy.preferLightIjkSoftLoad(
+                WatchDecodePolicy.PlaybackTier.HIGH,
+                softDecode = true,
+                memClassMb = 192,
+            ),
+        )
+        assertFalse(
+            WatchDecodePolicy.preferLightIjkSoftLoad(
+                WatchDecodePolicy.PlaybackTier.MID,
+                softDecode = true,
+                memClassMb = 512,
+            ),
+        )
+        assertTrue(
+            WatchDecodePolicy.preferLightIjkSoftLoad(
+                WatchDecodePolicy.PlaybackTier.MID,
+                softDecode = true,
+                memClassMb = 192,
+            ),
+        )
+        assertTrue(
+            WatchDecodePolicy.preferLightIjkSoftLoad(
+                WatchDecodePolicy.PlaybackTier.FRAGILE,
+                softDecode = true,
+                memClassMb = 512,
+            ),
+        )
+        assertFalse(
+            WatchDecodePolicy.preferLightIjkSoftLoad(
+                WatchDecodePolicy.PlaybackTier.FRAGILE,
+                softDecode = false,
+                memClassMb = 512,
+            ),
+        )
+    }
+
+    @Test
+    fun firstFrameTimeoutByTierAndWatchForm() {
+        org.junit.Assert.assertEquals(
+            3_500L,
+            WatchDecodePolicy.firstFrameTimeoutMs(WatchDecodePolicy.PlaybackTier.FRAGILE, watchLike = true),
+        )
+        org.junit.Assert.assertEquals(
+            5_000L,
+            WatchDecodePolicy.firstFrameTimeoutMs(WatchDecodePolicy.PlaybackTier.HIGH, watchLike = true),
+        )
+        org.junit.Assert.assertEquals(
+            4_000L,
+            WatchDecodePolicy.firstFrameTimeoutMs(WatchDecodePolicy.PlaybackTier.MID, watchLike = true),
+        )
+        org.junit.Assert.assertEquals(
+            5_000L,
+            WatchDecodePolicy.firstFrameTimeoutMs(WatchDecodePolicy.PlaybackTier.MID, watchLike = false),
         )
     }
 

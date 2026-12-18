@@ -14,7 +14,9 @@ import java.util.Locale
 
 /**
  * 手表 / 展讯·联发低配 SoC 上的解码策略：
- * - 默认优先软件视频解码（硬解常「成功」却只出黑帧、音频正常）
+ * - 按设备能力分三档（[PlaybackTier]）：HIGH（已验证可硬解）/ MID（未知，先硬解快速回退）/
+ *   FRAGILE（精确硬件指纹命中的已验证问题平台，软解兜底）
+ * - 「手表形态」不再一票判软解：只影响首帧超时与默认清晰度上限，避免强芯片手表被误伤
  * - 黑屏二段回退：仅保留软件 MediaCodec（排除硬解）
  * - 清晰度选择侧再强偏 AVC，避免 HEVC 硬解黑屏
  */
@@ -34,14 +36,18 @@ object WatchDecodePolicy {
     /** 软解连续播放多久后，若再遇久卡才允许会话内降一档（毫秒）。 */
     const val SOFT_LAG_STEP_DOWN_AFTER_MS = 3 * 60_000L
 
-    /** 展锐 W527 穿戴平台标识（model / board / hardware / device / product / SOC_MODEL 任一命中）。 */
-    private const val W527_MARKER = "w527"
+    /** 已验证可硬解的高性能平台标识（model / board / hardware / device / product / SOC_MODEL 任一命中）。 */
+    private val HIGH_TIER_MARKERS = listOf(
+        "w527", // 展锐 12nm 穿戴：1×A75 2.0GHz + 3×A55 1.8GHz，1080P30 H.264/H.265 硬解
+    )
 
-    /** 仍需 fragile 兜底的老展锐（含展讯）平台关键字。 */
+    /**
+     * 已验证问题平台的具体硬件指纹（平台代号级别）。
+     *
+     * 不再用 `unisoc` / `spreadtrum` / `sprd` 这类家族/品牌词：它们会把同品牌新芯片
+     * 一并拖进 fragile。未知展锐/其他新平台落 [PlaybackTier.MID]，先走硬解 + 失败快速回退。
+     */
     private val FRAGILE_SOC_MARKERS = listOf(
-        "unisoc",
-        "spreadtrum",
-        "sprd",
         "ums",
         "uws", // CD12 Max / UWS6152（paste kzty6）
         "sc98",
@@ -62,18 +68,32 @@ object WatchDecodePolicy {
         SoftwareOnly,
     }
 
-    fun shouldPreferSoftwareDecode(context: Context): Boolean {
-        // 展锐 W527：12nm A75+A55，硬解可用，不进手表/低内存软解兜底（否则仍会被 isWatchLike 截住）
-        if (unisocWearTier() == UnisocWearTier.W527) return false
-        if (isWatchLike(context)) return true
-        if (isFragileSoc()) return true
-        val mem = memoryClassMb(context)
-        return mem in 1..LOW_MEM_CLASS_MB
+    /**
+     * 默认是否优先软解。
+     *
+     * - [PlaybackTier.HIGH]：否（已验证硬解可用，即使低内存/手表形态也不回软解）
+     * - [PlaybackTier.FRAGILE]：是（已验证问题平台，软解兜底）
+     * - [PlaybackTier.MID]：仅低内存（memoryClass ≤ [LOW_MEM_CLASS_MB]）时软解
+     *
+     * 手表形态（[isWatchLike]）不再一票决定软解，只影响首帧超时与默认清晰度上限。
+     */
+    fun shouldPreferSoftwareDecode(context: Context): Boolean =
+        shouldPreferSoftwareDecode(playbackTier(), memoryClassMb(context))
+
+    fun shouldPreferSoftwareDecode(tier: PlaybackTier, memClassMb: Int): Boolean = when (tier) {
+        PlaybackTier.HIGH -> false
+        PlaybackTier.FRAGILE -> true
+        PlaybackTier.MID -> memClassMb in 1..LOW_MEM_CLASS_MB
     }
 
-    /** 脆弱 SoC / 手表：首帧超时更短，尽快切到 AVC + 更强软解。 */
-    fun firstFrameTimeoutMs(context: Context): Long {
-        return if (shouldPreferSoftwareDecode(context)) 3_500L else 5_000L
+    /** 脆弱 SoC / 低内存：首帧超时更短，尽快切到 AVC + 更强软解；未知手表 4s 加速自愈。 */
+    fun firstFrameTimeoutMs(context: Context): Long =
+        firstFrameTimeoutMs(playbackTier(), isWatchLike(context))
+
+    fun firstFrameTimeoutMs(tier: PlaybackTier, watchLike: Boolean): Long = when (tier) {
+        PlaybackTier.FRAGILE -> 3_500L
+        PlaybackTier.HIGH -> 5_000L
+        PlaybackTier.MID -> if (watchLike) 4_000L else 5_000L
     }
 
     /**
@@ -194,21 +214,34 @@ object WatchDecodePolicy {
         effectiveMaxQuality: Int,
     ): Boolean = false
 
-    /** IJK 软解在脆弱 SoC 上减轻解码/缓冲压力（丢帧；不砍默认清晰度）。 */
+    /** IJK 软解在脆弱 SoC / 低内存 MID 上减轻解码/缓冲压力（丢帧；不砍默认清晰度）。 */
     fun preferLightIjkSoftLoad(context: Context, softDecode: Boolean): Boolean =
-        softDecode && (isFragileSoc() || shouldPreferSoftwareDecode(context))
+        preferLightIjkSoftLoad(playbackTier(), softDecode, memoryClassMb(context))
+
+    fun preferLightIjkSoftLoad(
+        tier: PlaybackTier,
+        softDecode: Boolean,
+        memClassMb: Int,
+    ): Boolean =
+        softDecode && when (tier) {
+            PlaybackTier.FRAGILE -> true
+            PlaybackTier.HIGH -> false
+            PlaybackTier.MID -> memClassMb in 1..LOW_MEM_CLASS_MB
+        }
 
     /**
-     * 展锐（Unisoc）穿戴平台分档：
-     * - [W527]：12nm、1×A75 2.0GHz + 3×A55 1.8GHz、IMG8300，支持 1080P30 H.264/H.265 硬解
-     *   → 性能足够，不按 fragile 兜底，默认硬解 + AVC 优先；
-     * - [FRAGILE]：W377E / 8541E / UWS6152 / CD12 等老展锐穿戴平台
-     *   → 继续软解 + 轻量丢帧的「硬扛」策略；
-     * - [OTHER]：非展锐平台，走默认策略。
+     * 设备播放分档（替代原「展锐品牌词一刀切」）：
+     * - [HIGH]：已验证可硬解的高性能平台（如 W527，1080P30 H.264/H.265 硬解）
+     *   → 默认硬解 + AVC 优先 + 不丢帧 + 首帧超时 5s
+     * - [MID]：未知/通用平台（含未收录的新展锐芯片、其他品牌）
+     *   → 默认硬解，失败先同档软解重试再降档（[shouldRetryDecodeBeforeFailover]）；
+     *     仅低内存（≤192MB）落回软解；手表形态首帧超时 4s 加速自愈
+     * - [FRAGILE]：精确硬件指纹命中的已验证问题平台（老展锐 W377E / 8541E / UWS6152 / CD12 等）
+     *   → 继续软解 + 轻量丢帧的「硬扛」策略
      */
-    enum class UnisocWearTier { W527, FRAGILE, OTHER }
+    enum class PlaybackTier { HIGH, MID, FRAGILE }
 
-    fun unisocWearTier(
+    fun playbackTier(
         manufacturer: String = Build.MANUFACTURER.orEmpty(),
         brand: String = Build.BRAND.orEmpty(),
         hardware: String = Build.HARDWARE.orEmpty(),
@@ -217,17 +250,17 @@ object WatchDecodePolicy {
         device: String = Build.DEVICE.orEmpty(),
         product: String = Build.PRODUCT.orEmpty(),
         socModel: String = socModelOrEmpty(),
-    ): UnisocWearTier {
+    ): PlaybackTier {
         val id = listOf(manufacturer, brand, hardware, board, model, device, product, socModel)
             .joinToString(" ")
             .lowercase(Locale.US)
-        // 先判 W527 豁免：同机 manufacturer/brand/hardware 往往仍带 unisoc/sprd/ums，
-        // 只删列表里的 "w527" 会被下方的展锐通用关键字再次命中。
-        if (W527_MARKER in id) return UnisocWearTier.W527
+        // 先判 HIGH 豁免：同机 manufacturer/brand/hardware 常仍含展锐/老平台字样，
+        // 只删 fragile 列表里的单个词会被通用平台指纹再次命中。
+        if (HIGH_TIER_MARKERS.any { it in id }) return PlaybackTier.HIGH
         return if (FRAGILE_SOC_MARKERS.any { it in id }) {
-            UnisocWearTier.FRAGILE
+            PlaybackTier.FRAGILE
         } else {
-            UnisocWearTier.OTHER
+            PlaybackTier.MID
         }
     }
 
@@ -241,9 +274,9 @@ object WatchDecodePolicy {
         product: String = Build.PRODUCT.orEmpty(),
         socModel: String = socModelOrEmpty(),
     ): Boolean =
-        unisocWearTier(
+        playbackTier(
             manufacturer, brand, hardware, board, model, device, product, socModel,
-        ) == UnisocWearTier.FRAGILE
+        ) == PlaybackTier.FRAGILE
 
     /**
      * 硬解失败（解码错误 / 首帧超时 / 解码器为空）时：先在同清晰度、同流上切软解重试，
@@ -402,7 +435,7 @@ object WatchDecodePolicy {
             "release" to Build.VERSION.RELEASE.orEmpty(),
             "screen" to "${metrics.widthPixels}x${metrics.heightPixels}",
             "watchLike" to isWatchLike(context).toString(),
-            "unisocWearTier" to unisocWearTier().name,
+            "playbackTier" to playbackTier().name,
             "fragileSoc" to isFragileSoc().toString(),
             "preferSoftDefault" to shouldPreferSoftwareDecode(context).toString(),
             "memClassMb" to memoryClassMb(context).toString(),

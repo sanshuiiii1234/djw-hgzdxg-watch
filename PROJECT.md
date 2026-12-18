@@ -167,15 +167,15 @@
   - **视频头预热**：`data/RemoteVideoPrefetch`（TTL 3 分钟，容量 4，按 url 索引，`take` 转移所有权避免已关闭对象复用）缓存后台提前 `prepare()+warm(512KB)` 的 RemoteVideo。`warmRemoteHeadIfNeeded` 在两种预取选流后对加密/备用流预热；`prepareRemoteVideo` 起播先 `take` 命中即跳过 HTTP Range 探测，未命中回落原路径。失败静默、仅 WiFi 跳过、换频道/退后台/onDestroy 清理。
   - **单测**：`RemoteVideoPrefetchTest`（9 条，键匹配/TTL/时钟回拨/容量淘汰/所有权转移/clear/discard/禁用/同 url 覆盖关旧），总 659 全过；签名一致、SHA `6d73748e…0726`、18,534,605 B。
 
-### 2.5·C 展锐穿戴芯片播放策略（W527 分档，2026-12-18 未发版）
-- **背景**：`WatchDecodePolicy.isFragileSoc()` 原把 `w527` 与 `unisoc/spreadtrum/sprd/ums/...` 并列，W527 设备默认被当 fragile→`shouldPreferSoftwareDecode` 因 `isWatchLike` 返回 true→软解 + `preferLightIjkSoftLoad` 的 `framedrop=8` / `skip_frame=8(AVDISCARD_NONREF)` 激进丢帧，帧率被拖低。手选「硬解 + 系统内核」时硬解失败后 `tryPlaybackFailover` 先走清晰度阶梯，480p AVC 被排除后只剩 360p bytevc1（HEVC 又落回 IJK 软解）→ 画质掉 360p。
-- **芯片分档**（`WatchDecodePolicy.unisocWearTier()`，纯函数）：
-  - `W527`：identity（manufacturer/brand/hardware/board/model/device/product/`SOC_MODEL`）含 `w527` → 先于展锐通用关键字返回豁免，**不进 fragile**；`shouldPreferSoftwareDecode` 对 W527 直接 false → 默认 Media3 硬解 + AVC 优先，`firstFrameTimeoutMs=5000`，`preferLightIjkSoftLoad=false`（无 `skip_frame=8` 激进丢帧）。
-  - `FRAGILE`：其余展锐/展讯（W377E / 8541E / UWS6152 / CD12 等）→ 原软解 + 轻量丢帧兜底不变。
-  - `OTHER`：非展锐默认策略。`deviceSnapshot()` 增 `unisocWearTier` 诊断字段；`isFragileSoc()` 原 5 参数签名兼容，新增可选 device/product/socModel。
-  - ⚠️ 只删列表里的 `w527` 不够：同机 manufacturer/brand/hardware 常仍含 `unisoc`/`sprd`/`ums`，必须**先判 W527 豁免**再匹配通用关键字。
-- **硬解失败保画质回退**（`WatchDecodePolicy.shouldRetryDecodeBeforeFailover()`）：硬解路径（softDecode=false）遇 `decode_error` / `first_frame_timeout` / `null_video_decoder` 且尚未解码回退（stage==0）→ `PlayerActivity.tryPlaybackFailover` 先 `tryDecodeRecovery` 同档同流切软解重试（保住 480p），失败才走阶梯切流；网络类失败不触发。
-- **验证**：`WatchDecodePolicyTest` 增 `unisocWearTierSeparatesW527FromLegacy`、`hardwareDecodeFailureRetriesSoftBeforeQualityDrop`，旧 W527 fragile 断言改为非 fragile + 老展锐仍 fragile；`StreamLadderTest` 老展锐样本 board 改 `ums512_1h10`。全量 698 单测通过（7 skipped，0 失败）。
+### 2.5·C 设备播放能力分档（`PlaybackTier`，2026-12-18 未发版）
+- **背景**：原 `WatchDecodePolicy.isFragileSoc()` 用 `unisoc/spreadtrum/sprd/ums/.../w527` 家族关键词一刀切 + `shouldPreferSoftwareDecode` 里 `isWatchLike` 一票判软解，导致强芯片手表被冤判 fragile → IJK 软解 + `framedrop=8` / `skip_frame=8(AVDISCARD_NONREF)` 激进丢帧掉帧；手选硬解失败后 `tryPlaybackFailover` 又先走清晰度阶梯掉到 360p bytevc1。
+- **分档表**（`WatchDecodePolicy.playbackTier()`，纯函数）：identity（manufacturer/brand/hardware/board/model/device/product/`SOC_MODEL`）先查 HIGH 豁免，再匹配精确平台指纹，否则 MID：
+  - `HIGH`：已验证可硬解的高性能平台（`w527`）→ 默认 Media3 硬解 + AVC 优先 + 不丢帧（`preferLightIjkSoftLoad=false`）+ 首帧超时 5s。
+  - `MID`：未知/通用平台（含未收录的新展锐芯片、其他品牌）→ 默认硬解；仅低内存（memoryClass ≤192MB）落回软解；手表形态首帧超时 4s 加速自愈。
+  - `FRAGILE`：仅精确平台指纹 `ums / uws / sc98 / sc77 / sp7731 / sp9832 / cd12` 命中（W377E / 8541E / UWS6152 / CD12 等）→ 原软解 + 轻量丢帧兜底。已删 `unisoc/spreadtrum/sprd` 泛品牌词：只带展锐厂商名、硬件未收录的新平台落 MID 而非 fragile。
+- **手表不再一票软解**：`shouldPreferSoftwareDecode(context)` 不再因 `isWatchLike` 返回 true；改为按 tier（HIGH→false，FRAGILE→true，MID→低内存才 true）。手表形态仅保留在首帧超时（MID 4s）与默认清晰度上限/文案备注，不再决定软硬解。`preferLightIjkSoftLoad` 同步改为 FRAGILE 或低内存 MID 才丢帧（HIGH 永不开 skip_frame）。`deviceSnapshot()` 诊断字段改为 `playbackTier`（HIGH/MID/FRAGILE）。
+- **硬解失败保画质回退**（`shouldRetryDecodeBeforeFailover()`，本次保留）：硬解路径遇 `decode_error` / `first_frame_timeout` / `null_video_decoder` 且尚未解码回退（stage==0）→ 先同档同流切软解重试（保住 480p），失败才走清晰度阶梯；网络类失败不触发。
+- **验证**：`WatchDecodePolicyTest` 增 `playbackTierSplitsHighMidFragile`、`watchFormFactorNoLongerForcesSoftwareDecode`、`lightSoftLoadOnlyForFragileOrLowMemMid`、`firstFrameTimeoutByTierAndWatchForm`、`hardwareDecodeFailureRetriesSoftBeforeQualityDrop`，旧 W527 fragile 断言改为非 fragile + 老展锐仍 fragile；`StreamLadderTest` 老展锐样本 board 改 `ums512_1h10`。全量 701 单测通过（7 skipped，0 失败）。
 
 ### 2.6 诊断与隐私（`docs/compatibility.md`）
 - 诊断 NDJSON 本机落盘 `filesDir/diagnostics.ndjson`（超限裁剪），仅用户确认后上传。
