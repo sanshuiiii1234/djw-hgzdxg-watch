@@ -26,6 +26,18 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.26.4-beta",
+            date = "2026-12-18",
+            headline = "玻璃通透化：大面积透出壁纸 + 细亮线/细暗线保留厚度",
+            notes = listOf(
+                "回应用户反馈「边缘不透明、整体发灰」：玻璃底色三段 alpha 大幅下调（顶 0x54→0x24），壁纸显著透出",
+                "Fresnel 亮边由 6dp 宽白框收成 3dp 细亮线，描边由 1.2dp/0x8C 收成 0.7dp/0x4A；厚度改由「细亮线 + 内侧细暗线」的明暗对比体现，而非大面积白边",
+                "顶部柔光 0x4A→0x1A、底部反射与顶部聚焦同步收敛、流光/光斑降亮，避免动态层把通透底重新盖灰",
+                "弹窗仍由 alphaBoost 补到约 0x80 保证文字可读；原生风格关闭、minSdk 24 兼容不变",
+                "本版为 beta，仅供真机验证玻璃观感，不影响正式更新通道（releases/latest 仍 v2.26.0）",
+            ),
+        ),
+        AppRelease(
             versionName = "2.26.3-beta",
             date = "2026-12-18",
             headline = "液态玻璃观感升级：Fresnel 边缘高光 + 内阴影 + 底部聚光",

@@ -67,7 +67,8 @@ class LiquidGlassDrawable(
     private val bandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 1.2f * density
+        // 2.26.4：1.2dp→0.7dp，从"白框"收成"细边线"，厚度交给 Fresnel+内阴影
+        strokeWidth = 0.7f * density
     }
     private val buildPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
 
@@ -125,7 +126,8 @@ class LiquidGlassDrawable(
             0f, 0f, bandW, 0f,
             intArrayOf(
                 Color.argb(0x00, 0xFF, 0xFF, 0xFF),
-                Color.argb(0x30, 0xFF, 0xFF, 0xFF),
+                // 2.26.4：0x30→0x14，流光更含蓄，不再把通透底盖灰
+                Color.argb(0x14, 0xFF, 0xFF, 0xFF),
                 Color.argb(0x00, 0xFF, 0xFF, 0xFF),
             ),
             floatArrayOf(0f, 0.5f, 1f),
@@ -135,7 +137,8 @@ class LiquidGlassDrawable(
         glowShader = RadialGradient(
             0f, 0f, max(w, h) * 0.62f,
             intArrayOf(
-                Color.argb(0x24, 0xFF, 0xFF, 0xFF),
+                // 2.26.4：0x24→0x10，漂移光斑更淡
+                Color.argb(0x10, 0xFF, 0xFF, 0xFF),
                 Color.argb(0x00, 0xFF, 0xFF, 0xFF),
             ),
             floatArrayOf(0f, 1f),
@@ -148,6 +151,9 @@ class LiquidGlassDrawable(
     /**
      * 静态层：玻璃底 + 顶部柔光 + 边缘描边。只在 bounds 或风格变化时跑一次，
      * 之后每帧只是 `drawBitmap`，把逐帧成本从 3 次渐变绘制降到 1 次贴图。
+     *
+     * 2.26.4：底色三段 alpha 大幅压低（顶 0x54→0x24），让壁纸透出；
+     * 顶部柔光 0x4A→0x1A。厚度不再靠整片灰底，而靠 drawOpticalLayers 的细亮线+细暗线。
      */
     private fun rebuildStaticLayer() {
         // 不 recycle：上一张可能仍被 RenderThread 持有，交给 GC 更安全。
@@ -176,13 +182,13 @@ class LiquidGlassDrawable(
         )
         canvas.drawPath(path, buildPaint)
 
-        // 顶部柔光：通透态更亮一点，玻璃边缘的折射感更强
-        val glossTop = if (PersonalGlassMode.blurEnabled) 0x3D else 0x4A
+        // 顶部柔光：2.26.4 从 0x4A 压到 0x1A，只留一点折射方向感，整体保持通透
+        val glossTop = if (PersonalGlassMode.blurEnabled) 0x16 else 0x1A
         buildPaint.shader = LinearGradient(
             0f, top, 0f, top + h * 0.55f,
             intArrayOf(
                 Color.argb(glossTop, 0xFF, 0xFF, 0xFF),
-                Color.argb(0x10, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x08, 0xFF, 0xFF, 0xFF),
                 Color.argb(0x00, 0xFF, 0xFF, 0xFF),
             ),
             floatArrayOf(0f, 0.45f, 1f),
@@ -193,13 +199,13 @@ class LiquidGlassDrawable(
         // 2.26.1：光学层（Fresnel 轮廓高光 / 内阴影 / 底部反射 / 顶部聚焦）
         drawOpticalLayers(canvas, 255)
 
-        // 边缘描边：左上最亮，右下回一点光
+        // 边缘描边：2.26.4 收成细线、大幅降 alpha（原 0x8C/0x1A/0x38）
         rimPaint.shader = LinearGradient(
             left, top, left + w, top + h,
             intArrayOf(
-                Color.argb(0x8C, 0xFF, 0xFF, 0xFF),
-                Color.argb(0x1A, 0xFF, 0xFF, 0xFF),
-                Color.argb(0x38, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x4A, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x0E, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x20, 0xFF, 0xFF, 0xFF),
             ),
             floatArrayOf(0f, 0.5f, 1f),
             Shader.TileMode.CLAMP,
@@ -313,12 +319,15 @@ class LiquidGlassDrawable(
      * 风格 1/2 走「通透玻璃」：底色 alpha 大幅降低，让背后的自定义照片透出来；
      * [alphaBoost] 用于弹窗这类需要更高对比度的宿主——同一个 Drawable 既能画通透卡片
      * 也能画加实面板，不必再造一个类。
+     *
+     * 2.26.4：通透态三段 0x54/0x30/0x46 → 0x24/0x12/0x1E，壁纸显著透出。
+     * 弹窗仍由 alphaBoost（约 100）补到 ~0x80，正文字对比度不受影响。
      */
     private fun baseAlphas(): Triple<Int, Int, Int> {
         val blur = PersonalGlassMode.blurEnabled
-        val top = (if (blur) 0x4D else 0x54) + alphaBoost
-        val mid = (if (blur) 0x38 else 0x30) + alphaBoost
-        val bot = (if (blur) 0x59 else 0x46) + alphaBoost
+        val top = (if (blur) 0x20 else 0x24) + alphaBoost
+        val mid = (if (blur) 0x14 else 0x12) + alphaBoost
+        val bot = (if (blur) 0x24 else 0x1E) + alphaBoost
         return Triple(top.coerceAtMost(0xF0), mid.coerceAtMost(0xF0), bot.coerceAtMost(0xF0))
     }
 
@@ -396,9 +405,9 @@ class LiquidGlassDrawable(
         rimPaint.shader = LinearGradient(
             left, top, left + w, top + h,
             intArrayOf(
-                Color.argb(0x8C, 0xFF, 0xFF, 0xFF),
-                Color.argb(0x1A, 0xFF, 0xFF, 0xFF),
-                Color.argb(0x38, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x4A, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x0E, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x20, 0xFF, 0xFF, 0xFF),
             ),
             floatArrayOf(0f, 0.5f, 1f),
             Shader.TileMode.CLAMP,
