@@ -33,11 +33,7 @@ import kotlin.math.sin
  *  2. 顶部柔光 —— 光从上方打进玻璃的折射感；
  *  3. 缓缓漂移的暖色光斑 —— 液体感；
  *  4. 斜向扫过的流光带 —— 「实时渲染」的主要动效；
- *  5. 1dp 渐变描边 —— 玻璃边缘的高光；
- *  6. （2.26.1）Fresnel 轮廓高光 + 内侧暗边 + 底部反射 + 顶部聚焦 ——
- *     参考 Kasumi / Glasmio 对 iOS 27 Liquid Glass 的拆解，用 Canvas 近似"边缘受光、
- *     有厚度、底部聚光"的光学观感（真折射需 AGSL/GLES + API 33+，本项目 minSdk 24 无法用）。
- *     这些层全部烘进静态层缓存，不增加逐帧开销。
+ *  5. 1dp 渐变描边 —— 玻璃边缘的高光。
  *
  * ## 性能（2.22.2-beta 重做）
  * 旧实现每帧重画 5 层（4 个渐变 shader + clipPath + 旋转），且每个实例自驱 Choreographer，
@@ -67,13 +63,9 @@ class LiquidGlassDrawable(
     private val bandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        // 2.26.4：1.2dp→0.7dp，从"白框"收成"细边线"，厚度交给 Fresnel+内阴影
-        strokeWidth = 0.7f * density
+        strokeWidth = 1.2f * density
     }
     private val buildPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-
-    /** 2.26.1：Fresnel 高光 / 内阴影 / 底部反射 共用的填充画笔。 */
-    private val opticPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
 
     private val path = Path()
     private val rimPath = Path()
@@ -126,8 +118,7 @@ class LiquidGlassDrawable(
             0f, 0f, bandW, 0f,
             intArrayOf(
                 Color.argb(0x00, 0xFF, 0xFF, 0xFF),
-                // 2.26.4：0x30→0x14，流光更含蓄，不再把通透底盖灰
-                Color.argb(0x14, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x30, 0xFF, 0xFF, 0xFF),
                 Color.argb(0x00, 0xFF, 0xFF, 0xFF),
             ),
             floatArrayOf(0f, 0.5f, 1f),
@@ -137,8 +128,7 @@ class LiquidGlassDrawable(
         glowShader = RadialGradient(
             0f, 0f, max(w, h) * 0.62f,
             intArrayOf(
-                // 2.26.4：0x24→0x10，漂移光斑更淡
-                Color.argb(0x10, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x24, 0xFF, 0xFF, 0xFF),
                 Color.argb(0x00, 0xFF, 0xFF, 0xFF),
             ),
             floatArrayOf(0f, 1f),
@@ -151,9 +141,6 @@ class LiquidGlassDrawable(
     /**
      * 静态层：玻璃底 + 顶部柔光 + 边缘描边。只在 bounds 或风格变化时跑一次，
      * 之后每帧只是 `drawBitmap`，把逐帧成本从 3 次渐变绘制降到 1 次贴图。
-     *
-     * 2.26.4：底色三段 alpha 大幅压低（顶 0x54→0x24），让壁纸透出；
-     * 顶部柔光 0x4A→0x1A。厚度不再靠整片灰底，而靠 drawOpticalLayers 的细亮线+细暗线。
      */
     private fun rebuildStaticLayer() {
         // 不 recycle：上一张可能仍被 RenderThread 持有，交给 GC 更安全。
@@ -182,13 +169,13 @@ class LiquidGlassDrawable(
         )
         canvas.drawPath(path, buildPaint)
 
-        // 顶部柔光：2.26.5 再压到 0x12，消除明显的顶部亮带过渡
-        val glossTop = if (PersonalGlassMode.blurEnabled) 0x10 else 0x12
+        // 顶部柔光：通透态更亮一点，玻璃边缘的折射感更强
+        val glossTop = if (PersonalGlassMode.blurEnabled) 0x3D else 0x4A
         buildPaint.shader = LinearGradient(
             0f, top, 0f, top + h * 0.55f,
             intArrayOf(
                 Color.argb(glossTop, 0xFF, 0xFF, 0xFF),
-                Color.argb(0x08, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x10, 0xFF, 0xFF, 0xFF),
                 Color.argb(0x00, 0xFF, 0xFF, 0xFF),
             ),
             floatArrayOf(0f, 0.45f, 1f),
@@ -196,16 +183,13 @@ class LiquidGlassDrawable(
         )
         canvas.drawPath(path, buildPaint)
 
-        // 2.26.1：光学层（Fresnel 轮廓高光 / 内阴影 / 底部反射 / 顶部聚焦）
-        drawOpticalLayers(canvas, 255)
-
-        // 边缘描边：2.26.4 收成细线、大幅降 alpha（原 0x8C/0x1A/0x38）
+        // 边缘描边：左上最亮，右下回一点光
         rimPaint.shader = LinearGradient(
             left, top, left + w, top + h,
             intArrayOf(
-                Color.argb(0x34, 0xFF, 0xFF, 0xFF),
-                Color.argb(0x0A, 0xFF, 0xFF, 0xFF),
-                Color.argb(0x18, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x8C, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x1A, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x38, 0xFF, 0xFF, 0xFF),
             ),
             floatArrayOf(0f, 0.5f, 1f),
             Shader.TileMode.CLAMP,
@@ -213,103 +197,6 @@ class LiquidGlassDrawable(
         canvas.drawPath(rimPath, rimPaint)
         staticLayer = bitmap
     }
-
-    /**
-     * 2.26.1：静态光学层，参考 Kasumi/Glasmio 对 Liquid Glass 的拆解，用 Canvas 近似：
-     *  - Fresnel 轮廓：四条边亮度不同（顶/左最强），沿边向内线性衰减；
-     *  - 内阴影：顶/左受光边内侧一条更窄的暗线，制造"玻璃切入"的厚度感；
-     *  - 底部反射：底缘一道柔光（透明→峰值→透明）；
-     *  - 顶部聚焦：顶面一条比柔光更集中的高光。
-     * 全部 clip 到圆角路径内，只在静态层重建时跑一次（[alpha]=255），
-     * 超大卡片走 [drawStaticFallback] 时传 [alphaValue]。不碰逐帧路径。
-     */
-    private fun drawOpticalLayers(canvas: Canvas, alpha: Int) {
-        val style = PersonalGlassMode.style
-        if (style == PersonalGlassMode.STYLE_ORIGINAL) return
-        val boost = alphaBoost
-        val fres = GlassOptics.fresnelEdge(style, boost)
-        val shade = GlassOptics.innerShade(style, boost)
-        val band = GlassOptics.RIM_BAND_DP * density
-
-        canvas.save()
-        canvas.clipPath(path)
-        opticPaint.alpha = alpha
-
-        // ---- Fresnel 四条边高光（亮 → 透明，向内衰减）----
-        if (fres.top > 0) {
-            opticPaint.shader = LinearGradient(
-                0f, top, 0f, top + band,
-                intArrayOf(white(fres.top), white(0)), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP,
-            )
-            canvas.drawRect(left, top, left + w, top + band, opticPaint)
-        }
-        if (fres.left > 0) {
-            opticPaint.shader = LinearGradient(
-                left, 0f, left + band, 0f,
-                intArrayOf(white(fres.left), white(0)), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP,
-            )
-            canvas.drawRect(left, top, left + band, top + h, opticPaint)
-        }
-        if (fres.right > 0) {
-            opticPaint.shader = LinearGradient(
-                left + w, 0f, left + w - band, 0f,
-                intArrayOf(white(fres.right), white(0)), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP,
-            )
-            canvas.drawRect(left + w - band, top, left + w, top + h, opticPaint)
-        }
-        if (fres.bottom > 0) {
-            opticPaint.shader = LinearGradient(
-                0f, top + h, 0f, top + h - band,
-                intArrayOf(white(fres.bottom), white(0)), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP,
-            )
-            canvas.drawRect(left, top + h - band, left + w, top + h, opticPaint)
-        }
-
-        // ---- 内阴影：顶/左受光边内侧更窄的一条暗线（透明 → 暗）----
-        val sBand = band * GlassOptics.INNER_SHADE_RATIO
-        if (shade.top > 0) {
-            opticPaint.shader = LinearGradient(
-                0f, top + band - sBand, 0f, top + band,
-                intArrayOf(black(0), black(shade.top)), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP,
-            )
-            canvas.drawRect(left, top + band - sBand, left + w, top + band, opticPaint)
-        }
-        if (shade.left > 0) {
-            opticPaint.shader = LinearGradient(
-                left + band - sBand, 0f, left + band, 0f,
-                intArrayOf(black(0), black(shade.left)), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP,
-            )
-            canvas.drawRect(left + band - sBand, top, left + band, top + h, opticPaint)
-        }
-
-        // ---- 底部反射带（透明 → 峰值 → 透明）----
-        val reflect = GlassOptics.bottomReflectionStops(style, boost)
-        if (reflect[1] > 0) {
-            val rh = h * GlassOptics.BOTTOM_SPECULAR_FRACTION
-            opticPaint.shader = LinearGradient(
-                0f, top + h - rh, 0f, top + h,
-                intArrayOf(white(reflect[0]), white(reflect[1]), white(reflect[2])),
-                floatArrayOf(0f, 0.62f, 1f), Shader.TileMode.CLAMP,
-            )
-            canvas.drawRect(left, top + h - rh, left + w, top + h, opticPaint)
-        }
-
-        // ---- 顶部聚焦高光（比柔光更集中）----
-        val focus = GlassOptics.topFocusStops(style, boost)
-        if (focus[0] > 0) {
-            val fh = h * 0.16f
-            opticPaint.shader = LinearGradient(
-                0f, top, 0f, top + fh,
-                intArrayOf(white(focus[0]), white(focus[1])), floatArrayOf(0f, 1f), Shader.TileMode.CLAMP,
-            )
-            canvas.drawRect(left, top, left + w, top + fh, opticPaint)
-        }
-
-        canvas.restore()
-    }
-
-    private fun white(a: Int): Int = Color.argb(a, 0xFF, 0xFF, 0xFF)
-    private fun black(a: Int): Int = Color.argb(a, 0x00, 0x00, 0x00)
 
     private fun styleKey(): Int = PersonalGlassMode.style
 
@@ -319,15 +206,12 @@ class LiquidGlassDrawable(
      * 风格 1/2 走「通透玻璃」：底色 alpha 大幅降低，让背后的自定义照片透出来；
      * [alphaBoost] 用于弹窗这类需要更高对比度的宿主——同一个 Drawable 既能画通透卡片
      * 也能画加实面板，不必再造一个类。
-     *
-     * 2.26.4：通透态三段 0x54/0x30/0x46 → 0x24/0x12/0x1E，壁纸显著透出。
-     * 弹窗仍由 alphaBoost（约 100）补到 ~0x80，正文字对比度不受影响。
      */
     private fun baseAlphas(): Triple<Int, Int, Int> {
         val blur = PersonalGlassMode.blurEnabled
-        val top = (if (blur) 0x20 else 0x24) + alphaBoost
-        val mid = (if (blur) 0x14 else 0x12) + alphaBoost
-        val bot = (if (blur) 0x24 else 0x1E) + alphaBoost
+        val top = (if (blur) 0x4D else 0x54) + alphaBoost
+        val mid = (if (blur) 0x38 else 0x30) + alphaBoost
+        val bot = (if (blur) 0x59 else 0x46) + alphaBoost
         return Triple(top.coerceAtMost(0xF0), mid.coerceAtMost(0xF0), bot.coerceAtMost(0xF0))
     }
 
@@ -399,15 +283,13 @@ class LiquidGlassDrawable(
             Shader.TileMode.CLAMP,
         )
         canvas.drawPath(path, buildPaint)
-        // 2.26.1：超大卡片不缓存静态层时，同样补上光学层（传当前 alpha）。
-        drawOpticalLayers(canvas, alphaValue)
         rimPaint.alpha = alphaValue
         rimPaint.shader = LinearGradient(
             left, top, left + w, top + h,
             intArrayOf(
-                Color.argb(0x34, 0xFF, 0xFF, 0xFF),
-                Color.argb(0x0A, 0xFF, 0xFF, 0xFF),
-                Color.argb(0x18, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x8C, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x1A, 0xFF, 0xFF, 0xFF),
+                Color.argb(0x38, 0xFF, 0xFF, 0xFF),
             ),
             floatArrayOf(0f, 0.5f, 1f),
             Shader.TileMode.CLAMP,
