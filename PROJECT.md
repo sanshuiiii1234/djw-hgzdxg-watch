@@ -2,7 +2,7 @@
 
 > **这是两个 WorkBuddy 共享的唯一权威资料源。** 任何资料/方案/数据的变更，都必须 commit + push 到 `main`，对方 pull 后生效。**禁止把改动只留在本地**（详见 `HANDOFF.md` 的同步铁律）。
 >
-> 最后整理：2026-12-18 · 最新预发布 v2.27.4-beta（背景模糊 0–100% 可调 + 玻璃覆盖补齐：筛选芯片/搜索/详情按钮与动态标签统一玻璃材质；`releases/latest` 仍 v2.27.0）· 最新正式版 v2.27.0（历史版本一键回退 + 过渡效果开关移入「显示与交互」分组；`releases/latest` 已指向它）· 此前正式版 v2.26.0（布局三选一升级 + 瀑布流阶梯/通栏/加载更多修复 + 镂空透明图标）· 玻璃已回退到 v2.26.0 原始观感（v2.26.3-beta 光学层增强已撤销）· 整理方：A 端
+> 最后整理：2026-12-18 · 最新预发布 v2.27.5-beta（通透/雾面合并为「玻璃」一档，模糊滑块 0–100% 连续过渡；修复推荐标签玻璃切换后消失；`releases/latest` 仍 v2.27.0）· 最新正式版 v2.27.0（历史版本一键回退 + 过渡效果开关移入「显示与交互」分组；`releases/latest` 已指向它）· 此前正式版 v2.26.0（布局三选一升级 + 瀑布流阶梯/通栏/加载更多修复 + 镂空透明图标）· 玻璃已回退到 v2.26.0 原始观感（v2.26.3-beta 光学层增强已撤销）· 整理方：A 端
 
 ---
 
@@ -15,7 +15,7 @@
 | 应用名 / 定位 | 短剧屋（红果短剧手表版，非官方开源客户端） |
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.duanjuwu.watch`（2026-12-14 由 `com.hongguo.watch` 迁移，`namespace` 与 `applicationId` 已统一） |
-| 当前版本 | 正式版 **v2.27.0 / versionCode 139（`releases/latest` 指向它，更新通道严格隔离）**：历史版本一键回退 + 过渡效果开关移入「显示与交互」分组，玻璃回退到 v2.26.0 观感；当前预发布 **v2.27.4-beta / 143**（Release 487577827，prerelease=true，背景模糊 0–100% 可调 + 玻璃覆盖补齐：历史/收藏筛选芯片、首页搜索、更新页重新检查、详情标签与操作/选集按钮统一玻璃材质）；此前预发布 v2.27.3-beta / 142（Release 487551961，「雾面」外观 + 存储项图标）、v2.27.2-beta / 141（CD56 Max/W527 归 SOFT 软解且不激进丢帧）、v2.27.1-beta / 140（W527 默认硬解，已撤下删除）；此前正式版 v2.26.0 / 131（布局三选一 + 镂空透明图标）；此前预发布 v2.26.7-beta / 138（历史版本回退）、v2.26.6-beta / 137（玻璃回退）、v2.26.3-beta / 134（液态玻璃光学层增强，已回退撤销）、v2.25.7-beta / 130、v2.26.1-beta / 132 与 v2.26.2-beta / 133 已撤下删除；再早 v2.25.6-beta / 129、v2.25.5-beta / 128、v2.25.4-beta / 127、v2.25.3-beta / 126、v2.25.2-beta / 125、v2.24.9-beta / 122；此前正式版 v2.25.1 / 124、v2.25.0 / 123、v2.24.1 / 114、v2.24.0 / 113、v2.23.0 / 112、v2.12.0 / 56 |
+| 当前版本 | 正式版 **v2.27.0 / versionCode 139（`releases/latest` 指向它，更新通道严格隔离）**：历史版本一键回退 + 过渡效果开关移入「显示与交互」分组，玻璃回退到 v2.26.0 观感；当前预发布 **v2.27.5-beta / 144**（Release 487591626，prerelease=true，通透/雾面合并为玻璃一档、模糊滑块 0–100% 连续过渡、修复推荐标签玻璃切换后消失）；此前预发布 v2.27.4-beta / 143（Release 487577827，背景模糊 0–100% 可调 + 玻璃覆盖补齐）、v2.27.3-beta / 142（Release 487551961，「雾面」外观 + 存储项图标）、v2.27.2-beta / 141（CD56 Max/W527 归 SOFT 软解且不激进丢帧）、v2.27.1-beta / 140（W527 默认硬解，已撤下删除）；此前正式版 v2.26.0 / 131（布局三选一 + 镂空透明图标）；此前预发布 v2.26.7-beta / 138（历史版本回退）、v2.26.6-beta / 137（玻璃回退）、v2.26.3-beta / 134（液态玻璃光学层增强，已回退撤销）、v2.25.7-beta / 130、v2.26.1-beta / 132 与 v2.26.2-beta / 133 已撤下删除；再早 v2.25.6-beta / 129、v2.25.5-beta / 128、v2.25.4-beta / 127、v2.25.3-beta / 126、v2.25.2-beta / 125、v2.24.9-beta / 122；此前正式版 v2.25.1 / 124、v2.25.0 / 123、v2.24.1 / 114、v2.24.0 / 113、v2.23.0 / 112、v2.12.0 / 56 |
 | 上游项目 | `jiabenguiyin/hongguo-watch`（原作者 张の梦想，GPL-3.0）；独立化计划见 `docs/independence/README.md` |
 | 短剧屋更新群 | QQ 1139828358（本分支安装包只在此 + GitHub Releases 发布） |
 | 上游交流群 | QQ 1130845653（原作者维护，与短剧屋无关） |
@@ -178,7 +178,7 @@
 - **硬解失败保画质回退**（`shouldRetryDecodeBeforeFailover()`）：硬解路径遇 `decode_error` / `first_frame_timeout` / `null_video_decoder` 且尚未解码回退（stage==0）→ 先同档同流切软解重试（保住 480p），失败才走清晰度阶梯；网络类失败不触发。
 - **验证**：`WatchDecodePolicyTest` 含 `playbackTierSplitsSoftMidFragile`（含 CD56 Max 仅靠型号归 SOFT）、`watchFormFactorNoLongerForcesSoftwareDecode`、`lightSoftLoadOnlyForFragileOrLowMemMid`（SOFT 软解不开 skip_frame）、`firstFrameTimeoutByTierAndWatchForm`、`hardwareDecodeFailureRetriesSoftBeforeQualityDrop`。全量 701 单测通过（7 skipped，0 失败）。
 
-### 2.5·D 雾面玻璃外观（`STYLE_BLUR`）+ 可调背景模糊（2026-12-18，已发 2.27.4-beta）
+### 2.5·D 玻璃外观（通透 ↔ 雾面由模糊滑块连续调节，2026-12-18，已发 2.27.5-beta）
 - **来源**：用户发 DSH 肥鱼 1.15.26 说「这个项目最新版本都模糊效果好好看，可以复刻吗」，选「方案三 · 独立风格」。参考对象其实是「整张背景预模糊 + 卡片自绘玻璃材质」，并非每帧抓背后内容。
 - **背景预模糊**（新增 `ui/BackdropBlur.kt`，internal）：把照片按屏幕比例缩到长边 ≤160px → 三遍分离式盒式模糊（近似高斯，边界 clamp）→ 放大铺满再叠 scrim，结果整张缓存进 `PersonalBackgroundLayer.PhotoBackdropDrawable` 的预渲染 Bitmap。只在换照片 / 改尺寸 / 切风格时计算一次，滚动与播放零额外开销；纯像素运算，minSdk 24 全版本可用，不依赖 API 31 `RenderEffect`。`radiusFor` 按缩放比折算保持屏幕等效 12dp；`backdropKeyOf(w,h,style)` 三态缓存 key（原生/通透/雾面）。
 - **雾面卡片材质**（`LiquidGlassDrawable.drawFrostedStatic`，仅 `STYLE_BLUR` 分支）：半透明灰白磨砂底（0x66/0x52/0x6E 偏冷灰）+ 顶部大范围乳雾 + 左上径向高光 + 上亮下淡竖向描边（0x96 → 0x14）；流光层保留（仍受实时流光/过渡开关控制）。**`STYLE_GLASS` 的 `drawLiquidStatic` 参数与顺序保持 v2.26.0 原样**，未改动「通透」观感。
@@ -188,6 +188,8 @@
 - **历史/收藏筛选芯片覆盖（2026-12-18，随 2.27.4-beta）**：用户截图反馈「看10集以上 / 筛选 / 全部 / 收藏夹 / 编辑」仍未覆盖玻璃。这些芯片用 `bg_history_filter_chip` selector，早先已被 `GlassAccentDrawable` 替换，但旧实现只画平涂深灰（`#5C222222`），在虚化背景上仍像实心块；统一改用 `LiquidGlassDrawable` 静态材质后，通透呈柔光描边玻璃、雾面呈乳白磨砂玻璃，选中/按压叠柔白高光与描边。
 - **玻璃全覆盖补漏（2026-12-18，已发 2.27.4-beta）**：用户截图反馈首页搜索按钮、更新页「重新检查」、详情页标签与操作/选集按钮仍未覆盖玻璃。根因：① `GlassAccentDrawable` 只画一层平涂深灰半透明（`#5C222222`），在虚化背景上看起来仍是实心块；现改为内嵌 `LiquidGlassDrawable` 静态材质（通透 = 顶部柔光 + 描边玻璃，雾面 = 乳白磨砂玻璃；不注册逐帧流光，保持低开销），选中/按压叠加柔白高光与描边，内嵌态仍仅按压/选中显形；`applyGlassAccentBlock` 幂等分支补 `invalidateSelf()` 保证通透↔雾面切换后重绘。② `GLASS_ACCENT_RESOURCES` 增加 `bg_favorite_action`（详情页下载/剧评/收藏按钮）；详情页 `bindTags` 动态创建的标签立即 `applyGlassAccentBlock(6f)`（基类遍历时 tagRow 为空，动态标签此前漏掉仍为实心金黄底）。覆盖范围：首页搜索按钮、更新页重新检查、详情页标签、立即播放/下载/剧评/收藏、展开/正序/续播与选集格。
 - **结合方案 + 可调模糊（2026-12-18，已发 2.27.4-beta）**：用户要求「走结合方案，像大肥鱼一样自己调节模糊」——通透与雾面继续并存，共用同一枚「背景模糊」滑块（0–100%）：① `PersonalGlassMode.blurStrength`（0..1）+ `resolveBlurStrength(saved, style)`（存储值未自定义时通透默认 0% 保持原观感、雾面默认 100%；自定义后两档共用同一强度）；`SettingsStore` 新增 `personal_blur_strength`（负数=未自定义）与 `setPersonalBlurStrength`；② `BackdropBlur.radiusFor/blurPhoto` 增加 `strength` 参数，强度 0 不模糊、>0 按比例折算等效 12dp；`PersonalBackgroundLayer` 缓存 key 加入模糊百分比 `backdropKeyOf(w,h,style,blurPercent)`，滑块实时 `invalidateSelf` 重算背景（只算一次，滚动/播放仍零逐帧开销）；③ 个性化页风格卡片新增 `blurBlock`（`blurSlider` + `blurValue` 百分比 + 提示），通透/雾面均可见，拖动实时刷新本页背景与预览（0% 显示清晰原图），松手/完成持久化；④ **选择「雾面」时默认关闭「实时渲染流光」**（`liveGlass=false` 并写 DataStore，仍可手动再打开）；⑤ 单测补 `radiusFor` 强度缩放/0 关闭、`resolveBlurStrength` 默认与自定义、缓存 key 区分强度；全量 **709 单测通过（7 skipped，0 失败）**。
+
+- **通透/雾面合一 + 推荐标签修复（2026-12-18 16:30，已发 2.27.5-beta）**：用户说明「通透和模糊结合为一个整体，通过滑块调节模糊程度来实现通透/模糊变化」，并要求修复视频中「推荐标签玻璃卡片切换后消失」。① 个性化页风格改回两档「原生 / 玻璃」（移除独立 `styleBlurChip`）；`SettingsStore.visualStyle` 将旧值 2（雾面）归一为 1，旧雾面未自定义模糊时 `personalBlurStrength` 兼容返回 1，实现无感迁移；② `LiquidGlassDrawable` 静态层改为按 `PersonalGlassMode.frostAmountFor(style, blurStrength)` 混合：0 = `drawLiquidStatic`（通透），1 = `drawFrostedStatic`（雾面），中间用 `saveLayerAlpha` 渐变叠加；`styleKey()` 加入模糊百分比，滑块拖动即重算静态层；`PersonalBackgroundLayer` scrim 随强度线性过渡；③ 滑块调到 >0% 时默认关闭实时流光（仍可手动打开）；拖动时调用 `applyGlassBlocks()` 实时刷新整页卡片材质与预览；④ 修复 `MainActivity.highlightHomeNav()`：玻璃风格下不再把导航标签写回原生金线/金字，选中用 `applyGlassAccentBlock(10f)` 保持玻璃胶囊、未选中用 `bg_nav_idle` + 前景柔化灰，切到榜单/分类再切回推荐不再掉玻璃；⑤ 单测 710 全过（7 skipped，0 失败）。APK 18,390,695 B、SHA `9adfcc1f…49ba9`，Release 487591626（prerelease=true，latest 仍 v2.27.0）。
 
 ### 2.6 诊断与隐私（`docs/compatibility.md`）
 - 诊断 NDJSON 本机落盘 `filesDir/diagnostics.ndjson`（超限裁剪），仅用户确认后上传。
