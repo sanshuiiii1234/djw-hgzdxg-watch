@@ -1042,4 +1042,22 @@ class MobilePlaybackTest {
         assertNull(signed.headers["x-ladon"])
         assertNull(signed.headers["x-gorgon"])
     }
+
+    @Test
+    fun singleRouteRetryOnlyAttemptsOneUpstreamRequest() {
+        var requests = 0
+        val error = assertThrows(EmptyPlaybackResponseException::class.java) {
+            MobilePlayback.ladder(
+                "123",
+                device,
+                http(listOf("")) { requests++ },
+                passthroughSigner,
+                1000,
+                singleRoute = true,
+            )
+        }
+        assertEquals(1, requests)
+        assertFalse(error.allCompatibilityModelsEmpty)
+        assertTrue(error.detail.orEmpty().contains("stage=preload"))
+    }
 }

@@ -70,6 +70,10 @@ class AppSourceClient(
     private val sameIpCache = ConcurrentHashMap<String, List<RelatedWork>>()
     private val playbackIdentityRefreshLock = Any()
     private var lastPlaybackIdentityRefreshAtMs: Long? = null
+
+    /** 200 空包全局限流后的短冷却截止时间（nanoTime），冷却内不再向上游发起取流。 */
+    @Volatile
+    private var playbackThrottleUntilNs: Long = 0L
     private val timedComments by lazy {
         TimedComments(
             identityProvider = ::requireCommentIdentity,
@@ -1082,6 +1086,11 @@ class AppSourceClient(
         preferMaxQuality: Int = 0,
         metasecExperimental: Boolean = false,
     ): StreamLadder {
+        val cooldownMs = throttleRemainingMs(System.nanoTime(), playbackThrottleUntilNs)
+        if (cooldownMs > 0L) {
+            PlayerDiagLog.w("playback throttle cooldown active remaining=${cooldownMs}ms")
+            throw EmptyPlaybackResponseException("stage=cooldown remaining=${cooldownMs}ms")
+        }
         ensureDevice()
         MetaSecPlayback.setExperimentalEnabled(metasecExperimental)
         var usingMetaSec = false
@@ -1097,7 +1106,7 @@ class AppSourceClient(
         } else {
             MobilePlayback.signer
         }
-        fun requestLadder(round: Int) =
+        fun requestLadder(round: Int, singleRoute: Boolean = false) =
             MobilePlayback.ladder(
                 vid,
                 identityQuery(),
@@ -1115,6 +1124,7 @@ class AppSourceClient(
                             (attempt.modelIssue?.let { " modelIssue=${it.name}" } ?: ""),
                     )
                 },
+                singleRoute = singleRoute,
             ) { route ->
                 val label = if (preference == PlaybackRoutePreference.AUTO && route != "primary-b") "fallback" else "route"
                 PlayerDiagLog.i("playback model $label=$route preference=${preference.name}")
@@ -1142,10 +1152,12 @@ class AppSourceClient(
             RequestScope.ensureWithinDeadline()
             if (RequestScope.remainingNanos() < TimeUnit.SECONDS.toNanos(5)) {
                 PlayerDiagLog.w("playback identity refresh skipped (budget)")
+                markPlaybackThrottled()
                 throw failure
             }
             if (!claimPlaybackIdentityRefresh()) {
                 PlayerDiagLog.w("playback identity refresh skipped (cooldown)")
+                markPlaybackThrottled()
                 throw failure
             }
             // ladder() 已扫完候选 host；再换发一次匿名身份后重试整轮（此时已是 V5）。
@@ -1157,17 +1169,24 @@ class AppSourceClient(
             } catch (registration: Exception) {
                 RequestScope.ensureActive()
                 failure.addSuppressed(registration)
+                markPlaybackThrottled()
                 throw failure
             }
             RequestScope.ensureActive()
             try {
-                requestLadder(2)
+                // 全局限流下刷新身份后的第二轮只试首选路线，避免再把 7 条线路全部打一遍。
+                requestLadder(2, singleRoute = true)
             } catch (again: IOException) {
                 RequestScope.ensureActive()
                 again.addSuppressed(failure)
+                if (again is EmptyPlaybackResponseException) markPlaybackThrottled()
                 throw again
             }
         }
+    }
+
+    private fun markPlaybackThrottled() {
+        playbackThrottleUntilNs = System.nanoTime() + PLAYBACK_THROTTLE_COOLDOWN_MS * 1_000_000L
     }
 
     private fun claimPlaybackIdentityRefresh(): Boolean = synchronized(playbackIdentityRefreshLock) {
@@ -1581,6 +1600,9 @@ class AppSourceClient(
     companion object {
         private const val PREFS = "app_source_device"
         private const val PLAYBACK_IDENTITY_REFRESH_COOLDOWN_MS = 10 * 60 * 1000L
+
+        /** 全局限流后的短冷却（毫秒）：避免用户连续点重试把风控打得更久。 */
+        private const val PLAYBACK_THROTTLE_COOLDOWN_MS = 15_000L
         private const val KEY_DEVICE_ID = "device_id"
         private const val KEY_IID = "iid"
         private const val KEY_CDID = "cdid"
@@ -1644,3 +1666,11 @@ class AppSourceClient(
         private fun safeCover(value: String): String = CoverUrls.normalize(value)
     }
 }
+
+/** 限流冷却剩余毫秒：0 表示已过冷却期。 */
+internal fun throttleRemainingMs(nowNs: Long, throttleUntilNs: Long): Long =
+    if (throttleUntilNs <= nowNs) {
+        0L
+    } else {
+        ((throttleUntilNs - nowNs) + 999_999L) / 1_000_000L
+    }

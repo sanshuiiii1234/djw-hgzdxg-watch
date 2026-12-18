@@ -171,6 +171,40 @@
                         android:text="@string/bytevc2_label" />
                 </LinearLayout>
 
+                <LinearLayout
+                    android:id="@+id/playbackProxyButton"
+                    style="@style/Widget.HongguoWatch.SettingsAction"
+                    android:enabled="false">
+
+                    <ImageView
+                        style="@style/Widget.HongguoWatch.SettingsIcon"
+                        android:src="@drawable/ic_settings_wifi" />
+
+                    <TextView
+                        style="@style/Widget.HongguoWatch.SettingsRowTitle"
+                        android:text="@string/playback_proxy_label" />
+
+                    <TextView
+                        android:id="@+id/playbackProxyStatus"
+                        style="@style/Widget.HongguoWatch.SettingsValue" />
+
+                    <TextView
+                        style="@style/Widget.HongguoWatch.SettingsArrow" />
+                </LinearLayout>
+
+                <LinearLayout style="@style/Widget.HongguoWatch.SettingsRow">
+
+                    <ImageView
+                        style="@style/Widget.HongguoWatch.SettingsIcon"
+                        android:src="@drawable/ic_settings_wifi" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/metasecExperimentalSwitch"
+                        style="@style/Widget.HongguoWatch.SettingsSwitch"
+                        android:enabled="false"
+                        android:text="@string/metasec_experimental_label" />
+                </LinearLayout>
+
             </LinearLayout>
 
             <!-- ② 显示与交互 -->
@@ -508,40 +542,6 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical"
                 android:visibility="gone">
-
-                <LinearLayout
-                    android:id="@+id/playbackProxyButton"
-                    style="@style/Widget.HongguoWatch.SettingsAction"
-                    android:enabled="false">
-
-                    <ImageView
-                        style="@style/Widget.HongguoWatch.SettingsIcon"
-                        android:src="@drawable/ic_settings_wifi" />
-
-                    <TextView
-                        style="@style/Widget.HongguoWatch.SettingsRowTitle"
-                        android:text="@string/playback_proxy_label" />
-
-                    <TextView
-                        android:id="@+id/playbackProxyStatus"
-                        style="@style/Widget.HongguoWatch.SettingsValue" />
-
-                    <TextView
-                        style="@style/Widget.HongguoWatch.SettingsArrow" />
-                </LinearLayout>
-
-                <LinearLayout style="@style/Widget.HongguoWatch.SettingsRow">
-
-                    <ImageView
-                        style="@style/Widget.HongguoWatch.SettingsIcon"
-                        android:src="@drawable/ic_settings_wifi" />
-
-                    <androidx.appcompat.widget.SwitchCompat
-                        android:id="@+id/metasecExperimentalSwitch"
-                        style="@style/Widget.HongguoWatch.SettingsSwitch"
-                        android:enabled="false"
-                        android:text="@string/metasec_experimental_label" />
-                </LinearLayout>
 
                 <LinearLayout style="@style/Widget.HongguoWatch.SettingsRow">
 

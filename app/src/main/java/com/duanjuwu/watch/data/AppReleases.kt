@@ -26,6 +26,18 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.27.10-beta",
+            date = "2026-12-18",
+            headline = "上游限流缓解：减少无效请求与 15 秒冷却，恢复代理 / MetaSec 实验入口",
+            notes = listOf(
+                "诊断确认播放接口被上游限流时各线路均返回 HTTP 200 空包（非本机问题）；本版做客户端侧缓解，无法绕过上游限制",
+                "识别到全部兼容线路均为空包后，刷新身份的第二轮只重试首选一条路线（此前会再把 7 条线路打一遍），失败后 15 秒内不再向上游发请求，避免连续点重试延长限流",
+                "限流提示补充可操作建议：稍等片刻，或切换 Wi‑Fi/移动网络换出口后再试",
+                "「播放与画质」分组恢复「播放代理（实验）」与「MetaSec 真签（实验）」入口：可填自建代理换出口 IP 取流，或试新版官方签名（仅 arm64 设备有效）",
+                "本版为 beta，不影响正式更新通道（releases/latest 仍 v2.27.0）",
+            ),
+        ),
+        AppRelease(
             versionName = "2.27.9-beta",
             date = "2026-12-18",
             headline = "诊断日志可导出：复制 / 生成链接 / 分享文件，上传后不再清空本机",

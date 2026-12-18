@@ -140,6 +140,8 @@ internal object MobilePlayback {
         registerCookies: Map<String, String> = emptyMap(),
         preferMaxQuality: Int = 0,
         onAttempt: (PlaybackRouteAttempt) -> Unit = {},
+        /** 只试首选一条路线：用于刷新设备身份后的第二轮重试，避免限流时再把全部线路打一遍。 */
+        singleRoute: Boolean = false,
         onRoute: (String) -> Unit = {},
     ): StreamLadder {
         require(id.matches(Regex("[0-9]{1,30}")))
@@ -158,6 +160,11 @@ internal object MobilePlayback {
         if (preferred != null && preference != PlaybackRoutePreference.AUTO) {
             pending.remove(preferred)
             pending.addFirst(preferred)
+        }
+        if (singleRoute) {
+            val only = pending.firstOrNull() ?: Route.PRELOAD
+            pending.clear()
+            pending.add(only)
         }
         var lastTransient: IOException? = null
         val emptyRoutes = linkedMapOf<Route, EmptyPlaybackResponseException>()
