@@ -238,13 +238,18 @@ class LiquidGlassDrawable(
      * 背景已由 [PersonalBackgroundLayer] 预模糊，卡片只负责“磨砂 + 柔和受光”的质感。
      */
     private fun drawFrostedStatic(canvas: Canvas) {
+        // 弹窗等宿主会传 alphaBoost：磨砂底与通透底一样必须加实，否则 100% 模糊时
+        // 磨砂底只有 30–40% 不透明，底下页面的文字会整片透出来，弹窗读不清。
+        // 同时按 boost 压低顶部乳雾/高光，避免白雾把白字对比度冲淡。
+        val glowScale = 1f - 0.55f * (alphaBoost.coerceIn(0, 100) / 100f)
+        fun scaled(alpha: Int): Int = (alpha * glowScale).roundToInt().coerceIn(0, 255)
         // 1) 磨砂底：比通透更偏灰白、略实，透出背后的模糊色彩
         buildPaint.shader = LinearGradient(
             0f, top, 0f, top + h,
             intArrayOf(
-                Color.argb(0x66, 0x3E, 0x40, 0x46),
-                Color.argb(0x52, 0x32, 0x34, 0x38),
-                Color.argb(0x6E, 0x26, 0x27, 0x2B),
+                Color.argb(boostedAlpha(0x66, 0xE6, alphaBoost), 0x3E, 0x40, 0x46),
+                Color.argb(boostedAlpha(0x52, 0xD8, alphaBoost), 0x32, 0x34, 0x38),
+                Color.argb(boostedAlpha(0x6E, 0xE8, alphaBoost), 0x26, 0x27, 0x2B),
             ),
             floatArrayOf(0f, 0.45f, 1f),
             Shader.TileMode.CLAMP,
@@ -255,8 +260,8 @@ class LiquidGlassDrawable(
         buildPaint.shader = LinearGradient(
             0f, top, 0f, top + h * 0.62f,
             intArrayOf(
-                Color.argb(0x42, 0xFF, 0xFF, 0xFF),
-                Color.argb(0x14, 0xFF, 0xFF, 0xFF),
+                Color.argb(scaled(0x42), 0xFF, 0xFF, 0xFF),
+                Color.argb(scaled(0x14), 0xFF, 0xFF, 0xFF),
                 Color.argb(0x00, 0xFF, 0xFF, 0xFF),
             ),
             floatArrayOf(0f, 0.5f, 1f),
@@ -268,8 +273,8 @@ class LiquidGlassDrawable(
         buildPaint.shader = RadialGradient(
             left + w * 0.16f, top + h * 0.10f, max(w, h) * 0.85f,
             intArrayOf(
-                Color.argb(0x22, 0xFF, 0xFF, 0xFF),
-                Color.argb(0x08, 0xFF, 0xFF, 0xFF),
+                Color.argb(scaled(0x22), 0xFF, 0xFF, 0xFF),
+                Color.argb(scaled(0x08), 0xFF, 0xFF, 0xFF),
                 Color.argb(0x00, 0xFF, 0xFF, 0xFF),
             ),
             floatArrayOf(0f, 0.5f, 1f),
@@ -304,10 +309,12 @@ class LiquidGlassDrawable(
      * 更高对比度的宿主——同一个 Drawable 既能画通透卡片也能画加实面板。
      */
     private fun baseAlphas(): Triple<Int, Int, Int> {
-        val top = 0x54 + alphaBoost
-        val mid = 0x30 + alphaBoost
-        val bot = 0x46 + alphaBoost
-        return Triple(top.coerceAtMost(0xF0), mid.coerceAtMost(0xF0), bot.coerceAtMost(0xF0))
+        // 页面卡片 alphaBoost=0 保持原通透三段；弹窗传 100 时抬到约 85–92% 不透明，
+        // 保证在虚化背景 + 底下页面内容之上正文仍清晰可读。
+        val top = boostedAlpha(0x54, 0xEA, alphaBoost)
+        val mid = boostedAlpha(0x30, 0xDA, alphaBoost)
+        val bot = boostedAlpha(0x46, 0xE2, alphaBoost)
+        return Triple(top, mid, bot)
     }
 
     override fun draw(canvas: Canvas) {
@@ -490,6 +497,17 @@ fun View.applyGlassStyle(radiusDp: Float, originalResId: Int, alphaBoost: Int = 
         }
         if (original != null && background !== original) background = original
     }
+}
+
+/**
+ * 把卡片底色 alpha 按 [boost] 从「页面卡片值 [base]」抬向「弹窗目标值 [target]」。
+ * boost=0 原样返回；boost>=100 到达 target（弹窗用，保证正文在虚化背景上可读）。
+ * 纯函数，便于单测。
+ */
+internal fun boostedAlpha(base: Int, target: Int, boost: Int): Int {
+    if (boost <= 0) return base.coerceIn(0, 255)
+    val t = (boost.coerceAtMost(100) / 100f)
+    return (base + (target - base) * t).roundToInt().coerceIn(0, 255)
 }
 
 /** 记忆 View 真正原本的背景；用包装对象区分「未记录」与「原背景为 null」。 */

@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.27.6-beta",
+            date = "2026-12-18",
+            headline = "修复模糊后弹窗过于透明、文字看不清",
+            notes = listOf(
+                "修复把背景模糊调高（接近雾面）后，公告、确认等所有弹窗底（磨砂材质）只有约三成不透明，底下页面文字透出来导致看不清的问题",
+                "弹窗统一按「高不透明度」绘制：通透与雾面两种材质下弹窗底都提升到约 85–92% 不透明，同时压低雾面顶部白雾以保持白字对比度，仍保留玻璃描边与柔光观感",
+                "覆盖走统一入口的公告/确认/列表弹窗、历史筛选面板与图片查看弹窗；页面卡片与背景观感不变",
+                "本版为 beta，不影响正式更新通道（releases/latest 仍 v2.27.0）",
+            ),
+        ),
+        AppRelease(
             versionName = "2.27.5-beta",
             date = "2026-12-18",
             headline = "通透与雾面合并为一档：滑块 0–100% 连续过渡 + 修复推荐标签玻璃切换后消失",
