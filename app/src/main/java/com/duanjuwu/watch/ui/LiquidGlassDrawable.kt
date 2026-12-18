@@ -240,16 +240,20 @@ class LiquidGlassDrawable(
     private fun drawFrostedStatic(canvas: Canvas) {
         // 弹窗等宿主会传 alphaBoost：磨砂底与通透底一样必须加实，否则 100% 模糊时
         // 磨砂底只有 30–40% 不透明，底下页面的文字会整片透出来，弹窗读不清。
+        // 页面卡片（alphaBoost=0）在模糊滑块调高时也要跟着加实：背景照片被虚化后仍有
+        // 大片明暗，白字压在 32–43% 的底上对比度不够（设置页、关于页卡片同样看不清）。
+        // 所以 boost 取两者较大值：模糊越强卡片越实；弹窗始终按 100 处理。
         // 同时按 boost 压低顶部乳雾/高光，避免白雾把白字对比度冲淡。
-        val glowScale = 1f - 0.55f * (alphaBoost.coerceIn(0, 100) / 100f)
+        val boost = frostedBoostFor(alphaBoost, materialBlurAmount())
+        val glowScale = 1f - 0.55f * (boost / 100f)
         fun scaled(alpha: Int): Int = (alpha * glowScale).roundToInt().coerceIn(0, 255)
         // 1) 磨砂底：比通透更偏灰白、略实，透出背后的模糊色彩
         buildPaint.shader = LinearGradient(
             0f, top, 0f, top + h,
             intArrayOf(
-                Color.argb(boostedAlpha(0x66, 0xE6, alphaBoost), 0x3E, 0x40, 0x46),
-                Color.argb(boostedAlpha(0x52, 0xD8, alphaBoost), 0x32, 0x34, 0x38),
-                Color.argb(boostedAlpha(0x6E, 0xE8, alphaBoost), 0x26, 0x27, 0x2B),
+                Color.argb(boostedAlpha(0x66, 0xE6, boost), 0x3E, 0x40, 0x46),
+                Color.argb(boostedAlpha(0x52, 0xD8, boost), 0x32, 0x34, 0x38),
+                Color.argb(boostedAlpha(0x6E, 0xE8, boost), 0x26, 0x27, 0x2B),
             ),
             floatArrayOf(0f, 0.45f, 1f),
             Shader.TileMode.CLAMP,
@@ -509,6 +513,19 @@ internal fun boostedAlpha(base: Int, target: Int, boost: Int): Int {
     val t = (boost.coerceAtMost(100) / 100f)
     return (base + (target - base) * t).roundToInt().coerceIn(0, 255)
 }
+
+/**
+ * 雾面磨砂底的有效加实量：弹窗传 [alphaBoost]=100 保持最高不透明度；页面卡片传 0，
+ * 随着模糊强度从 0→1 把 boost 抬到 [FROST_READABILITY_BOOST]，避免虚化照片透底导致白字看不清。
+ * 通透（blur=0）时 boost 仍为 0，页面卡片维持原通透观感。
+ */
+internal fun frostedBoostFor(alphaBoost: Int, blurAmount: Float): Int {
+    val blurBoost = (blurAmount.coerceIn(0f, 1f) * FROST_READABILITY_BOOST).roundToInt()
+    return max(alphaBoost, blurBoost).coerceIn(0, 100)
+}
+
+/** 页面卡片在 100% 模糊时的磨砂底加实量（约 77–84% 不透明），低于弹窗的 85–92%。 */
+internal const val FROST_READABILITY_BOOST = 80
 
 /** 记忆 View 真正原本的背景；用包装对象区分「未记录」与「原背景为 null」。 */
 internal class OriginalViewBackground(val drawable: Drawable?)

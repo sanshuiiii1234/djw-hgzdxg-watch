@@ -30,4 +30,22 @@ class LiquidGlassAlphaTest {
         assertEquals(0xEA, boostedAlpha(0x54, 0xEA, 250))
         assertTrue(boostedAlpha(0x54, 0xEA, 80) > boostedAlpha(0x54, 0xEA, 40))
     }
+
+    @Test
+    fun frostedBoost_keepsLiquidAtZeroAndReadableAtFullBlur() {
+        // 通透（模糊 0%）时页面卡片不加实，保持原观感
+        assertEquals(0, frostedBoostFor(0, 0f))
+        // 模糊调满时页面卡片抬到 80，磨砂底约 77–84% 不透明，白字不再透底
+        assertEquals(FROST_READABILITY_BOOST, frostedBoostFor(0, 1f))
+        val top = boostedAlpha(0x66, 0xE6, frostedBoostFor(0, 1f))
+        val mid = boostedAlpha(0x52, 0xD8, frostedBoostFor(0, 1f))
+        assertTrue(top >= 0xC0)
+        assertTrue(mid >= 0xB8)
+        // 弹窗（100）始终比页面卡片更实，不受模糊强度影响
+        assertEquals(100, frostedBoostFor(100, 0f))
+        assertEquals(100, frostedBoostFor(100, 1f))
+        // 中间强度线性过渡且单调
+        assertEquals(40, frostedBoostFor(0, 0.5f))
+        assertTrue(frostedBoostFor(0, 0.8f) > frostedBoostFor(0, 0.3f))
+    }
 }
