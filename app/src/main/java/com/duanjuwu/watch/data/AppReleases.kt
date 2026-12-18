@@ -26,6 +26,18 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.27.9-beta",
+            date = "2026-12-18",
+            headline = "诊断日志可导出：复制 / 生成链接 / 分享文件，上传后不再清空本机",
+            notes = listOf(
+                "自建诊断服务的日志用户无法取回，此前上传成功后还会删除本机已传记录，导致点完上传就拿不到日志",
+                "「关于与更新」分组新增「导出诊断日志」：可把当前脱敏报告复制到剪贴板、生成公开分享链接，或保存为文件调起系统分享（无分享应用时自动复制文本）",
+                "上传诊断日志成功后弹窗新增「复制日志」按钮，并保留本机日志副本（磁盘仍按上限自动裁剪），之后随时可再导出",
+                "报告内容与上传确认说明一致：仅设备信息与近期技术日志，不含账号、Cookie 或 Token",
+                "本版为 beta，不影响正式更新通道（releases/latest 仍 v2.27.0）",
+            ),
+        ),
+        AppRelease(
             versionName = "2.27.8-beta",
             date = "2026-12-18",
             headline = "设置页恢复「上传诊断日志」入口",

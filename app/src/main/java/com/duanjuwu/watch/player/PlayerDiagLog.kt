@@ -20,6 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 object PlayerDiagLog {
     private const val CAPACITY = 360
+    private const val REPORT_MAX_LINES = 600
     private val lines = ConcurrentLinkedDeque<String>()
     private val timeFmt = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
     private val diskIo = Executors.newSingleThreadExecutor { runnable ->
@@ -174,11 +175,16 @@ object PlayerDiagLog {
             .getOrElse { listOf("decoder enum failed: ${it.message}") }
             .forEach { sb.appendLine(it) }
         sb.appendLine("--- log ---")
-        val reportLines = synchronized(lines) { lines.toList() }
-        val body = if (reportLines.isNotEmpty()) {
-            reportLines
+        // 优先用磁盘完整记录（含杀进程前记录与结构化事件），回退内存缓冲，
+        // 导出 / 粘贴时才能看到比当前会话更早的限流与取流失败现场。
+        val diskLines = store?.readAllLines()
+            ?.takeLast(REPORT_MAX_LINES)
+            ?.map(::displayLineFromStored)
+            .orEmpty()
+        val body = if (diskLines.isNotEmpty()) {
+            diskLines
         } else {
-            store?.readAllLines()?.takeLast(CAPACITY)?.map(::displayLineFromStored).orEmpty()
+            synchronized(lines) { lines.toList() }
         }
         body.forEach { sb.appendLine(it) }
         return sb.toString()
@@ -229,14 +235,11 @@ object PlayerDiagLog {
             throw DiagUploader.UploadFailedException("暂无可上传的日志")
         }
 
+        // 上传成功后不再删除本机已传行：服务端日志用户无法自行取回，保留本机副本
+        // 才能在「导出诊断日志」里复制 / 分享 / 生成链接（磁盘由 DiagLogStore 超限裁剪）。
         return DiagUploader.uploadEvents(
             installId = id,
             eventLines = ndjsonLines,
-            onBatchAccepted = { consumed ->
-                synchronized(fileLock) {
-                    disk.removeFirstLines(consumed)
-                }
-            },
         )
     }
 

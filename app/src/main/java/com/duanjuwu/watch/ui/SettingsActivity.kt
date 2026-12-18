@@ -20,6 +20,7 @@ import androidx.activity.addCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.text.buildSpannedString
 import androidx.core.text.color
 import androidx.lifecycle.Lifecycle
@@ -50,7 +51,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.net.URI
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class SettingsActivity : WatchDisplayActivity() {
     /**
@@ -279,6 +284,7 @@ class SettingsActivity : WatchDisplayActivity() {
             binding.checkUpdateButton.post { UpdateActivity.start(this) }
         }
         binding.uploadDiagButton.setOnClickListener { confirmUploadDiagnostics() }
+        binding.exportDiagButton.setOnClickListener { exportDiagnostics() }
 
         binding.clearHistoryButton.setOnClickListener {
             val dialog = watchDialogBuilder()
@@ -892,6 +898,8 @@ class SettingsActivity : WatchDisplayActivity() {
     private fun uploadDiagnostics() {
         Toast.makeText(this, R.string.diag_uploading, Toast.LENGTH_SHORT).show()
         lifecycleScope.launch {
+            // 上传后本机仍保留日志副本，但先构建一份报告用于「复制日志」，避免被后续事件挤掉。
+            val report = runCatching { buildDiagnosticsReport("manual_upload") }.getOrNull()
             val outcome = runCatching {
                 withContext(Dispatchers.IO) {
                     if (DiagUploader.hasTerminalEndpoint()) {
@@ -900,11 +908,9 @@ class SettingsActivity : WatchDisplayActivity() {
                             reason = "manual_settings",
                         )
                     } else {
-                        val report = PlayerDiagLog.buildReport(
-                            this@SettingsActivity,
-                            reason = "manual_settings",
-                        )
-                        DiagUploader.uploadPaste(report)
+                        val text = report
+                            ?: PlayerDiagLog.buildReport(this@SettingsActivity, reason = "manual_settings")
+                        DiagUploader.uploadPaste(text)
                     }
                 }
             }
@@ -915,13 +921,19 @@ class SettingsActivity : WatchDisplayActivity() {
                     } else {
                         getString(R.string.diag_uploaded_submitted)
                     }
-                    showWatchDialog(
-                        watchDialogBuilder()
-                            .setTitle(R.string.diag_uploaded_title)
-                            .setMessage(body)
-                            .setPositiveButton(R.string.update_ok, null)
-                            .create(),
-                    )
+                    val dialogBuilder = watchDialogBuilder()
+                        .setTitle(R.string.diag_uploaded_title)
+                        .setMessage(body)
+                    if (result.uploadedEventCount > 0 && !report.isNullOrBlank()) {
+                        dialogBuilder
+                            .setNegativeButton(R.string.update_cancel, null)
+                            .setPositiveButton(R.string.diag_export_copy) { _, _ ->
+                                copyDiagText(report, R.string.diag_export_copied)
+                            }
+                    } else {
+                        dialogBuilder.setPositiveButton(R.string.update_ok, null)
+                    }
+                    showWatchDialog(dialogBuilder.create())
                 } else {
                     showWatchDialog(
                         watchDialogBuilder()
@@ -929,13 +941,7 @@ class SettingsActivity : WatchDisplayActivity() {
                             .setMessage(getString(R.string.diag_uploaded_body, result.url))
                             .setNegativeButton(R.string.update_ok, null)
                             .setPositiveButton(R.string.diag_copy_link) { _, _ ->
-                                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText("diag", result.url))
-                                Toast.makeText(
-                                    this@SettingsActivity,
-                                    R.string.update_ok,
-                                    Toast.LENGTH_SHORT,
-                                ).show()
+                                copyDiagText(result.url, R.string.diag_export_copied)
                             }
                             .create(),
                     )
@@ -948,6 +954,113 @@ class SettingsActivity : WatchDisplayActivity() {
                     else -> getString(R.string.diag_upload_failed)
                 }
                 Toast.makeText(this@SettingsActivity, message, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    /** 服务端日志用户无法取回，提供本地取回途径：复制文本 / 生成链接 / 分享文件。 */
+    private fun exportDiagnostics() {
+        val options = listOf(
+            getString(R.string.diag_export_copy),
+            getString(R.string.diag_export_link),
+            getString(R.string.diag_export_share),
+        )
+        showChoiceDialog(R.string.export_diagnostics, options, 0) { index ->
+            when (index) {
+                0 -> exportDiagnosticsCopy()
+                1 -> exportDiagnosticsLink()
+                2 -> exportDiagnosticsShareFile()
+            }
+        }
+    }
+
+    private suspend fun buildDiagnosticsReport(reason: String): String =
+        withContext(Dispatchers.IO) {
+            PlayerDiagLog.buildReport(this@SettingsActivity, reason)
+        }
+
+    private fun copyDiagText(text: String, toastRes: Int) {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("diagnostics", text))
+        Toast.makeText(this, toastRes, Toast.LENGTH_LONG).show()
+    }
+
+    private fun exportDiagnosticsCopy() {
+        lifecycleScope.launch {
+            val report = runCatching { buildDiagnosticsReport("manual_export") }.getOrNull()
+            if (report.isNullOrBlank()) {
+                toast(getString(R.string.diag_export_failed))
+                return@launch
+            }
+            copyDiagText(report, R.string.diag_export_copied)
+        }
+    }
+
+    private fun exportDiagnosticsLink() {
+        Toast.makeText(this, R.string.diag_uploading, Toast.LENGTH_SHORT).show()
+        lifecycleScope.launch {
+            val report = runCatching { buildDiagnosticsReport("manual_export") }.getOrNull()
+            if (report.isNullOrBlank()) {
+                toast(getString(R.string.diag_export_failed))
+                return@launch
+            }
+            val outcome = runCatching {
+                withContext(Dispatchers.IO) { DiagUploader.uploadPaste(report) }
+            }
+            outcome.onSuccess { result ->
+                showWatchDialog(
+                    watchDialogBuilder()
+                        .setTitle(R.string.diag_uploaded_title)
+                        .setMessage(getString(R.string.diag_uploaded_body, result.url))
+                        .setNegativeButton(R.string.update_ok, null)
+                        .setPositiveButton(R.string.diag_copy_link) { _, _ ->
+                            copyDiagText(result.url, R.string.diag_export_copied)
+                        }
+                        .create(),
+                )
+            }.onFailure {
+                toast(getString(R.string.diag_export_link_failed))
+            }
+        }
+    }
+
+    private fun exportDiagnosticsShareFile() {
+        lifecycleScope.launch {
+            val report = runCatching { buildDiagnosticsReport("manual_export") }.getOrNull()
+            if (report.isNullOrBlank()) {
+                toast(getString(R.string.diag_export_failed))
+                return@launch
+            }
+            val saved = runCatching {
+                withContext(Dispatchers.IO) {
+                    val dir = File(cacheDir, "diag-export").apply { mkdirs() }
+                    val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+                    val file = File(dir, "短剧屋诊断日志-$stamp.txt")
+                    file.writeText(report)
+                    file
+                }
+            }.getOrNull()
+            if (saved == null) {
+                toast(getString(R.string.diag_export_failed))
+                return@launch
+            }
+            runCatching {
+                val uri = FileProvider.getUriForFile(
+                    this@SettingsActivity,
+                    "$packageName.fileprovider",
+                    saved,
+                )
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, getString(R.string.export_diagnostics))
+                    putExtra(Intent.EXTRA_TEXT, report)
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivity(Intent.createChooser(send, getString(R.string.diag_export_chooser)))
+            }.onFailure {
+                // 手表上可能没有可接收分享的 App，退回复制文本
+                copyDiagText(report, R.string.diag_export_copied)
             }
         }
     }
