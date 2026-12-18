@@ -23,7 +23,7 @@
 | 分支 | `main`（唯一协作分支） |
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.duanjuwu.watch`（同 `applicationId`；2026-12-14 迁移，286 文件，576 单测通过） |
-| 当前版本 | 当前预发布 v2.27.3-beta / 142（Release 487551961，prerelease=true，新增「雾面」外观 + 存储项图标；`releases/latest` 仍 v2.27.0）；此前预发布 v2.27.2-beta / 141（CD56 Max/W527 归 SOFT 软解且不激进丢帧）、v2.27.1-beta 已撤下删除；正式版 v2.27.0 / 139（历史版本一键回退 + 过渡效果开关移入「显示与交互」分组，玻璃回退到 v2.26.0 观感）；此前正式版 v2.26.0 / 131（布局三选一 + 镂空透明图标） |
+| 当前版本 | 当前预发布 v2.27.4-beta / 143（Release 487577827，prerelease=true，背景模糊 0–100% 可调 + 玻璃覆盖补齐；`releases/latest` 仍 v2.27.0）；此前预发布 v2.27.3-beta / 142（「雾面」外观 + 存储项图标）、v2.27.2-beta / 141（CD56 Max/W527 归 SOFT 软解且不激进丢帧）、v2.27.1-beta 已撤下删除；正式版 v2.27.0 / 139（历史版本一键回退 + 过渡效果开关移入「显示与交互」分组，玻璃回退到 v2.26.0 观感）；此前正式版 v2.26.0 / 131（布局三选一 + 镂空透明图标） |
 | GitHub 账号 | `sanshuiiii1234` |
 
 ⚠️ **陷阱**：本仓库还有一个远端 `origin` = `jiabenguiyin/hongguo-watch`（v0.7.1，旧包名 `com.hongguo.watch`），那是**另一条不同的版本线，不是本项目的基线**。所有推送一律用 `mine`，**永远不要 `git push origin`**，也不要把两条线合并。
@@ -59,7 +59,8 @@ git push mine main
 
 ## 三、当前状态
 
-- **最后提交**：A 端「fix(ui): 强调块统一玻璃材质 + 补齐详情按钮/动态标签的玻璃覆盖」（本轮提交，见五·C 日志）
+- **最后提交**：A 端「release: beta v2.27.4-beta（143）—— 背景模糊 0–100% 可调 + 玻璃覆盖补齐（筛选芯片/详情按钮/动态标签）」（本轮提交，见五·C 日志）
+- **本轮改动（A 端 2026-12-18 16:20，已发 beta v2.27.4-beta）**：用户截图反馈历史/收藏页筛选芯片（看10集以上 / 筛选 / 全部 / 收藏夹 / 编辑）也没有玻璃。核对：这些芯片（`bg_history_filter_chip`）此前已被 `GlassAccentDrawable` 替换，但旧实现只画平涂深灰（`#5C222222`）在虚化背景上仍像实心块；上一提交已把 `GlassAccentDrawable` 统一为 `LiquidGlassDrawable` 静态材质（通透柔光描边 / 雾面乳白磨砂），本轮随包带出并补充文档。同时把「背景模糊 0–100% 可调（通透/雾面共用滑块）+ 选雾面默认关流光 + 玻璃覆盖补齐（搜索按钮、重新检查、详情标签与操作/选集按钮、筛选芯片、`bg_favorite_action`）」合并发 beta：升 `v2.27.4-beta`/143，709 单测全过（7 skipped，0 失败）、`assembleRelease` 成功、签名 33:B2:1E…0D:17:60、APK 18,390,499 B、SHA `7523e981…f21319`；发 GitHub beta Release 487577827（prerelease=true，`releases/latest` 仍 v2.27.0），交付 `/workspace/短剧屋-v2.27.4-beta-模糊可调与玻璃全覆盖.apk`；代码+文档推 `mine/main`。
 - **本轮改动（A 端 2026-12-18 16:15，代码已推、未发新包）**：用户截图反馈「这些地方还没有覆盖玻璃」（首页搜索按钮、更新页重新检查、详情页标签/操作按钮/选集格）。① `GlassAccentDrawable` 不再只画平涂深灰半透明：内嵌 `LiquidGlassDrawable` 静态材质，通透走顶部柔光+描边玻璃、雾面走乳白磨砂玻璃，选中/按压叠柔白高光+描边，不注册逐帧流光；内嵌态仍仅按压/选中显形；`applyGlassAccentBlock` 幂等分支补 `invalidateSelf()`。② `GLASS_ACCENT_RESOURCES` 增加 `bg_favorite_action`（详情下载/剧评/收藏）；`DetailActivity.bindTags` 动态标签创建后立即 `applyGlassAccentBlock(6f)`。③ 709 单测全过（7 skipped，0 失败）、assembleRelease 成功；版本仍 2.27.3-beta 未发新包。
 - **本轮改动（A 端 2026-12-18 16:10，代码已推、未发新包）**：用户要求「还是走结合方案吧，可以跟大肥鱼一样自己调节模糊」「选择模糊默认关闭流光」。① 通透/雾面并存并共用「背景模糊」滑块（0–100%）：`PersonalGlassMode.blurStrength` + `resolveBlurStrength`（未自定义时通透 0%、雾面 100%，自定义后共用）；`SettingsStore.personal_blur_strength`（-1 未自定义）；`BackdropBlur.blurPhoto/radiusFor` 支持强度，0 不模糊；背景缓存 key 加模糊百分比、`PhotoBackdropDrawable.blurAtCreate` 滑块变化只重绘重算缓存；个性化页 `blurBlock` 滑块实时刷新本页背景与预览（透明玻璃也可调出「玻璃卡片 + 虚化背景」的混合观感）；② `chooseStyle(STYLE_BLUR)` 自动关闭实时流光并持久化（用户仍可手动打开）；③ 单测 709 全过（7 skipped，0 失败）。版本号暂仍 2.27.3-beta，未打 release 包。
 - **上一轮改动（A 端 2026-12-18 15:50，已发 beta）**：① 新增「雾面」外观风格（`STYLE_BLUR`）——`ui/BackdropBlur.kt` 静态预模糊（缩到长边 ≤160px 三遍盒式模糊再放大，整张缓存、无逐帧开销，minSdk 24 不依赖 RenderEffect）；`LiquidGlassDrawable.drawFrostedStatic` 磨砂材质（灰白磨砂底 + 顶部乳雾 + 左上径向高光 + 上亮下淡竖向描边），「通透」路径保持 v2.26.0 原样；`PersonalizationActivity` 加第三枚「雾面」chip、说明与模糊预览；`isStyleStale()`/`styleAtCreate` 修复风格切换不重绘；② 存储与缓存「清空本机观看历史」「清除临时缓存」补前置图标（`ic_settings_clear_history/cache.xml` + 三套 `activity_settings.xml` 改 `SettingsAction` 行）；③ 带上此前待发项「通透」命名与「退出保留后台」分组调整。全量 707 单测通过（7 skipped，0 失败）、assembleRelease 成功、APK 18,387,735 B、SHA `31dd88fb…f7e96`；升 v2.27.3-beta/142，发 beta Release 487551961（prerelease=true，latest 仍 v2.27.0），交付 `/workspace/短剧屋-v2.27.3-beta-雾面外观.apk`；代码+文档推 `mine/main`。
@@ -417,3 +418,4 @@ git remote set-url mine https://<TOKEN>@github.com/sanshuiiii1234/djw-hgzdxg-wat
 | A | 15:50 | 工作后 | ✅ | beta v2.27.3-beta 完成（雾面外观 + 存储项图标），见五·C |
 | A | 16:10 | 工作后 | ✅ 已同步 | 结合方案：背景模糊 0–100% 可调（通透/雾面共用滑块，预览与本页背景实时刷新、缓存 key 含强度）、选雾面默认关流光并持久化；709 单测全过（7 skipped，0 失败）；版本仍 2.27.3-beta 未发新包 |
 | A | 16:15 | 工作后 | ✅ 已同步 | 玻璃覆盖补漏：`GlassAccentDrawable` 统一用 `LiquidGlassDrawable` 静态材质（通透/雾面均呈玻璃，非平涂深灰），补 `bg_favorite_action` 与详情动态标签；709 单测全过、assembleRelease 成功；版本仍 2.27.3-beta 未发新包 |
+| A | 16:20 | 工作后 | ✅ 已同步 | 发 beta v2.27.4-beta/143（Release 487577827，prerelease=true，latest 仍 v2.27.0）：背景模糊 0–100% 可调（通透/雾面共用滑块、实时预览、选雾面默认关流光）+ 玻璃覆盖补齐（历史/收藏筛选芯片、首页搜索、更新页重新检查、详情标签与操作/选集按钮统一玻璃材质）；709 单测全过、assembleRelease 成功、APK 18,390,499 B、SHA `7523e981…f21319`，交付 `/workspace/短剧屋-v2.27.4-beta-模糊可调与玻璃全覆盖.apk` |
