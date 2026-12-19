@@ -50,6 +50,8 @@ class DetailActivity : WatchDisplayActivity() {
     private lateinit var toolbarClock: WatchToolbarClock
     private lateinit var adapter: EpisodeAdapter
     private lateinit var relatedAdapter: SeriesListAdapter
+    /** 相关剧点击时按 id 回查待上线标记，供详情页显示预约按钮。 */
+    private var relatedById = emptyMap<String, com.duanjuwu.watch.data.model.RelatedWork>()
 
     private val container get() = (application as HongguoWatchApp).container
     private val repo get() = container.repository
@@ -195,12 +197,15 @@ class DetailActivity : WatchDisplayActivity() {
         binding.episodeGrid.isNestedScrollingEnabled = false
 
         relatedAdapter = SeriesListAdapter { series ->
+            val related = relatedById[series.id]
             startActivity(
                 Intent(this, DetailActivity::class.java).apply {
                     putExtra(EXTRA_SERIES_ID, series.id)
                     putExtra(EXTRA_SERIES_TITLE, series.title)
                     putExtra(EXTRA_COVER, series.cover)
-                    putExtra(EXTRA_INTRO, series.description)
+                    putExtra(EXTRA_INTRO, related?.series?.description ?: series.description)
+                    putExtra(EXTRA_EXPLICITLY_UPCOMING, related?.explicitlyUpcoming == true)
+                    putExtra(EXTRA_UPCOMING_HINT, related?.label.orEmpty())
                     putExtra(EXTRA_SOURCE, series.source.name)
                     putStringArrayListExtra(EXTRA_TAGS, ArrayList(series.tags))
                 },
@@ -1313,6 +1318,7 @@ class DetailActivity : WatchDisplayActivity() {
 
     private suspend fun loadRelated() {
         val rows = runCatching { repo.related(seriesId, seriesTitle) }.getOrDefault(emptyList())
+        relatedById = rows.associateBy { it.series.id }
         if (rows.isEmpty()) {
             binding.relatedLabel.visibility = View.GONE
             binding.relatedList.visibility = View.GONE

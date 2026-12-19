@@ -26,6 +26,16 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.29.1-beta",
+            date = "2026-12-19",
+            headline = "修复预约广场卡片透明度，以及相关季待上线剧缺预约按钮",
+            notes = listOf(
+                "修复「新剧预约」广场的剧集卡片使用不透明深色底、与全 App 通透风格不一致的问题，卡片改为透明底并保留按压反馈，背景模糊随之可见",
+                "修复从相关季（如「第2季·待上线」）点开尚未上线的剧集时，详情页只显示「立即播放 + 空选集」而没有预约按钮的问题：相关剧现在会携带待上线标记，详情页正确显示「预约上线提醒」",
+                "本版为 beta，继续验证预约功能；正式更新通道仍指向 v2.28.0",
+            ),
+        ),
+        AppRelease(
             versionName = "2.29.0-beta",
             date = "2026-12-19",
             headline = "新增新剧预约：预约广场、待上线/已上线列表与详情页预约",

@@ -148,6 +148,24 @@ class RelatedWorksTest {
     }
 
     @Test
+    fun parse_upcomingByType1007OrSubscribeItem() {
+        val raw = """
+            {"code":0,"data":[{"show_type":547,"cell_name":"相关作品","video_data":[
+              {"series_id":"100002","title":"示例短剧第二季","content_type":1007,
+               "disable_play":false,"episode_cnt":0,"cover":""},
+              {"series_id":"100003","title":"示例短剧第三季","content_type":1004,
+               "disable_play":false,"episode_cnt":0,"cover":"",
+               "subscribe_item":{"item_id":"x"}}
+            ]}]}
+        """.trimIndent()
+        val rows = RelatedWorks.parse(raw, "100001")
+        assertEquals(2, rows.size)
+        assertTrue("content_type=1007 应标记明确待上线", rows[0].explicitlyUpcoming)
+        assertTrue("带 subscribe_item 应标记明确待上线", rows[1].explicitlyUpcoming)
+        assertTrue("两者都应视为待上线", rows.all { it.upcoming })
+    }
+
+    @Test
     fun parseSameIpSeries_includesCurrentAndSecondaryLabel() {
         val raw = """
             {"code":0,"data":[{"video_data":[

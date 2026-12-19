@@ -103,6 +103,8 @@ data class RelatedWork(
     val seasonLabel: String = "",
     val upcoming: Boolean = false,
     val seasonIndex: Int = 0,
+    /** 明确待上线（content_type=1007 或带 subscribe_item），用于详情页显示预约按钮。 */
+    val explicitlyUpcoming: Boolean = false,
 ) {
     val label: String
         get() = listOf(
