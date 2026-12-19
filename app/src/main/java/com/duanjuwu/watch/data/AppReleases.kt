@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.29.2-beta",
+            date = "2026-12-19",
+            headline = "修复预约页分段条黑底与选中变黄，跟随玻璃外观",
+            notes = listOf(
+                "修复「新剧预约」页顶部分段条（广场/待上线/已上线）在玻璃风格下仍是实心黑底的问题：容器改为通透淡玻璃底，透出背景",
+                "修复点击分段项后选中块变成纯黄色的问题：选中态改用与首页一致的灰白半透明胶囊，文字白化，不再出现突兀的黄色块",
+                "分段条现在跟随 App 的玻璃/原生外观开关；在玻璃风格下重放高亮，避免前景白化覆盖后样式错乱",
+                "本版为 beta，继续验证预约功能；正式更新通道仍指向 v2.28.0",
+            ),
+        ),
+        AppRelease(
             versionName = "2.29.1-beta",
             date = "2026-12-19",
             headline = "修复预约广场卡片透明度，以及相关季待上线剧缺预约按钮",

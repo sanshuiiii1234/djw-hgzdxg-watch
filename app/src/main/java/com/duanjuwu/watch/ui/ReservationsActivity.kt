@@ -121,6 +121,8 @@ class ReservationsActivity : WatchDisplayActivity() {
     override fun onResume() {
         super.onResume()
         if (WatchUi.isCompactWatch(this)) WatchUi.applyImmersive(this)
+        // 全局前景白化会在 onResume 重跑并覆盖分段条文字/背景，这里在白化之后重放高亮。
+        highlightTabs()
         reload(fromSwipe = false)
     }
 
@@ -146,10 +148,27 @@ class ReservationsActivity : WatchDisplayActivity() {
     }
 
     private fun highlightTabs() {
-        val active = ContextCompat.getColor(this, R.color.text_primary)
-        val idle = ContextCompat.getColor(this, R.color.text_secondary)
+        val glass = PersonalGlassMode.glassEnabled
+        val active: Int
+        val idle: Int
+        val activeBg: Int
+        val idleBg: Int
+        if (glass) {
+            // 玻璃模式：选中灰白半透明胶囊、未选中透明，文字白化，跟随首页分段一致，避免黑底与变黄。
+            active = GlassForeground.frostedColor(0xFFFFFFFF.toInt())
+            idle = GlassForeground.frostedColor(0xFF9A9A9A.toInt())
+            activeBg = R.drawable.bg_top_tab_active_glass
+            idleBg = R.drawable.bg_top_tab_idle
+            binding.segmentBar.setBackgroundResource(R.drawable.bg_segment_bar_glass)
+        } else {
+            active = ContextCompat.getColor(this, R.color.text_primary)
+            idle = ContextCompat.getColor(this, R.color.text_secondary)
+            activeBg = R.drawable.bg_top_tab_active
+            idleBg = R.drawable.bg_top_tab_idle
+            binding.segmentBar.setBackgroundResource(R.drawable.bg_mine_seg_bar)
+        }
         fun style(view: TextView, selected: Boolean) {
-            view.setBackgroundResource(if (selected) R.drawable.bg_history_filter_confirm else 0)
+            view.setBackgroundResource(if (selected) activeBg else idleBg)
             view.setTextColor(if (selected) active else idle)
             view.paint.isFakeBoldText = selected
             view.invalidate()
@@ -157,6 +176,12 @@ class ReservationsActivity : WatchDisplayActivity() {
         style(binding.tabDiscover, currentTab == Tab.DISCOVER)
         style(binding.tabComing, currentTab == Tab.COMING)
         style(binding.tabOnline, currentTab == Tab.ONLINE)
+    }
+
+    /** 玻璃外观异步落地后可能覆盖分段条样式，重放一次高亮（见 WatchDisplayActivity.onGlassApplied）。 */
+    override fun onGlassApplied() {
+        super.onGlassApplied()
+        if (::binding.isInitialized) highlightTabs()
     }
 
     private fun onEmptyAction() {
