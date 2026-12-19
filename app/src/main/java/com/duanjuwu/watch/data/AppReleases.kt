@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.29.3-beta",
+            date = "2026-12-19",
+            headline = "新增启动崩溃自诊断，定位个别设备冷启动闪退",
+            notes = listOf(
+                "针对个别设备反馈「2.28 能安装但点图标闪一下退回桌面」：本版在 App 启动时安装全局崩溃捕获，一旦闪退就把异常类型、堆栈、机型与版本写入本机",
+                "下次能进入设置页时，「导出诊断日志」会自动附上上次崩溃的完整堆栈，发给开发者即可一次定位根因；上传诊断日志也会带上精简现场",
+                "本版不改变播放与预约功能；如果闪退持续，请先尝试卸载后重新安装以清除可能损坏的旧数据",
+                "本版为 beta，正式更新通道仍指向 v2.28.0",
+            ),
+        ),
+        AppRelease(
             versionName = "2.29.2-beta",
             date = "2026-12-19",
             headline = "修复预约页分段条黑底与选中变黄，跟随玻璃外观",

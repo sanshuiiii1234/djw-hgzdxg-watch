@@ -31,6 +31,9 @@ class HongguoWatchApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
+        // 启动崩溃自诊断：必须最先安装，之后任何同步初始化异常都会落盘堆栈，
+        // 供下次进设置页「导出诊断日志」时带出（针对个别设备冷启动闪退）。
+        runCatching { com.duanjuwu.watch.player.StartupCrashLog.install(this) }
         // 冷启动门闩：仅本进程首次 Splash 展示开屏；热启动不闪。
         SplashGate.onApplicationCreated()
         logAbiPackaging()

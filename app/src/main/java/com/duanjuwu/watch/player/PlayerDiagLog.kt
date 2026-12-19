@@ -83,10 +83,6 @@ object PlayerDiagLog {
         diskIo.execute {
             synchronized(fileLock) {
                 val persisted = disk.readAllLines()
-                if (persisted.isEmpty()) {
-                    appendEventLine(buildEventLine("app_start", JSONObject().put("cold_start", true)))
-                    return@execute
-                }
                 synchronized(lines) {
                     lines.clear()
                     persisted.takeLast(CAPACITY).forEach { raw ->
@@ -94,6 +90,18 @@ object PlayerDiagLog {
                     }
                 }
                 appendEventLine(buildEventLine("app_start", JSONObject().put("cold_start", true)))
+                // 灌回历史后再并入上一次启动的崩溃堆栈（顺序不能反：上面的 lines.clear()
+                // 会清掉先并入的内存事件）。启动闪退后下次能进设置导出即可拿到根因。
+                runCatching {
+                    StartupCrashLog.readCrashReport(context.applicationContext)?.let { report ->
+                        appendEventLine(
+                            buildEventLine(
+                                StartupCrashLog.marker(),
+                                JSONObject().put("report", report.take(2_000)),
+                            ),
+                        )
+                    }
+                }
             }
         }
     }
@@ -174,6 +182,12 @@ object PlayerDiagLog {
         runCatching { MediaCodecCaps.summaryLines() }
             .getOrElse { listOf("decoder enum failed: ${it.message}") }
             .forEach { sb.appendLine(it) }
+        // 上次启动崩溃的完整堆栈（若有）——启动即闪退时这是最关键的现场，单独成段避免被
+        // 结构化事件的 sanitize 截断。
+        StartupCrashLog.readCrashReport(context)?.let { crash ->
+            sb.appendLine("--- last startup crash ---")
+            sb.appendLine(crash)
+        }
         sb.appendLine("--- log ---")
         // 优先用磁盘完整记录（含杀进程前记录与结构化事件），回退内存缓冲，
         // 导出 / 粘贴时才能看到比当前会话更早的限流与取流失败现场。
