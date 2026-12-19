@@ -26,6 +26,20 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.30.0",
+            date = "2026-12-19",
+            headline = "正式版：新剧预约上线，平板播放/转场修复，启动问题与偏好损坏自愈",
+            notes = listOf(
+                "新增「新剧预约」：我的页新增入口，支持预约广场、待上线/已上线列表与详情页预约/取消，未上线剧集直接显示预约按钮（汇总 v2.29.0-beta~v2.29.2-beta）",
+                "修复平板端无法全屏播放：全屏/横竖屏键按当前真实方向明确切换（不依赖系统自动旋转），旋转后播放器整页铺满，不再缩成屏幕中间一条",
+                "修复平板进入设置等页面转场只剩几帧就跳到终点：转场期间启用 GPU 图层缓存整页、合并并避让前景注入、平板玻璃卡片恢复静态层缓存",
+                "应用内更新下载新增实测支持分段 Range 的 gh-proxy.org 镜像，与 gh-proxy.com、ghfast.top 一起分段并行与竞速",
+                "修复 OPPO Watch 2 等非 Wear OS 手表启动崩溃：不再把「手表硬件特征」直接当成 Wear OS，缺少 com.google.android.wearable 共享库时跳过 AOD 观察器",
+                "启动与本地数据兜底：新增独立进程「启动失败诊断页」（闪退时显示堆栈、可复制/重置偏好）；SharedPreferences 与 DataStore 损坏自动重建，升级后降级也进不去的情况无需卸载重装即可恢复",
+                "这是正式版本，正式更新通道将直接推送本版",
+            ),
+        ),
+        AppRelease(
             versionName = "2.29.7-beta",
             date = "2026-12-19",
             headline = "修复 OPPO Watch 2 等非 Wear OS 手表启动崩溃（Wear 共享库缺失）",
