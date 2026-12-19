@@ -2,9 +2,11 @@
 package com.duanjuwu.watch.player
 
 import android.content.Context
+import android.content.Intent
 import android.os.Build
 import android.util.Log
 import com.duanjuwu.watch.BuildConfig
+import com.duanjuwu.watch.ui.CrashReportActivity
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -25,6 +27,8 @@ object StartupCrashLog {
     private const val MAX_CHARS = 8_000
     private const val MAX_STACK_LINES = 16
     private const val CRASH_MARKER = "startup_crash"
+    /** 留给 :crash 进程启动并完成首帧的时间。 */
+    private const val CRASH_SCREEN_GRACE_MS = 1_400L
 
     @Volatile
     private var installed = false
@@ -38,12 +42,27 @@ object StartupCrashLog {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             runCatching { writeCrash(file, thread.name, throwable) }
-            // 保持系统默认行为：交给原 handler（通常为 null，交给系统）。
-            previous?.uncaughtException(thread, throwable)
+            // 在独立 :crash 进程里弹出可截图/可复制的错误页，再交回系统结束进程。
+            // 必须先让错误页进程拿到启动请求并完成绘制，否则主进程立刻被杀就什么都看不到。
+            runCatching { CrashReportActivity.start(app) }
+            runCatching { Thread.sleep(CRASH_SCREEN_GRACE_MS) }
+            if (previous != null) {
+                previous.uncaughtException(thread, throwable)
+            } else {
+                android.os.Process.killProcess(android.os.Process.myPid())
+                kotlin.system.exitProcess(10)
+            }
         }
     }
 
+    /** 主动记录一次启动异常（例如 Application 内同步初始化失败但未抛出时）。 */
+    fun record(context: Context, threadName: String, throwable: Throwable) {
+        runCatching { writeCrash(crashFile(context.applicationContext), threadName, throwable) }
+    }
+
     fun crashFile(context: Context): File = File(context.applicationContext.filesDir, FILE_NAME)
+
+    fun crashFileName(): String = FILE_NAME
 
     /**
      * 读取上次崩溃报告（只读不删）。返回 null 表示没有。

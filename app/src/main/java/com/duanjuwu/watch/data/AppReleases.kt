@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.29.5-beta",
+            date = "2026-12-19",
+            headline = "启动崩溃诊断页与偏好损坏自愈，定位个别设备（如 OPPO Watch 2 / Android 8.1）进不去",
+            notes = listOf(
+                "新增独立进程的「启动失败诊断页」：点图标闪退时会直接显示异常类型、堆栈、机型与安卓版本，可一键复制或截图发给开发者",
+                "诊断页提供「重置偏好」按钮：清掉设置类偏好文件后重启，用于偏好文件损坏导致降级 2.27/2.28 也进不去的情况，不影响收藏与历史",
+                "偏好文件（DataStore）读取损坏时自动重建为空偏好，不再因单个文件异常让所有版本一进即闪退；应用启动初始化异常也统一记录",
+                "本版为 beta，正式更新通道仍指向 v2.28.0",
+            ),
+        ),
+        AppRelease(
             versionName = "2.29.4-beta",
             date = "2026-12-19",
             headline = "平板全屏播放与转场动画修复，更新下载新增可用镜像",

@@ -702,4 +702,11 @@
     <string name="visual_style_glass">通透</string>
     <string name="visual_style_original_hint">原生风格不显示照片背景，使用系统默认外观（推荐省电）。</string>
     <string name="visual_style_glass_hint" formatted="false">可透出自选照片背景：用下方滑块从 0% 通透调到 100% 雾面，背景虚化与卡片磨砂质感同步变化，文字带玻璃描边。</string>
+
+    <string name="crash_report_title">短剧屋启动失败 · 诊断信息</string>
+    <string name="crash_report_hint">请截图或点「复制」发给开发者；若卡在启动，可试「重置偏好」</string>
+    <string name="crash_report_copied">已复制，请发给开发者</string>
+    <string name="crash_report_copy">复制</string>
+    <string name="crash_report_reset">重置偏好</string>
+    <string name="crash_report_close">关闭</string>
 </resources>

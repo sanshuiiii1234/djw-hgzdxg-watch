@@ -31,15 +31,26 @@ class HongguoWatchApp : Application(), ImageLoaderFactory {
 
     override fun onCreate() {
         super.onCreate()
-        // 启动崩溃自诊断：必须最先安装，之后任何同步初始化异常都会落盘堆栈，
-        // 供下次进设置页「导出诊断日志」时带出（针对个别设备冷启动闪退）。
+        // 崩溃诊断页运行在独立 :crash 进程，这里不做任何容器/玻璃/播放器初始化，
+        // 否则会再次触发原崩溃（或反复弹诊断页）。
+        if (isCrashProcess()) return
+        // 启动崩溃自诊断：必须最先安装，之后任何同步初始化异常都会落盘堆栈并弹出诊断页。
         runCatching { com.duanjuwu.watch.player.StartupCrashLog.install(this) }
         // 冷启动门闩：仅本进程首次 Splash 展示开屏；热启动不闪。
         SplashGate.onApplicationCreated()
         logAbiPackaging()
         // 诊断本机落盘：杀进程后仍可上传近期播放日志
-        PlayerDiagLog.initialize(this)
-        container = AppContainer(this)
+        runCatching { PlayerDiagLog.initialize(this) }
+        container = runCatching { AppContainer(this) }.getOrElse { err ->
+            runCatching {
+                com.duanjuwu.watch.player.StartupCrashLog.record(this, "main", err)
+                com.duanjuwu.watch.ui.CrashReportActivity.start(this)
+            }
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                android.os.Process.killProcess(android.os.Process.myPid())
+            }, 1_500L)
+            return
+        }
         MetaSecPlayback.bindApp(this)
         // 覆盖安装后冷启动：扫 files/external/cache 下残留更新包（含 .part）
         appScope.launch(Dispatchers.IO) {
@@ -47,7 +58,9 @@ class HongguoWatchApp : Application(), ImageLoaderFactory {
                 .onFailure { Log.w("UpdateApk", "cold-start cleanup: ${it.message}") }
         }
         appScope.launch {
-            WatchDisplaySettings.migrateShape(this@HongguoWatchApp, container.settings.roundAdaptOverrideNow())
+            runCatching {
+                WatchDisplaySettings.migrateShape(this@HongguoWatchApp, container.settings.roundAdaptOverrideNow())
+            }.onFailure { Log.w("WatchDisplay", "migrateShape failed: ${it.message}") }
         }
         // 预热个性化外观缓存：风格 / 照片 / 两个开关只读这一次，之后各页面同步取用。
         // 不预热的话页面转场动画开始时背景和玻璃还没就位（首帧先黑几帧）。
@@ -71,6 +84,16 @@ class HongguoWatchApp : Application(), ImageLoaderFactory {
             }
         }
     }
+
+    /** 当前进程是否是独立崩溃诊断进程（`:crash`）。 */
+    private fun isCrashProcess(): Boolean = runCatching {
+        val name = if (Build.VERSION.SDK_INT >= 28) {
+            Application.getProcessName()
+        } else {
+            java.io.File("/proc/self/cmdline").readText().trim('\u0000')
+        }
+        name.endsWith(":crash")
+    }.getOrDefault(false)
 
     override fun newImageLoader(): ImageLoader {
         val budgets = imageCacheBudgets()

@@ -1,8 +1,10 @@
 package com.duanjuwu.watch.data
 
 import android.content.Context
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -17,7 +19,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
-private val Context.dataStore by preferencesDataStore("settings")
+// 偏好文件损坏（写盘中断 / 旧版本遗留）时自动重置为空偏好，避免启动协程抛异常导致
+// 所有版本一进即闪退、且降级也无法恢复（必须卸载重装）的问题。
+private val Context.dataStore by preferencesDataStore(
+    name = "settings",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+)
 
 /**
  * 设置页首帧所需的一次性快照：从同一份 DataStore Preferences 映射出全部展示值，

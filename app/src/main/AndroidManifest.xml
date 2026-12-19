@@ -68,6 +68,16 @@
             </intent-filter>
         </activity>
 
+        <!-- 启动崩溃诊断页：独立进程，主进程崩溃后仍能显示堆栈供截图 -->
+        <activity
+            android:name=".ui.CrashReportActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleInstance"
+            android:process=":crash"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.HongguoWatch.Crash" />
+
         <activity
             android:name=".ui.SplashActivity"
             android:exported="false"

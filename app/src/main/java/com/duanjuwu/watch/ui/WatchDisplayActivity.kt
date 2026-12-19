@@ -28,7 +28,8 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
     private var exitDone = false
 
     override fun attachBaseContext(newBase: Context) {
-        appliedDisplay = WatchDisplaySettings.load(newBase)
+        // 显示偏好文件异常时退回默认值，不能让所有页面在 attach 阶段起不来。
+        appliedDisplay = runCatching { WatchDisplaySettings.load(newBase) }.getOrDefault(WatchDisplaySettings())
         PageAnim.transitionsEnabled = appliedDisplay.transitions
         super.attachBaseContext(if (useCustomDisplaySize) appliedDisplay.withDisplayResources(newBase) else newBase)
     }

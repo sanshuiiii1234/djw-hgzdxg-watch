@@ -1,8 +1,10 @@
 package com.duanjuwu.watch.data
 
 import android.content.Context
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -13,7 +15,10 @@ import kotlinx.coroutines.flow.map
 import java.security.MessageDigest
 import java.util.Calendar
 
-private val Context.timeLockStore by preferencesDataStore("time_lock")
+private val Context.timeLockStore by preferencesDataStore(
+    name = "time_lock",
+    corruptionHandler = ReplaceFileCorruptionHandler { emptyPreferences() },
+)
 
 /**
  * 时间锁：每日观看时长上限 + 4 位 PIN。

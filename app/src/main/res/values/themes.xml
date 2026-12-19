@@ -158,4 +158,12 @@
         <item name="backgroundTint">@color/bg_elevated</item>
         <item name="android:background">@drawable/bg_bottom_sheet_dark</item>
     </style>
+
+    <!-- 启动失败诊断页（独立进程、不依赖 AppCompat 主题初始化） -->
+    <style name="Theme.HongguoWatch.Crash" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/splash_bg</item>
+        <item name="android:statusBarColor">@color/splash_bg</item>
+        <item name="android:navigationBarColor">@color/splash_bg</item>
+        <item name="android:windowFullscreen">true</item>
+    </style>
 </resources>
