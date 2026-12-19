@@ -109,6 +109,12 @@
             android:windowSoftInputMode="adjustPan" />
 
         <activity
+            android:name=".ui.ReservationsActivity"
+            android:theme="@style/Theme.HongguoWatch.Settings"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <activity
             android:name=".ui.DisplaySettingsActivity"
             android:theme="@style/Theme.HongguoWatch.Settings"
             android:exported="false"

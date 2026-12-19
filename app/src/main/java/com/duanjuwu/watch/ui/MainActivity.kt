@@ -383,6 +383,9 @@ class MainActivity : WatchDisplayActivity() {
         }
         binding.mineResumeCard.setOnClickListener { openMineResume() }
         binding.mineUpdateCard.setOnClickListener { UpdateActivity.start(this) }
+        binding.mineReservationCard.setOnClickListener {
+            startActivity(Intent(this, ReservationsActivity::class.java))
+        }
         // 「我的」页各入口统一按压反馈，跟首页卡片手感一致
         listOf(
             binding.mineAccountEntry,
@@ -391,6 +394,7 @@ class MainActivity : WatchDisplayActivity() {
             binding.mineGridOffline,
             binding.mineResumeCard,
             binding.mineUpdateCard,
+            binding.mineReservationCard,
         ).forEach { it.attachPressFeedback() }
 
         lifecycleScope.launch {
@@ -1060,10 +1064,25 @@ class MainActivity : WatchDisplayActivity() {
         renderMineAccount(container.redfruitAccount.status.value)
         refreshMineResume()
         refreshMineUpdateCard()
+        refreshMineReservationCard()
         if (switching && !aborted) {
             animatePageIn(binding.mineContent, fromLeft = false)
         } else {
             WatchMotion.settle(binding.mineContent)
+        }
+    }
+
+    /** 新剧预约入口摘要：已登录时轻量拉取云端未读文案，未登录显示引导。 */
+    private fun refreshMineReservationCard() {
+        binding.mineReservationSummary.text = getString(R.string.mine_reservation_summary)
+        if (!container.redfruitAccount.hasCloudSession()) return
+        lifecycleScope.launch {
+            val summary = withContext(Dispatchers.IO) {
+                runCatching { container.redfruitAccount.reservationUnreadSummary() }.getOrNull()
+            }
+            if (mode == Mode.MINE && !summary.isNullOrBlank()) {
+                binding.mineReservationSummary.text = summary
+            }
         }
     }
 

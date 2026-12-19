@@ -158,6 +158,18 @@
                 android:textSize="@dimen/watch_meta" />
 
             <TextView
+                android:id="@+id/upcomingNotice"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_panel"
+                android:padding="8dp"
+                android:text="@string/detail_upcoming_hint"
+                android:textColor="@color/accent"
+                android:textSize="@dimen/watch_meta"
+                android:visibility="gone" />
+
+            <TextView
                 android:id="@+id/synopsisExpandToggle"
                 android:layout_width="wrap_content"
                 android:layout_height="30dp"
@@ -175,6 +187,7 @@
                 android:visibility="gone" />
 
             <LinearLayout
+                android:id="@+id/detailActionRow"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
@@ -234,6 +247,24 @@
                     android:text="@string/favorite"
                     android:textColor="@color/text_primary"
                     android:textSize="@dimen/watch_meta" />
+
+                <TextView
+                    android:id="@+id/reserveAction"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:layout_marginStart="6dp"
+                    android:background="@drawable/bg_play_now"
+                    android:ellipsize="end"
+                    android:gravity="center"
+                    android:maxLines="1"
+                    android:minWidth="64dp"
+                    android:paddingHorizontal="8dp"
+                    android:singleLine="true"
+                    android:text="@string/detail_reserve_action"
+                    android:textColor="@color/text_primary"
+                    android:textSize="@dimen/watch_meta"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
             </LinearLayout>
 
             <LinearLayout

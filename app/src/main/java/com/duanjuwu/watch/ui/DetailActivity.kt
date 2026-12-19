@@ -14,6 +14,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.GridLayoutManager
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -31,6 +32,7 @@ import com.duanjuwu.watch.data.cache.VideoCacheManager
 import com.duanjuwu.watch.data.cache.VideoCachePriority
 import com.duanjuwu.watch.data.cache.VideoCacheRequest
 import com.duanjuwu.watch.data.db.WatchHistoryEntity
+import com.duanjuwu.watch.data.redfruit.RedfruitCloudLibrary
 import com.duanjuwu.watch.data.model.Episode
 import com.duanjuwu.watch.data.model.SeriesSource
 import com.duanjuwu.watch.databinding.ActivityDetailBinding
@@ -88,6 +90,14 @@ class DetailActivity : WatchDisplayActivity() {
     private var reviewsSheetWasOpen: Boolean = false
     private var detailRatingText: String = ""
     private var detailHeatText: String = ""
+
+    /** 新剧预约：仅当从预约广场 / 预约列表以「未上线」标记进入时显示预约按钮。 */
+    private var explicitlyUpcoming = false
+    private var subscribeItemId: String = ""
+    private var subscribeItemType: Int = RedfruitCloudLibrary.DEFAULT_SUBSCRIBE_ITEM_TYPE
+    private var upcomingHint: String = ""
+    private var reserved = false
+    private var reserveBusy = false
     private val redfruitAccount get() = container.redfruitAccount
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -105,6 +115,13 @@ class DetailActivity : WatchDisplayActivity() {
         source = runCatching {
             SeriesSource.valueOf(intent.getStringExtra(EXTRA_SOURCE) ?: SeriesSource.APP.name)
         }.getOrDefault(SeriesSource.APP)
+
+        // 新剧预约：从预约广场 / 预约列表以「未上线」标记进入
+        explicitlyUpcoming = intent.getBooleanExtra(EXTRA_EXPLICITLY_UPCOMING, false)
+        subscribeItemId = intent.getStringExtra(EXTRA_SUBSCRIBE_ITEM_ID).orEmpty().ifBlank { seriesId }
+        subscribeItemType = intent.getIntExtra(EXTRA_SUBSCRIBE_ITEM_TYPE, RedfruitCloudLibrary.DEFAULT_SUBSCRIBE_ITEM_TYPE)
+        upcomingHint = intent.getStringExtra(EXTRA_UPCOMING_HINT).orEmpty()
+        reserved = intent.getBooleanExtra(EXTRA_RESERVED, false)
 
         binding.seriesTitle.text = seriesTitle
         binding.pageTitle.text = getString(R.string.detail_title)
@@ -147,6 +164,7 @@ class DetailActivity : WatchDisplayActivity() {
             }
             playPrimary()
         }
+        binding.reserveAction.setOnClickListener { toggleUpcomingReservation() }
         binding.continueButton.setOnClickListener {
             if (downloadSelectMode) {
                 Toast.makeText(this, R.string.download_hint, Toast.LENGTH_SHORT).show()
@@ -213,7 +231,76 @@ class DetailActivity : WatchDisplayActivity() {
             },
         )
 
-        loadDetail()
+        if (explicitlyUpcoming) {
+            applyUpcomingMode()
+        } else {
+            loadDetail()
+        }
+    }
+
+    /** 未上线剧集：隐藏播放/选集，展示预约入口与提示。 */
+    private fun applyUpcomingMode() {
+        binding.playNowButton.isVisible = false
+        binding.cacheAction.isVisible = false
+        binding.reviewsAction.isVisible = false
+        binding.favoriteAction.isVisible = false
+        binding.downloadBar.isVisible = false
+        binding.episodesLabel.isVisible = false
+        binding.expandToggle.isVisible = false
+        binding.orderToggle.isVisible = false
+        binding.continueButton.isVisible = false
+        binding.episodeRangeScroll.isVisible = false
+        binding.episodeGrid.isVisible = false
+        binding.relatedLabel.isVisible = false
+        binding.relatedList.isVisible = false
+        binding.upcomingNotice.isVisible = true
+        binding.upcomingNotice.text = upcomingHint.ifBlank { getString(R.string.detail_upcoming_hint) }
+        binding.reserveAction.isVisible = true
+        renderReserveAction()
+    }
+
+    private fun renderReserveAction() {
+        val btn = binding.reserveAction
+        btn.isEnabled = !reserveBusy
+        btn.alpha = if (reserveBusy) 0.6f else 1f
+        btn.text = when {
+            reserveBusy -> getString(R.string.reservations_action_working)
+            reserved -> getString(R.string.detail_reserved_action)
+            else -> getString(R.string.detail_reserve_action)
+        }
+    }
+
+    private fun toggleUpcomingReservation() {
+        if (reserveBusy || seriesId.isBlank()) return
+        val nextSubscribe = !reserved
+        reserveBusy = true
+        renderReserveAction()
+        lifecycleScope.launch {
+            try {
+                redfruitAccount.setReservation(
+                    seriesId = subscribeItemId.ifBlank { seriesId },
+                    subscribe = nextSubscribe,
+                    itemType = subscribeItemType,
+                )
+                reserved = nextSubscribe
+                Toast.makeText(
+                    this@DetailActivity,
+                    if (nextSubscribe) R.string.reservations_subscribe_success else R.string.reservations_cancel_success,
+                    Toast.LENGTH_SHORT,
+                ).show()
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (err: Exception) {
+                Toast.makeText(
+                    this@DetailActivity,
+                    getString(R.string.reservations_op_failed, err.message.orEmpty()),
+                    Toast.LENGTH_SHORT,
+                ).show()
+            } finally {
+                reserveBusy = false
+                renderReserveAction()
+            }
+        }
     }
 
     @Deprecated("Deprecated in Java")
@@ -1359,6 +1446,11 @@ class DetailActivity : WatchDisplayActivity() {
         const val EXTRA_INTRO = "intro"
         const val EXTRA_SOURCE = "source"
         const val EXTRA_TAGS = "tags"
+        const val EXTRA_EXPLICITLY_UPCOMING = "explicitly_upcoming"
+        const val EXTRA_SUBSCRIBE_ITEM_ID = "subscribe_item_id"
+        const val EXTRA_SUBSCRIBE_ITEM_TYPE = "subscribe_item_type"
+        const val EXTRA_RESERVED = "reserved"
+        const val EXTRA_UPCOMING_HINT = "upcoming_hint"
     }
 
 }

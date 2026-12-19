@@ -294,6 +294,109 @@ class RedfruitCloudLibraryTest {
     }
 
     @Test
+    fun setReservationPostsUncoverSubscribeWithOpType() = runBlocking {
+        val requests = mutableListOf<okhttp3.Request>()
+        val cloud = cloud(requests)
+
+        cloud.setReservation(credentials, "12345", subscribe = true)
+
+        assertEquals(1, requests.size)
+        val request = requests.single()
+        assertEquals("POST", request.method)
+        assertEquals("/reading/bookapi/search/uncover_subscribe/v1/", request.url.encodedPath)
+        val body = JSONObject(request.bodyText())
+        assertEquals("12345", body.getString("item_id_str"))
+        assertEquals(1, body.getInt("op_type"))
+        assertEquals(RedfruitCloudLibrary.DEFAULT_SUBSCRIBE_ITEM_TYPE, body.getInt("item_type"))
+    }
+
+    @Test
+    fun setReservationCancelUsesOpTypeTwo() = runBlocking {
+        val requests = mutableListOf<okhttp3.Request>()
+        val cloud = cloud(requests)
+
+        cloud.setReservation(credentials, "12345", subscribe = false)
+
+        val body = JSONObject(requests.single().bodyText())
+        assertEquals(2, body.getInt("op_type"))
+    }
+
+    @Test
+    fun deleteReservationsPostsOfficialDeletePath() = runBlocking {
+        val requests = mutableListOf<okhttp3.Request>()
+        val cloud = cloud(requests)
+
+        cloud.deleteReservations(credentials, listOf("12345", "67890"), isOnline = true)
+
+        assertEquals("/reading/user/subscribe/delete/v1/", requests.single().url.encodedPath)
+        val body = JSONObject(requests.single().bodyText())
+        val ids = body.getJSONArray("item_id")
+        assertEquals(2, ids.length())
+        assertEquals("12345", ids.getString(0))
+        assertTrue(body.getBoolean("is_online"))
+        assertEquals(13, body.getInt("tab_type"))
+    }
+
+    @Test
+    fun reservationsPageSendsTabTypeAndParsesUpcoming() = runBlocking {
+        val requests = mutableListOf<okhttp3.Request>()
+        val cloud = cloud(
+            requests,
+            responseBody = """{"code":0,"data":{"subscribe_items":[
+                {"item_id_str":"12345","name":"待上线新剧","cover":"https://example.com/a.jpg",
+                 "expected_rec_text":"12月25日上线","has_subscribed":true,"is_online":false,
+                 "sub_info":["想看人数破百万"]}
+            ],"has_more":true,"next_offset":20,"online_unread_count_text":"2部已上线"}}""",
+        )
+
+        val page = cloud.reservationsPage(credentials, RedfruitReservationTab.COMING, offset = 0, limit = 20)
+
+        val request = requests.single()
+        assertEquals("/reading/user/subscribe/list/v1/", request.url.encodedPath)
+        assertEquals("13", request.url.queryParameter("tab_type"))
+        assertEquals("false", request.url.queryParameter("is_online"))
+        assertEquals("1", request.url.queryParameter("version"))
+        assertEquals("20", request.url.queryParameter("limit"))
+        assertEquals("12345", page.items.single().seriesId)
+        assertEquals("待上线新剧", page.items.single().seriesTitle)
+        assertEquals(false, page.items.single().online)
+        assertEquals(true, page.items.single().hasSubscribed)
+        assertTrue(page.hasMore)
+        assertEquals(20, page.nextOffset)
+        assertEquals("2部已上线", page.onlineUnreadCountText)
+    }
+
+    @Test
+    fun discoverReservationsFallsBackToEditorWhenEmpty() = runBlocking {
+        val requests = mutableListOf<okhttp3.Request>()
+        val primary = """{"code":0,"data":{"subscribe_items":[],"has_more":false}}"""
+        val fallback = """{"code":0,"data":{"subscribe_items":[
+            {"item_id_str":"67890","name":"精选新剧","cover":"https://example.com/b.jpg","is_online":false}
+        ],"has_more":false}}"""
+        var call = 0
+        val interceptor = Interceptor { chain ->
+            requests += chain.request()
+            val body = if (call++ == 0) primary else fallback
+            Response.Builder()
+                .request(chain.request())
+                .protocol(Protocol.HTTP_1_1)
+                .code(200).message("fixture")
+                .body(body.toResponseBody()).build()
+        }
+        val client = OkHttpClient.Builder().addInterceptor(interceptor).build()
+        val registered = VendorConstants.device + mapOf(
+            "device_id" to "1905892595378490", "iid" to "1905892595382586",
+        )
+        val c = RedfruitCloudLibrary(client) { registered }
+
+        val (tab, page) = c.discoverReservations(credentials, offset = 0)
+
+        assertEquals(RedfruitReservationTab.EDITOR_DISCOVER, tab)
+        assertEquals("精选新剧", page.items.single().seriesTitle)
+        assertEquals("8", requests[1].url.queryParameter("tab_type"))
+    }
+
+    @Test
     fun bookshelfFoldersPostsOfficialListPath() = runBlocking {
         val requests = mutableListOf<okhttp3.Request>()
         val cloud = cloud(

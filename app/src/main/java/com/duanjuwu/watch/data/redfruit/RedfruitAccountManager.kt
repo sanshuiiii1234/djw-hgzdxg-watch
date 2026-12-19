@@ -147,6 +147,69 @@ internal class RedfruitAccountManager(
         return withContext(Dispatchers.IO) { cloud.reservations(credentials) }
     }
 
+    /** 官方「我的预约 / 可预约广场」分页列表；未登录返回 null。 */
+    suspend fun libraryReservationPage(
+        tab: RedfruitReservationTab,
+        offset: Int = 0,
+        limit: Int = RedfruitCloudLibrary.RESERVATIONS_PAGE_SIZE,
+        sessionId: String = "",
+    ): RedfruitReservationPage? {
+        val credentials = session ?: return null
+        if (mutableStatus.value.needsInitialMergeChoice) return null
+        return withContext(Dispatchers.IO) {
+            cloud.reservationsPage(credentials, tab, offset, limit, sessionId)
+        }
+    }
+
+    /** 官方「新剧可预约广场」；未登录返回 null。 */
+    suspend fun discoverReservations(
+        offset: Int = 0,
+        limit: Int = RedfruitCloudLibrary.RESERVATIONS_DISCOVER_PAGE_SIZE,
+        sessionId: String = "",
+        useEditorFallback: Boolean = false,
+    ): Pair<RedfruitReservationTab, RedfruitReservationPage>? {
+        val credentials = session ?: return null
+        if (mutableStatus.value.needsInitialMergeChoice) return null
+        return withContext(Dispatchers.IO) {
+            cloud.discoverReservations(credentials, offset, limit, sessionId, useEditorFallback)
+        }
+    }
+
+    /** 官方「我的」页预约入口红点未读摘要文案；未登录或失败返回 null。 */
+    suspend fun reservationUnreadSummary(): String? {
+        val credentials = session ?: return null
+        if (mutableStatus.value.needsInitialMergeChoice) return null
+        return runCatching {
+            withContext(Dispatchers.IO) { cloud.reservationUnreadSummary(credentials) }
+        }.getOrNull()
+    }
+
+    /** 官方预约 / 取消预约写接口；未登录抛错。 */
+    suspend fun setReservation(
+        seriesId: String,
+        subscribe: Boolean,
+        itemType: Int = RedfruitCloudLibrary.DEFAULT_SUBSCRIBE_ITEM_TYPE,
+    ) {
+        val credentials = session ?: throw RedfruitCloudException("请先登录红果账号", authenticationRejected = true)
+        if (mutableStatus.value.needsInitialMergeChoice) {
+            throw RedfruitCloudException("请先完成登录合并选择")
+        }
+        withContext(Dispatchers.IO) {
+            cloud.setReservation(credentials, seriesId = seriesId, subscribe = subscribe, itemType = itemType)
+        }
+    }
+
+    /** 官方删除预约记录写接口；未登录抛错。 */
+    suspend fun deleteReservations(itemIds: List<String>, isOnline: Boolean) {
+        val credentials = session ?: throw RedfruitCloudException("请先登录红果账号", authenticationRejected = true)
+        if (mutableStatus.value.needsInitialMergeChoice) {
+            throw RedfruitCloudException("请先完成登录合并选择")
+        }
+        withContext(Dispatchers.IO) {
+            cloud.deleteReservations(credentials, itemIds = itemIds, isOnline = isOnline)
+        }
+    }
+
     /** 是否已有红果账号会话（点赞/预约云端分段需要）。 */
     fun hasCloudSession(): Boolean = session != null && !mutableStatus.value.needsInitialMergeChoice
 

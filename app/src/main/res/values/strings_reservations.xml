@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="reservations_title">新剧预约</string>
+    <string name="reservations_tab_discover">广场</string>
+    <string name="reservations_tab_coming">待上线</string>
+    <string name="reservations_tab_online">已上线</string>
+    <string name="reservations_action_subscribe">预约</string>
+    <string name="reservations_action_subscribed">已预约</string>
+    <string name="reservations_action_watch">观看</string>
+    <string name="reservations_action_working">处理中…</string>
+    <string name="reservations_load_more">加载更多</string>
+    <string name="reservations_loading_more">正在加载…</string>
+    <string name="reservations_login_action">登录红果账号</string>
+    <string name="reservations_retry_action">重新加载</string>
+    <string name="reservations_discover_need_login">登录红果账号后\n可浏览官方新剧预约广场</string>
+    <string name="reservations_empty_discover">暂无可预约新剧</string>
+    <string name="reservations_empty_coming_guest">暂无本机预约\n登录后可同步官方云端预约</string>
+    <string name="reservations_empty_online">暂无已上线预约</string>
+    <string name="reservations_subscribe_success">预约成功，上线后提醒你</string>
+    <string name="reservations_subscribe_local_success">已预约（登录后可同步云端）</string>
+    <string name="reservations_cancel_confirm_title">取消预约？</string>
+    <string name="reservations_cancel_confirm_body">取消「%1$s」的预约，不再提醒上线。</string>
+    <string name="reservations_cancel_success">已取消预约</string>
+    <string name="reservations_delete_success">已移除预约记录</string>
+    <string name="reservations_op_failed">操作失败：%1$s</string>
+    <string name="reservations_long_press_hint">长按已上线条目可移除记录</string>
+
+    <string name="mine_reservation_title">新剧预约</string>
+    <string name="mine_reservation_summary">浏览待上线新剧 · 上线提醒</string>
+    <string name="mine_reservation_summary_pending">已预约 %1$d 部待上线</string>
+    <string name="mine_reservation_compact_summary">待上线与广场</string>
+
+    <string name="detail_reserve_action">预约上线提醒</string>
+    <string name="detail_reserved_action">已预约 · 上线提醒</string>
+    <string name="detail_upcoming_hint">本季待上线 · 预约后上线将通知手表</string>
+</resources>
