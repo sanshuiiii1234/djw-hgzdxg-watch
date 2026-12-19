@@ -26,6 +26,16 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.29.7-beta",
+            date = "2026-12-19",
+            headline = "修复 OPPO Watch 2 等非 Wear OS 手表启动崩溃（Wear 共享库缺失）",
+            notes = listOf(
+                "修复在 OPPO Watch 2（Android 8.1）等「报告手表类型但并非 Wear OS」的设备上，所有页面一打开就报「Could not find wearable shared library classes」并崩溃的问题",
+                "环境模式（AOD）观察器改为先确认系统确实提供 com.google.android.wearable 共享库才接入，缺失时静默跳过，不影响正常播放与功耗保护以外的功能",
+                "本版为 beta，正式更新通道仍指向 v2.28.0",
+            ),
+        ),
+        AppRelease(
             versionName = "2.29.6-beta",
             date = "2026-12-19",
             headline = "修复升级后降级也进不去：SharedPreferences 损坏自动重建，启动路径全面兜底",
