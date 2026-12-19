@@ -178,12 +178,16 @@ class SettingsActivity : WatchDisplayActivity() {
             getString(R.string.setting_version_status, BuildConfig.VERSION_NAME)
 
         lifecycleScope.launch {
-            val snap = runCatching {
-                withContext(Dispatchers.IO) { container.settings.settingsPageSnapshot() }
-            }.getOrNull()
-            if (snap != null) applySettingsSnapshot(snap)
-            settingsLoaded = true
-            releaseEnterAnimation()
+            try {
+                val snap = runCatching {
+                    withContext(Dispatchers.IO) { container.settings.settingsPageSnapshot() }
+                }.getOrNull()
+                // 快照落 UI 也兜底：个别控件状态异常不能让设置页协程崩溃，更不能卡住进入转场。
+                if (snap != null) runCatching { applySettingsSnapshot(snap) }
+            } finally {
+                settingsLoaded = true
+                releaseEnterAnimation()
+            }
         }
 
         binding.manageOfflineButton.setOnClickListener {

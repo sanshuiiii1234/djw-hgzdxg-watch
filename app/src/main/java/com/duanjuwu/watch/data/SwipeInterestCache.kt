@@ -12,8 +12,7 @@ import com.duanjuwu.watch.data.model.HomeCategory
  */
 class SwipeInterestCache(context: Context) {
 
-    private val prefs = context.applicationContext
-        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val prefs = context.safeSharedPreferences(PREFS_NAME)
 
     fun read(now: Long = System.currentTimeMillis()): List<HomeCategory> {
         val savedAt = prefs.getLong(KEY_SAVED_AT, 0L)

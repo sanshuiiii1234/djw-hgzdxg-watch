@@ -51,10 +51,16 @@ class CrashReportActivity : Activity() {
      */
     private fun resetPrefsAndRestart() {
         runCatching { File(filesDir, "datastore").deleteRecursively() }
+        // 直接删文件：偏好 XML 已损坏时 getSharedPreferences 会抛异常，clear() 根本走不到。
+        runCatching {
+            val prefsDir = File(applicationContext.dataDir, "shared_prefs")
+            File(prefsDir, "watch_display.xml").delete()
+            File(prefsDir, "watch_display.xml.bak").delete()
+        }
         runCatching {
             getSharedPreferences("watch_display", Context.MODE_PRIVATE).edit().clear().commit()
-            File(filesDir, StartupCrashLog.crashFileName()).delete()
         }
+        runCatching { File(filesDir, StartupCrashLog.crashFileName()).delete() }
         val intent = packageManager.getLaunchIntentForPackage(packageName)
         if (intent != null) {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)

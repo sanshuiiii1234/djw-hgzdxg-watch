@@ -26,6 +26,18 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.29.6-beta",
+            date = "2026-12-19",
+            headline = "修复升级后降级也进不去：SharedPreferences 损坏自动重建，启动路径全面兜底",
+            notes = listOf(
+                "针对「升级 2.28 后打不开，换回 2.27 也打不开」：本机偏好文件（SharedPreferences XML / DataStore）一旦写坏，所有版本读同一份坏文件都会崩；现在发现损坏会自动删除并按默认值重建，无需卸载重装",
+                "所有共享偏好读取（设备标识、显示设置、播放口味、更新记录等）统一走容错入口；显示与交互偏好损坏时自愈，不再卡在启动阶段",
+                "外观预热、设置页数据快照、诊断页「重置偏好」全部加强异常保护：任何本地文件问题只退回默认外观/默认设置，不再让 App 起不来",
+                "若装本版后仍启动失败，会弹出「启动失败诊断页」，请截图或复制堆栈发给开发者；也可点「重置偏好」自愈（不影响收藏与历史）",
+                "本版为 beta，正式更新通道仍指向 v2.28.0",
+            ),
+        ),
+        AppRelease(
             versionName = "2.29.5-beta",
             date = "2026-12-19",
             headline = "启动崩溃诊断页与偏好损坏自愈，定位个别设备（如 OPPO Watch 2 / Android 8.1）进不去",

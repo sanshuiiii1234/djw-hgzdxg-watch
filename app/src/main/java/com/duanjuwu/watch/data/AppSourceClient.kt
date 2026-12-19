@@ -63,7 +63,7 @@ class AppSourceClient(
      */
     private val accountAuthProvider: () -> Pair<String, String>? = { null },
 ) {
-    private val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val prefs = context.safeSharedPreferences(PREFS)
     private val signer = Signer()
     private val clock: () -> Long = System::currentTimeMillis
     private val relatedCache = ConcurrentHashMap<String, List<RelatedWork>>()

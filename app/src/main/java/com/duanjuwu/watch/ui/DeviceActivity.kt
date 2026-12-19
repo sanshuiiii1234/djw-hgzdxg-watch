@@ -1,6 +1,7 @@
 package com.duanjuwu.watch.ui
 
 import android.content.Context
+import com.duanjuwu.watch.data.safeSharedPreferences
 import android.os.Bundle
 import androidx.activity.addCallback
 import androidx.core.content.ContextCompat
@@ -177,7 +178,7 @@ internal data class DeviceSelection(val device: DeviceCategory, val os: OsCatego
         private const val KEY_OS = "os"
 
         fun load(context: Context): DeviceSelection? {
-            val prefs = context.getSharedPreferences(PREF, Context.MODE_PRIVATE)
+            val prefs = context.safeSharedPreferences(PREF)
             val deviceName = prefs.getString(KEY_DEVICE, null) ?: return null
             val osName = prefs.getString(KEY_OS, null) ?: return null
             val device = runCatching { DeviceCategory.valueOf(deviceName) }.getOrNull() ?: return null
@@ -186,7 +187,7 @@ internal data class DeviceSelection(val device: DeviceCategory, val os: OsCatego
         }
 
         fun save(context: Context, device: DeviceCategory, os: OsCategory) {
-            context.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit()
+            context.safeSharedPreferences(PREF).edit()
                 .putString(KEY_DEVICE, device.name)
                 .putString(KEY_OS, os.name)
                 .apply()

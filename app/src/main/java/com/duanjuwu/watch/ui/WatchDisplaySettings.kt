@@ -3,6 +3,7 @@ package com.duanjuwu.watch.ui
 import android.content.Context
 import android.content.res.Configuration
 import android.util.DisplayMetrics
+import java.io.File
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -90,25 +91,49 @@ internal data class WatchDisplaySettings(
             context.getSharedPreferences("watch_display", Context.MODE_PRIVATE)
 
         fun load(context: Context): WatchDisplaySettings {
-            val prefs = preferences(context)
-            return WatchDisplaySettings(
-                scalePercent = prefs.getInt(SCALE, 100).coerceIn(MIN_SCALE, MAX_SCALE),
-                textPercent = prefs.getInt(TEXT, 100).coerceIn(MIN_TEXT, MAX_TEXT),
-                horizontalPercent = prefs.getInt(HORIZONTAL, AUTO_MARGIN).coerceIn(AUTO_MARGIN, MAX_MARGIN),
-                verticalPercent = prefs.getInt(VERTICAL, AUTO_MARGIN).coerceIn(AUTO_MARGIN, MAX_MARGIN),
-                shape = Shape.entries.firstOrNull { it.name == prefs.getString(SHAPE, null) } ?: Shape.AUTO,
-                transitions = prefs.getBoolean(TRANSITIONS, true),
-                keepAlive = prefs.getBoolean(KEEP_ALIVE, true),
-            )
+            // 偏好 XML 若被写坏（存储不足 / 升级中断 / 旧版本遗留），getSharedPreferences 会抛
+            // RuntimeException，且之后每次调用都继续抛：旧实现会让所有版本（含降级回来的旧版）
+            // 都在 attachBaseContext 阶段起不来，只有卸载重装才能恢复。这里发现损坏就删文件回默认。
+            val prefs = try {
+                preferences(context)
+            } catch (_: Throwable) {
+                resetBrokenPreferences(context)
+                return WatchDisplaySettings()
+            }
+            return try {
+                WatchDisplaySettings(
+                    scalePercent = prefs.getInt(SCALE, 100).coerceIn(MIN_SCALE, MAX_SCALE),
+                    textPercent = prefs.getInt(TEXT, 100).coerceIn(MIN_TEXT, MAX_TEXT),
+                    horizontalPercent = prefs.getInt(HORIZONTAL, AUTO_MARGIN).coerceIn(AUTO_MARGIN, MAX_MARGIN),
+                    verticalPercent = prefs.getInt(VERTICAL, AUTO_MARGIN).coerceIn(AUTO_MARGIN, MAX_MARGIN),
+                    shape = Shape.entries.firstOrNull { it.name == prefs.getString(SHAPE, null) } ?: Shape.AUTO,
+                    transitions = prefs.getBoolean(TRANSITIONS, true),
+                    keepAlive = prefs.getBoolean(KEEP_ALIVE, true),
+                )
+            } catch (_: Throwable) {
+                resetBrokenPreferences(context)
+                WatchDisplaySettings()
+            }
+        }
+
+        /** 删除损坏的 SharedPreferences 文件，让下次读取重建为空文件。 */
+        private fun resetBrokenPreferences(context: Context) {
+            runCatching {
+                val dir = File(context.applicationContext.dataDir, "shared_prefs")
+                File(dir, "watch_display.xml").delete()
+                File(dir, "watch_display.xml.bak").delete()
+            }
         }
 
         /** Preserve the old round-screen switch the first time the new settings are used. */
         fun migrateShape(context: Context, oldRound: Boolean?) {
             if (oldRound == null) return
-            val prefs = preferences(context)
-            if (!prefs.contains(SHAPE)) {
-                val shape = if (oldRound) Shape.ROUND else Shape.RECTANGLE
-                prefs.edit().putString(SHAPE, shape.name).apply()
+            runCatching {
+                val prefs = preferences(context)
+                if (!prefs.contains(SHAPE)) {
+                    val shape = if (oldRound) Shape.ROUND else Shape.RECTANGLE
+                    prefs.edit().putString(SHAPE, shape.name).apply()
+                }
             }
         }
     }

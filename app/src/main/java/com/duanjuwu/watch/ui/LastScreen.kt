@@ -2,6 +2,7 @@
 package com.duanjuwu.watch.ui
 
 import android.content.Context
+import com.duanjuwu.watch.data.safeSharedPreferences
 
 /**
  * 记录退出时停在哪个一级页面（首页 / 我的 / 收藏历史离线）。
@@ -21,7 +22,7 @@ internal object LastScreen {
     private const val TTL_MS = 30 * 60 * 1000L
 
     fun save(context: Context, mode: String, segment: String) {
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        context.safeSharedPreferences(PREFS).edit()
             .putString(KEY_MODE, mode)
             .putString(KEY_SEGMENT, segment)
             .putLong(KEY_AT, System.currentTimeMillis())
@@ -29,7 +30,7 @@ internal object LastScreen {
     }
 
     fun restore(context: Context): Snapshot? {
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val prefs = context.safeSharedPreferences(PREFS)
         val at = prefs.getLong(KEY_AT, 0L)
         if (at <= 0L || System.currentTimeMillis() - at > TTL_MS) return null
         val mode = prefs.getString(KEY_MODE, null) ?: return null

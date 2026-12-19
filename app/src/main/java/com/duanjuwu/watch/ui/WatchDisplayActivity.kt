@@ -82,8 +82,12 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
         }
         lifecycleScope.launch {
             val settings = (application as? HongguoWatchApp)?.container?.settings ?: return@launch
-            PersonalLookCache.warm(this@WatchDisplayActivity, settings)
-            PersonalLookCache.snapshot()?.let { applyLookSnapshot(it) }
+            // 外观缓存预热涉及读盘/解码/模糊，任何异常都只能退回原生外观，
+            // 绝不能从页面启动协程里抛出把 App 整个打崩（否则本地文件一坏就进不去）。
+            runCatching {
+                PersonalLookCache.warm(this@WatchDisplayActivity, settings)
+                PersonalLookCache.snapshot()?.let { applyLookSnapshot(it) }
+            }
         }
     }
 

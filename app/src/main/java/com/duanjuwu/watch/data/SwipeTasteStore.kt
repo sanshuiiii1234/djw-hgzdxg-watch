@@ -12,8 +12,7 @@ import android.content.Context
  */
 class SwipeTasteStore(context: Context) {
 
-    private val prefs = context.applicationContext
-        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val prefs = context.safeSharedPreferences(PREFS_NAME)
 
     @Volatile
     private var cached: SwipeTasteProfile? = null

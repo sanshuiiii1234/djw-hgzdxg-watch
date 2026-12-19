@@ -928,6 +928,5 @@ object UpdateApkInstaller {
         }
     }
 
-    private fun prefs(context: Context) =
-        context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(context: Context) = context.safeSharedPreferences(PREFS)
 }

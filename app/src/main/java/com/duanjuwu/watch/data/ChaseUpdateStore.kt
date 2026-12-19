@@ -9,8 +9,7 @@ import android.content.Context
  * 云端优先走 `chase_book/list`；本存储仅作未登录 / 接口失败时的降级。
  */
 class ChaseUpdateStore(context: Context) {
-    private val prefs = context.applicationContext
-        .getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val prefs = context.safeSharedPreferences(PREFS)
 
     /** 对齐官方 `last_serial_count`。 */
     fun lastSerialCount(seriesId: String): Int {

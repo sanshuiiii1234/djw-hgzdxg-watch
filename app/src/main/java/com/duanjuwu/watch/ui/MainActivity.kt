@@ -2,6 +2,7 @@ package com.duanjuwu.watch.ui
 
 import android.annotation.SuppressLint
 import android.content.Context
+import com.duanjuwu.watch.data.safeSharedPreferences
 import android.content.Intent
 import android.os.Bundle
 import android.os.SystemClock
@@ -2639,7 +2640,7 @@ class MainActivity : WatchDisplayActivity() {
     }
 
     private fun showFirstRunNotice(onDismiss: () -> Unit): Boolean {
-        val preferences = getSharedPreferences(FIRST_RUN_NOTICE_PREFS, Context.MODE_PRIVATE)
+        val preferences = safeSharedPreferences(FIRST_RUN_NOTICE_PREFS)
         if (preferences.getBoolean(FIRST_RUN_NOTICE_SHOWN, false)) return false
 
         val dialog = AlertDialog.Builder(this, R.style.Theme_HongguoWatch_AlertDialog)
