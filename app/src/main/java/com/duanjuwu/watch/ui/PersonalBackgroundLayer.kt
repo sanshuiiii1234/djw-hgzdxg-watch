@@ -100,6 +100,9 @@ object PersonalBackgroundLayer {
      * 只要切到玻璃风格就生效，不再要求必须选照片——用户反馈「切了透明玻璃，
      * 字体图标没跟着变」。
      */
+    /** 每个页面待执行的延后前景补跑（覆盖式排期，避免 onContentChanged + onResume 各排一遍）。 */
+    private val pendingForeground = WeakHashMap<View, Runnable>()
+
     fun applyForegroundWhenReady(
         activity: Activity,
         enabled: Boolean,
@@ -109,7 +112,7 @@ object PersonalBackgroundLayer {
     ) {
         val root = activity.findViewById<View>(android.R.id.content) ?: return
         val density = activity.resources.displayMetrics.density
-        val apply = Runnable {
+        val applyNow = Runnable {
             GlassForeground.apply(root, enabled, strength, density)
             GlassForeground.applyFrosted(root, frosted, 1f)
             // 2.22.13-beta：滑块 / 开关 / 单选圈的金黄 tint 同样去色，与文字图标一致。
@@ -124,21 +127,35 @@ object PersonalBackgroundLayer {
         // 2.22.10-beta：原先只靠「已布局则立即跑 / 否则等 OnGlobalLayout」+ 一次 post，
         // 实测页面 onContentChanged 阶段常两者都不触发（root 未 layout 且监听被后续
         // 布局挤掉），导致金黄标题/图标始终没被白化。现在**同步先跑一次**，不依赖任何时机。
-        apply.run()
+        applyNow.run()
         if (!root.isLaidOut || root.isLayoutRequested) {
             root.viewTreeObserver.addOnGlobalLayoutListener(
                 object : ViewTreeObserver.OnGlobalLayoutListener {
                     override fun onGlobalLayout() {
                         root.viewTreeObserver.removeOnGlobalLayoutListener(this)
-                        apply.run()
+                        applyNow.run()
                     }
                 },
             )
         }
-        // 下一帧再补一次，覆盖 RecyclerView 等延迟绑定的子项。
-        mainHandler.post(apply)
         // 兜底：异步绑定的内容（列表数据到位、ViewStub 展开）再补一次。
-        mainHandler.postDelayed(apply, 240L)
+        // 同树只保留一个排期；若正赶上整页转场（230ms 位移），先避让到转场结束再跑，
+        // 否则六趟整树遍历会把大屏转场的帧吃掉一半，看起来只剩几帧就跳到终点。
+        pendingForeground.remove(root)?.let { mainHandler.removeCallbacks(it) }
+        val deferred = object : Runnable {
+            private var tries = 0
+            override fun run() {
+                if (PageAnim.isAnimating() && tries < 60) {
+                    tries++
+                    mainHandler.postDelayed(this, 60L)
+                    return
+                }
+                pendingForeground.remove(root)
+                applyNow.run()
+            }
+        }
+        pendingForeground[root] = deferred
+        mainHandler.postDelayed(deferred, 240L)
     }
 
     /** 照片 + 深色渐变的背景 Drawable（整块预渲染，逐帧只贴图）。 */

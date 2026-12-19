@@ -145,6 +145,10 @@ import kotlin.math.roundToInt
  * 末集结束按 hongguoTV 模式无缝跨季连播（预取元数据，不预取流）。
  */
 class PlayerActivity : WatchDisplayActivity() {
+
+    /** 播放页永远整屏铺满：不走手机竖屏的 520/400dp 居中限宽，否则平板上画面只剩中间一条。 */
+    override val limitContentWidth: Boolean = false
+
     /**
      * 2.22.14-beta：播放页不合并相邻玻璃块。
      *
@@ -955,6 +959,9 @@ class PlayerActivity : WatchDisplayActivity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
+        // 旋转不重建页面：确保根布局始终全宽（不要残留竖屏限宽）。
+        (findViewById<android.view.View>(android.R.id.content) as? android.view.ViewGroup)
+            ?.getChildAt(0)?.let { WatchUi.applyContentWidth(this, it, restrict = false) }
         WatchUi.applyImmersive(this)
         installPlayerChromeInsets()
         applyRoundPlayerChrome()
@@ -1002,7 +1009,10 @@ class PlayerActivity : WatchDisplayActivity() {
         }
         binding.rotateButton.setOnClickListener {
             if (locked) return@setOnClickListener
-            landscapePreferred = !landscapePreferred
+            // 按「当前真实方向」取反，而不是只翻转布尔值：
+            // 平板横握启动时 USER 已是横屏，翻布尔值会仍是横屏，看起来就是全屏键没反应。
+            val landscapeNow = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            landscapePreferred = !landscapeNow
             applyRequestedOrientation(announce = true)
             scheduleHideControls()
         }
@@ -1472,18 +1482,20 @@ class PlayerActivity : WatchDisplayActivity() {
         }
     }
 
+    /**
+     * 平板/大屏（sw≥600dp）走明确横竖方向切换，不再交给 USER：
+     * 平板系统常关闭自动旋转，USER 会一直停在原方向；且横握启动时
+     * landscapePreferred=false + USER 本就是横屏，点全屏键切换布尔值毫无变化。
+     */
+    private fun isLargeScreenPlayer(): Boolean =
+        resources.configuration.smallestScreenWidthDp >= 600
+
     private fun applyRequestedOrientation(announce: Boolean) {
-        requestedOrientation = when {
-            landscapePreferred -> {
-                // sensorLandscape：允许倒装横屏，手表腕姿更友好
-                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            }
-            DeviceFormDetector.of(this) == DeviceForm.PHONE -> {
-                // 手机跟随用户旋转设置，横屏由 configuration 驱动布局调整
-                ActivityInfo.SCREEN_ORIENTATION_USER
-            }
-            else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        }
+        requestedOrientation = WatchUi.playerOrientation(
+            landscapePreferred = landscapePreferred,
+            largeScreen = isLargeScreenPlayer(),
+            phone = DeviceFormDetector.of(this) == DeviceForm.PHONE,
+        )
         binding.rotateButton.contentDescription = getString(
             if (landscapePreferred) R.string.rotate_portrait else R.string.rotate_landscape,
         )

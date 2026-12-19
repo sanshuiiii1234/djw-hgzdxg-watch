@@ -15,6 +15,9 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
     private lateinit var appliedDisplay: WatchDisplaySettings
     protected open val useCustomDisplaySize: Boolean = true
 
+    /** 是否在手机竖屏按手表版式居中限宽；播放页要整屏铺满，覆写为 false。 */
+    protected open val limitContentWidth: Boolean = true
+
     private var enterKind: PageAnim.Kind? = null
     private var enterPrepared = false
     private var enterPlayed = false
@@ -56,7 +59,7 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
         // 手机竖屏限宽居中；手表保持全宽。必须在 setContentView 之后，故放这里。
         (findViewById<android.view.View>(android.R.id.content) as? android.view.ViewGroup)
             ?.getChildAt(0)?.let { root ->
-            WatchUi.applyContentWidth(this, root)
+            WatchUi.applyContentWidth(this, root, restrict = limitContentWidth)
         }
         applyPersonalLook()
         tryPrepareEnter()
@@ -83,14 +86,23 @@ abstract class WatchDisplayActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * 已落地过的外观快照。onContentChanged 与 onResume 会各调一次 [applyPersonalLook]，
+     * 首次进入时快照完全相同，重复执行会把整棵视图树的前景遍历与玻璃挂载做两遍，
+     * 大屏上正好卡在进入转场开头；快照未变时直接跳过。
+     */
+    private var appliedLook: PersonalLookCache.Snapshot? = null
+
     /** 按快照落地外观：全局风格 → 照片背景 → 分组卡片玻璃 → 前景描边字 / 白色半透明前景。 */
     private fun applyLookSnapshot(snapshot: PersonalLookCache.Snapshot) {
+        if (snapshot == appliedLook) return
         PersonalGlassMode.style = snapshot.style
         PersonalGlassMode.liveEnabled = snapshot.live
         PersonalGlassMode.blurStrength = snapshot.blurStrength.coerceIn(0f, 1f)
         // 兜底：快照声明有照片却没解码出 bitmap（任何缓存/时序不一致）时同步补解码，
         // 保证返回页面首帧就铺上照片，而不是纯黑（用户反馈「背景没改好」）。
         val bitmap = snapshot.bitmap ?: if (snapshot.wantsPhoto) PersonalLookCache.ensureBitmap(this) else null
+        appliedLook = if (bitmap === snapshot.bitmap) snapshot else snapshot.copy(bitmap = bitmap)
         PersonalGlassMode.photoBackgroundActive = bitmap != null
         PersonalBackgroundLayer.install(this, bitmap)
         // 分组卡片（设置类页面统一用 bg_setting_block）跟随风格：玻璃风格挂通透玻璃，原生还原。

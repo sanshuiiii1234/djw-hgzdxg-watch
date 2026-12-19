@@ -48,6 +48,10 @@ object PageAnim {
 
     private var pending: Kind? = null
     private var dimmed: WeakReference<Activity>? = null
+    /** 正在播放的转场数量；供背景/前景注入等重任务避让动画帧。 */
+    private var animating = 0
+
+    fun isAnimating(): Boolean = animating > 0
 
     /** 「显示与交互 → 过渡效果」的总开关，由各页面的 attachBaseContext 同步。 */
     var transitionsEnabled: Boolean = true
@@ -113,17 +117,21 @@ object PageAnim {
             return
         }
         val width = screenWidth(activity)
+        // 整页位移/缩放期间把内容层缓存成 GPU 纹理：
+        // 平板分辨率高，若每帧重新回放整页显示列表（整屏照片背景 + 多张玻璃卡片），
+        // 230ms 里只能出几帧、看起来直接跳到终点；缓存后每帧只移动一张贴图。
+        enableLayer(content)
         when (kind) {
             Kind.SLIDE -> animate(ENTER_MS, ::easeOut, { e ->
                 content.translationX = width * (1f - e)
-            }) { resetContent(content) }
+            }) { resetContent(content); clearLayer(content) }
 
             Kind.SCALE -> animate(ENTER_MS, ::easeOut, { e ->
                 content.alpha = 0.15f + 0.85f * e
                 val s = 0.86f + 0.14f * e
                 content.scaleX = s
                 content.scaleY = s
-            }) { resetContent(content) }
+            }) { resetContent(content); clearLayer(content) }
         }
     }
 
@@ -138,18 +146,19 @@ object PageAnim {
         val content = contentOf(activity) ?: run { onEnd(); return }
         val width = screenWidth(activity)
         val kind = kindOf(activity.javaClass.name)
+        enableLayer(content)
         when (kind) {
             Kind.SLIDE -> animate(EXIT_MS, ::easeIn, { e ->
                 // 整页推到屏幕外：结束时已经看不见，窗口移除时不会"啪"一下消失
                 content.translationX = width * e
-            }) { onEnd() }
+            }) { clearLayer(content); onEnd() }
 
             Kind.SCALE -> animate(EXIT_MS, ::easeIn, { e ->
                 content.alpha = 1f - e
                 val s = 1f + 0.12f * e
                 content.scaleX = s
                 content.scaleY = s
-            }) { onEnd() }
+            }) { clearLayer(content); onEnd() }
         }
     }
 
@@ -174,6 +183,18 @@ object PageAnim {
         content.alpha = 1f
         content.scaleX = 1f
         content.scaleY = 1f
+    }
+
+    private fun enableLayer(content: View) {
+        if (content.isHardwareAccelerated && content.layerType != View.LAYER_TYPE_HARDWARE) {
+            content.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        }
+    }
+
+    private fun clearLayer(content: View) {
+        if (content.layerType == View.LAYER_TYPE_HARDWARE) {
+            content.setLayerType(View.LAYER_TYPE_NONE, null)
+        }
     }
 
     private fun contentOf(activity: Activity): ViewGroup? {
@@ -233,6 +254,7 @@ object PageAnim {
         var startNs = -1L
         var ended = false
         var held = false
+        animating++
         val callback = object : Choreographer.FrameCallback {
             override fun doFrame(frameTimeNanos: Long) {
                 if (ended) return
@@ -251,6 +273,7 @@ object PageAnim {
                         held = false
                         GlassTicker.release()
                     }
+                    if (animating > 0) animating--
                     onEnd()
                 }
             }

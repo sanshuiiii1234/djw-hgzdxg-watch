@@ -152,20 +152,67 @@ object WatchUi {
     }
 
     /**
+     * 播放页方向策略：
+     * - 已要求横屏 → SENSOR_LANDSCAPE（允许倒装）；
+     * - 平板/大屏 → SENSOR_PORTRAIT，明确切回竖屏，不受系统自动旋转开关影响；
+     * - 普通手机 → USER（跟随系统旋转）；
+     * - 手表 → PORTRAIT。
+     */
+    internal fun playerOrientation(
+        landscapePreferred: Boolean,
+        largeScreen: Boolean,
+        phone: Boolean,
+    ): Int = when {
+        landscapePreferred -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        largeScreen -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+        phone -> ActivityInfo.SCREEN_ORIENTATION_USER
+        else -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    }
+
+    /**
      * 手机竖屏时把手表版式居中限宽，避免选集网格与播放控件被拉到整屏宽度。
      * 窗口背景与内容同为 @color/bg，两侧留白不会有割裂感；横屏与手表不受影响。
+     *
+     * [restrict] 为 false（播放页/横屏）或不再满足限宽条件时，必须把曾经限过的
+     * 根布局恢复成 MATCH_PARENT，否则平板旋转时（播放页走 onConfigurationChanged
+     * 不重建）会一直卡在中间窄栏里，表现为「全屏键没反应、画面只有中间一小块」。
      */
-    fun applyContentWidth(activity: Activity, root: View) {
-        if (deviceForm(activity) != DeviceForm.PHONE) return
-        if (activity.resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT) return
-        val sw = activity.resources.configuration.smallestScreenWidthDp
-        val maxDp = when {
-            sw >= 600 -> 520
-            sw >= 400 -> 400
-            else -> return // 窄手机本身就是手表尺寸，无需再收
+    /** 竖屏限宽上限（dp）；返回 <=0 表示不做限宽，应恢复全宽。纯函数便于单测。 */
+    internal fun contentWidthMaxDp(
+        smallestWidthDp: Int,
+        portrait: Boolean,
+        phone: Boolean,
+        restrict: Boolean,
+    ): Int {
+        if (!restrict || !phone || !portrait) return -1
+        return when {
+            smallestWidthDp >= 600 -> 520
+            smallestWidthDp >= 400 -> 400
+            else -> -1 // 窄手机本身就是手表尺寸，无需再收
+        }
+    }
+
+    fun applyContentWidth(activity: Activity, root: View, restrict: Boolean = true) {
+        val lp = root.layoutParams ?: return
+        val config = activity.resources.configuration
+        val maxDp = contentWidthMaxDp(
+            smallestWidthDp = config.smallestScreenWidthDp,
+            portrait = config.orientation == Configuration.ORIENTATION_PORTRAIT,
+            phone = deviceForm(activity) == DeviceForm.PHONE,
+            restrict = restrict,
+        )
+        if (maxDp <= 0) {
+            if (lp.width == ViewGroup.LayoutParams.MATCH_PARENT) return
+            if (lp is android.widget.FrameLayout.LayoutParams) {
+                lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+                lp.gravity = Gravity.START or Gravity.TOP
+            } else {
+                lp.width = ViewGroup.LayoutParams.MATCH_PARENT
+            }
+            root.layoutParams = lp
+            return
         }
         val maxPx = dp(activity, maxDp.toFloat())
-        val lp = root.layoutParams ?: return
         if (lp is android.widget.FrameLayout.LayoutParams) {
             if (lp.width == maxPx && lp.gravity == Gravity.CENTER_HORIZONTAL) return
             lp.width = maxPx

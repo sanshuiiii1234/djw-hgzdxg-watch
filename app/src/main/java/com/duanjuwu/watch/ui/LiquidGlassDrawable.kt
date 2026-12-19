@@ -441,8 +441,12 @@ class LiquidGlassDrawable(
 
     private companion object {
         const val TWO_PI = 6.2831855f
-        /** 静态层缓存上限（px）：约 720x720，超出不缓存。 */
-        const val MAX_STATIC_LAYER_PX = 520_000L
+        /**
+         * 静态层缓存上限（px）：约 1100x1100，超出不缓存。
+         * 平板横屏下整宽卡片可达百万像素级；过低的阈值会让大卡片退回逐帧重画渐变，
+         * 20fps 流光在平板上明显卡顿。单张上限约 4.8MB，配合 largeHeap 足够。
+         */
+        const val MAX_STATIC_LAYER_PX = 1_200_000L
     }
 }
 

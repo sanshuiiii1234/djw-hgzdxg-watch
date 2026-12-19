@@ -26,6 +26,18 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "2.29.4-beta",
+            date = "2026-12-19",
+            headline = "平板全屏播放与转场动画修复，更新下载新增可用镜像",
+            notes = listOf(
+                "修复平板端播放页无法全屏：「全屏/横竖屏」键现在会在横竖方向间明确切换（不再依赖系统自动旋转），旋转后播放器整页铺满、不再缩成屏幕中间一条",
+                "修复平板进入设置等页面转场只剩几帧就跳到终点：转场期间把整页缓存成 GPU 图层、避免大屏逐帧重绘整页背景与玻璃卡片；同时合并重复的前景注入，不再在动画开头卡主线程",
+                "平板横屏下玻璃卡片恢复静态层缓存，流动玻璃动画更顺滑；未改变玻璃观感参数",
+                "应用内更新下载新增实测可用的 gh-proxy.org 镜像（支持分段 Range），与 gh-proxy.com、ghfast.top 一起参与分段并行与竞速",
+                "本版为 beta，正式更新通道仍指向 v2.28.0",
+            ),
+        ),
+        AppRelease(
             versionName = "2.29.3-beta",
             date = "2026-12-19",
             headline = "新增启动崩溃自诊断，定位个别设备冷启动闪退",

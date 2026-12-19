@@ -86,17 +86,19 @@ object RemoteUpdate {
     private val MIRRORS = listOf(
         "https://ghfast.top/",
         "https://gh-proxy.com/",
+        "https://gh-proxy.org/",
     )
 
     /**
      * 能代理 GitHub **API**（api.github.com）的镜像。
      *
-     * 实测：gh-proxy.com 可代理 API（含 /releases 列表与查询参数）；
+     * 实测：gh-proxy.com、gh-proxy.org 均可代理 API（含 /releases 列表与查询参数）并支持 Range 206；
      * ghfast.top、ghproxy.net 对 api.github.com 返回 403，只支持下载路径，故不列入。
      * 检查更新本身走 API，所以必须用这份专用列表，否则国内手表直连 api 必然超时。
      */
     private val API_MIRRORS = listOf(
         "https://gh-proxy.com/",
+        "https://gh-proxy.org/",
     )
 
     val client: OkHttpClient = OkHttpClient.Builder()
