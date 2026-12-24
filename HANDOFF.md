@@ -23,7 +23,7 @@
 | 分支 | `main`（唯一协作分支） |
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.duanjuwu.watch`（同 `applicationId`；2026-12-14 迁移，286 文件，576 单测通过） |
-| 当前版本 | 正式版 v3.0.0 / 178（Release 见 PROJECT.md，prerelease=false，`releases/latest` 指向它：Agent 智能推荐上线 + 首页/刷剧实时偏好召回与 3:1 混排 + Agent 页通透玻璃 + 启动首帧玻璃/胶囊圆角修复；汇总 v2.31.0-beta~v2.38.3-beta）；此前正式版 v2.30.0 / 161（新剧预约、平板全屏与转场修复、启动失败诊断与偏好自愈、非 Wear OS 手表崩溃修复） |
+| 当前版本 | 正式版 v3.0.0 / 178（Release 495976826，prerelease=false，`releases/latest` 指向它：Agent 智能推荐上线 + 首页/刷剧实时偏好召回与 3:1 混排 + Agent 页通透玻璃 + 启动首帧玻璃/胶囊圆角修复；汇总 v2.31.0-beta~v2.38.3-beta）；此前正式版 v2.30.0 / 161（新剧预约、平板全屏与转场修复、启动失败诊断与偏好自愈、非 Wear OS 手表崩溃修复） |
 | GitHub 账号 | `sanshuiiii1234` |
 
 ⚠️ **陷阱**：本仓库还有一个远端 `origin` = `jiabenguiyin/hongguo-watch`（v0.7.1，旧包名 `com.hongguo.watch`），那是**另一条不同的版本线，不是本项目的基线**。所有推送一律用 `mine`，**永远不要 `git push origin`**，也不要把两条线合并。
