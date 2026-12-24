@@ -50,6 +50,15 @@ data class SettingsPageSnapshot(
     val personalBgPath: String,
 )
 
+/** 首帧预热用的完整外观值（见 [SettingsStore.personalLookNow]）。 */
+data class PersonalLookNow(
+    val style: Int,
+    val path: String,
+    val glassForeground: Boolean,
+    val live: Boolean,
+    val blurStrength: Float,
+)
+
 class SettingsStore(private val context: Context) {
     internal val playbackQualityConsent = PlaybackQualityConsent()
     private val wifiOnlyKey = booleanPreferencesKey("wifi_only")
@@ -437,6 +446,19 @@ class SettingsStore(private val context: Context) {
     suspend fun screenOffContinueNow(): Boolean = screenOffContinue.first()
     suspend fun swipePersonalizeNow(): Boolean = swipePersonalize.first()
     suspend fun visualStyleNow(): Int = visualStyle.first()
+
+    /**
+     * 2.38.2-beta：一次同步读取整套个性化外观，供 Application 首帧预热使用
+     * （风格/照片路径/两个开关/模糊强度都必须首帧就位，否则页面先原生后玻璃，
+     * 胶囊圆角会先方后圆）。
+     */
+    suspend fun personalLookNow(): PersonalLookNow = PersonalLookNow(
+        style = visualStyle.first(),
+        path = personalBgPath.first(),
+        glassForeground = personalGlassForeground.first(),
+        live = personalLiveGlass.first(),
+        blurStrength = personalBlurStrength.first(),
+    )
     suspend fun libraryLayoutStyleNow(): LibraryLayoutStyle = libraryLayoutStyle.first()
     suspend fun libraryLayoutListNow(): Boolean = libraryLayoutList.first()
     suspend fun maxQualityNow(): Int = maxQuality.first()

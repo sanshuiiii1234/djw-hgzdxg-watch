@@ -143,6 +143,12 @@
             android:screenOrientation="portrait" />
 
         <activity
+            android:name=".ui.AgentRecommendActivity"
+            android:theme="@style/Theme.HongguoWatch.Settings"
+            android:exported="false"
+            android:screenOrientation="portrait" />
+
+        <activity
             android:name=".ui.DanmakuSettingsActivity"
             android:theme="@style/Theme.HongguoWatch.Settings"
             android:exported="false"

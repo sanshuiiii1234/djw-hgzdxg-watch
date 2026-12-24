@@ -669,6 +669,9 @@ class MainActivity : WatchDisplayActivity() {
     private fun applyLiquidGlassSample() {
         val snapshot = PersonalLookCache.snapshot()
         if (snapshot == null) {
+            // 风格已在 Application 首帧同步写入 PersonalGlassMode；这里仍先把玻璃挂上，
+            // 不再等异步 warm 完成才挂，否则首帧是原生实心方角 + 黄色胶囊，过一会才变玻璃圆角。
+            applyGlassChrome()
             lifecycleScope.launch {
                 PersonalLookCache.warm(this@MainActivity, container.settings)
                 applyLiquidGlassSample()
@@ -678,6 +681,11 @@ class MainActivity : WatchDisplayActivity() {
         PersonalGlassMode.style = snapshot.style
         PersonalGlassMode.liveEnabled = snapshot.live
         PersonalGlassMode.blurStrength = snapshot.blurStrength.coerceIn(0f, 1f)
+        applyGlassChrome()
+    }
+
+    /** 把首页各控件按当前 [PersonalGlassMode] 挂玻璃或还原原生。 */
+    private fun applyGlassChrome() {
         binding.searchInput.applyGlassStyle(8f, R.drawable.bg_search)
         // 2.22.20-beta：首页「搜索」按钮（Button + backgroundTint=accent）在部分 ROM /
         // MaterialButton 上 backgroundTintList 读不到默认态 accent，applyGlassChips 漏掉，
@@ -691,6 +699,8 @@ class MainActivity : WatchDisplayActivity() {
         binding.librarySegmentRow.applyGlassStyle(8f, R.drawable.bg_panel)
         // 头图横卡在 RecyclerView 里，单独刷新它，保持滚动位置不变。
         if (::adapter.isInitialized) adapter.refreshGlassStyle()
+        // 玻璃挂载后立刻重放底栏选中态，确保首帧就是通透胶囊而非原生黄色块。
+        replayBottomTabSelection()
     }
 
     private fun selectHomeNav(nav: HomeNav) {
@@ -1353,7 +1363,8 @@ class MainActivity : WatchDisplayActivity() {
                 // 玻璃风格下不能写回原生金线/金黄字：否则切走再切回「推荐」时
                 // 选中块会从玻璃胶囊变回金线（用户反馈「推荐的玻璃卡片切换之后就没了」）。
                 if (selected) {
-                    view.applyGlassAccentBlock(10f)
+                    // 圆角与原生 bg_top_tab_active 的 14dp 对齐，避免切回时形状从 10f 变方
+                    view.applyGlassAccentBlock(14f)
                     view.setTextColor(GlassForeground.frostedColor(0xFFFFFFFF.toInt()))
                 } else {
                     view.setBackgroundResource(R.drawable.bg_nav_idle)
@@ -1715,8 +1726,26 @@ class MainActivity : WatchDisplayActivity() {
         page: Int,
         offset: Int,
         sessionId: String,
-    ) = when {
-        cat.isRecommend -> repo.recommend(page = page, offset = offset, sessionId = sessionId)
+    ): com.duanjuwu.watch.data.model.CatalogPage = when {
+        cat.isRecommend -> {
+            val default = repo.recommend(page = page, offset = offset, sessionId = sessionId)
+            // 按用户偏好实时召回，与默认推荐按 3:1 混排；游标仍随默认流续页，翻页可持续召回新内容
+            if (!container.agentTaste.preferenceActive()) {
+                default
+            } else {
+                val preferred = container.agentTaste.recallPreference(
+                    repo = repo,
+                    excludeIds = (default.items.map { it.id } + feedItems.map { it.id }).toSet(),
+                    page = page,
+                )
+                val mixed = com.duanjuwu.watch.data.agent.AgentPreferenceFeed.interleave(
+                    preferred = preferred,
+                    default = default.items,
+                    ratio = com.duanjuwu.watch.data.agent.AgentPreferenceFeed.INTEREST_RATIO,
+                ) { it.id }
+                default.copy(items = mixed)
+            }
+        }
         cat.isRank -> repo.rank(
             rankKey = cat.rankKey.orEmpty(),
             page = page,
@@ -3416,7 +3445,18 @@ class MainActivity : WatchDisplayActivity() {
             val now = System.currentTimeMillis()
             // 曝光历史：最近推到用户面前的剧做去重沉底，解决「每次进来都是同一批」
             val exposure = if (tasteOn) container.swipeExposure.read(now) else emptyMap()
-            val rankConfig = SwipeRecommender.Config(personalizeLocal = !personalized)
+            // Agent 语义加分：首屏只读缓存（零网络），后台再刷新画像与打分
+            // 用户已审核确认画像后，Agent 优先级最高（即使用户登录了红果账号）
+            val agentFirst = tasteOn && container.agentTaste.hasConfirmedProfile()
+            fun rankConfigFor(cards: List<SwipeCard>) = SwipeRecommender.Config(
+                personalizeLocal = !personalized || agentFirst,
+                semanticBoost = if (tasteOn) container.agentTaste.cachedSemantic(cards).boost else emptyMap(),
+                semanticWeight = if (agentFirst) 5f else 1f,
+                // 3:1 已在召回层完成，这里不再二次交错
+                agentMixRatio = 0,
+                exploreEvery = if (agentFirst) 12 else SwipeRecommender.DEFAULT_EXPLORE_EVERY,
+            )
+            val rankConfig = rankConfigFor(emptyList())
             val cached = withContext(Dispatchers.IO) {
                 runCatching { container.homeFeedCache.read(HomeCategory.ID_RECOMMEND) }.getOrNull()
             }
@@ -3425,7 +3465,7 @@ class MainActivity : WatchDisplayActivity() {
                     // 「不感兴趣」是明确指令：不管个性化开没开，这些都别带进播放器
                     val raw = SwipeFeed.fromSeries(it.items)
                     if (tasteOn) {
-                        SwipeRecommender.rank(raw, taste, exposure, now, rankConfig)
+                        SwipeRecommender.rank(raw, taste, exposure, now, rankConfigFor(raw))
                     } else {
                         raw.filter { card -> card.id !in taste.hidden }
                     }
@@ -3471,14 +3511,34 @@ class MainActivity : WatchDisplayActivity() {
                 pool = SwipeFeedLoader.append(pool, more.cards)
                 recallPages++
             }
-            val cards = if (tasteOn) {
-                SwipeRecommender.rank(pool, taste, exposure, now, rankConfig)
-            } else {
-                pool.filter { card -> card.id !in taste.hidden }
+            val cards = run {
+                val base = if (tasteOn) {
+                    SwipeRecommender.rank(pool, taste, exposure, now, rankConfigFor(pool))
+                } else {
+                    pool.filter { card -> card.id !in taste.hidden }
+                }
+                if (tasteOn && container.agentTaste.preferenceActive()) {
+                    val preferred = container.agentTaste.recallPreference(
+                        repo = repo,
+                        excludeIds = base.mapTo(HashSet()) { it.id },
+                        page = 1,
+                    )
+                    com.duanjuwu.watch.data.agent.AgentPreferenceFeed.interleave(
+                        preferred = com.duanjuwu.watch.data.SwipeFeed.fromSeries(preferred),
+                        default = base,
+                        ratio = com.duanjuwu.watch.data.agent.AgentPreferenceFeed.INTEREST_RATIO,
+                    ) { it.id }
+                } else base
             }
             if (cards.isEmpty()) {
                 Toast.makeText(this@MainActivity, R.string.swipe_empty, Toast.LENGTH_SHORT).show()
                 return@launch
+            }
+            // Agent 画像后台刷新：不阻塞秒开，下次进入刷剧即生效
+            if (tasteOn && container.agentTaste.isActive()) {
+                lifecycleScope.launch(Dispatchers.IO) {
+                    runCatching { container.agentTaste.refresh(cards) }
+                }
             }
             launchSwipePlayer(
                 cards = cards,
@@ -3635,15 +3695,15 @@ class MainActivity : WatchDisplayActivity() {
     /** 玻璃风格下把底栏选中态重放一遍（白化之后调用）。 */
     private fun replayBottomTabSelection() {
         if (!PersonalGlassMode.glassEnabled) return
-        val selected = GlassForeground.frostedColor(0xFFFFFFFF.toInt())
+        val selectedColor = GlassForeground.frostedColor(0xFFFFFFFF.toInt())
         val idle = GlassForeground.frostedColor(0xFF9A9A9A.toInt())
         fun apply(view: TextView, on: Boolean) {
-            // 2.22.15-beta：用户要求底栏「改回 2.22.10 的样式」，同时选了「也去金黄」——
-            // 恢复选中态的明显胶囊块（层次感），但用灰白半透明块而非金黄胶囊。
+            // 通透 UI 下选中态 = 灰白半透明玻璃胶囊（bg_top_tab_active_glass）+ 白色图标文字，
+            // 不再出现黄色实心块；未选中保持灰白通透。
             view.setBackgroundResource(
                 if (on) R.drawable.bg_top_tab_active_glass else R.drawable.bg_top_tab_idle,
             )
-            val color = if (on) selected else idle
+            val color = if (on) selectedColor else idle
             view.setTextColor(color)
             view.compoundDrawableTintList = ColorStateList.valueOf(color)
             view.paint.isFakeBoldText = on
@@ -3670,15 +3730,13 @@ class MainActivity : WatchDisplayActivity() {
         val glass = PersonalGlassMode.glassEnabled
         fun style(view: TextView, selected: Boolean) {
             if (glass) {
-                // 2.22.15-beta：用户要求底栏「改回 2.22.10 的样式」（选中态有明显胶囊块），
-                // 同时选了「底栏也去金黄」——用灰白半透明块 [bg_top_tab_active_glass] 恢复
-                // 选中层次感，未选中仍透明。tabBar 外层整块玻璃保留不变。
+                // 通透 UI 下选中态 = 灰白半透明玻璃胶囊（bg_top_tab_active_glass）+ 白色图标文字；
+                // 未选中保持灰白通透，不再出现黄色实心块。tabBar 外层整块玻璃保留不变。
                 view.setBackgroundResource(
                     if (selected) R.drawable.bg_top_tab_active_glass else R.drawable.bg_top_tab_idle,
                 )
-                val color = GlassForeground.frostedColor(
-                    if (selected) 0xFFFFFFFF.toInt() else 0xFF9A9A9A.toInt(),
-                )
+                val selectedColor = GlassForeground.frostedColor(0xFFFFFFFF.toInt())
+                val color = if (selected) selectedColor else GlassForeground.frostedColor(0xFF9A9A9A.toInt())
                 view.setTextColor(color)
                 view.compoundDrawableTintList = ColorStateList.valueOf(color)
                 view.paint.isFakeBoldText = selected

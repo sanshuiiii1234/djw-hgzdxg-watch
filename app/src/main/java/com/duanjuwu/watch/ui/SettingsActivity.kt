@@ -171,6 +171,11 @@ class SettingsActivity : WatchDisplayActivity() {
         binding.timeLockButton.setOnClickListener {
             startActivity(Intent(this, TimeLockActivity::class.java))
         }
+        binding.agentRecommendButton.attachPressFeedback()
+        binding.agentRecommendButton.setOnClickListener {
+            startActivity(Intent(this, AgentRecommendActivity::class.java))
+        }
+        refreshAgentRecommendStatus()
         binding.swipeHiddenSeriesButton.attachPressFeedback()
         binding.swipeHiddenSeriesButton.setOnClickListener { showHiddenSeriesDialog() }
         refreshHiddenSeriesStatus()
@@ -360,6 +365,7 @@ class SettingsActivity : WatchDisplayActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (::binding.isInitialized) runCatching { refreshAgentRecommendStatus() }
         if (recreateForDisplaySizeChange()) return
         if (WatchUi.isCompactWatch(this)) WatchUi.applyImmersive(this)
         WatchUi.applySafePadding(binding.settingsRoot, topChrome = binding.settingsToolbar)
@@ -429,6 +435,17 @@ class SettingsActivity : WatchDisplayActivity() {
         WatchAlertDialogs.show(this, dialog)
 
     /** 刷剧「已屏蔽的剧」入口状态：本机一共拉黑了多少部。 */
+    private fun refreshAgentRecommendStatus() {
+        val s = container.agentTasteStore.settings()
+        binding.agentRecommendStatus.text = when {
+            !s.enabled -> getString(R.string.agent_recommend_off)
+            s.isBuiltInChannel && s.relayUrl.isBlank() -> getString(R.string.agent_recommend_no_key)
+            !s.isBuiltInChannel && s.apiKey.isBlank() -> getString(R.string.agent_recommend_no_key)
+            !container.agentTasteStore.profile().confirmed -> getString(R.string.agent_recommend_pending)
+            else -> getString(R.string.agent_recommend_on)
+        }
+    }
+
     private fun refreshHiddenSeriesStatus() {
         val count = container.swipeTaste.hiddenEntries().size
         binding.swipeHiddenSeriesStatus.text = if (count == 0) {

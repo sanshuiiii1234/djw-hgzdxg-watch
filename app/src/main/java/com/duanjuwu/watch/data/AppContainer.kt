@@ -2,6 +2,9 @@ package com.duanjuwu.watch.data
 
 import android.content.Context
 import com.duanjuwu.watch.BuildConfig
+import com.duanjuwu.watch.data.agent.AgentTasteClient
+import com.duanjuwu.watch.data.agent.AgentTasteEngine
+import com.duanjuwu.watch.data.agent.AgentTasteStore
 import com.duanjuwu.watch.data.cache.VideoCacheManager
 import com.duanjuwu.watch.data.db.AppDatabase
 import com.duanjuwu.watch.data.redfruit.RedfruitAccountManager
@@ -24,6 +27,9 @@ class AppContainer(context: Context) {
     val swipeInterestCache = SwipeInterestCache(appContext)
     /** 刷剧的最近曝光历史，供推荐重排去重、避免每次都是同一批剧。 */
     val swipeExposure = SwipeExposureStore(appContext)
+    /** Agent 语义画像配置与缓存（可选，用户自填免费 Key）。 */
+    val agentTasteStore = AgentTasteStore(appContext)
+    val agentTaste = AgentTasteEngine(agentTasteStore, AgentTasteClient())
     /** 预算按本机存储动态计算，见 [com.duanjuwu.watch.data.cache.VideoCacheBudget]。 */
     val videoCache = VideoCacheManager(context = appContext)
     val repository = ContentRepository(

@@ -54,6 +54,15 @@ object SwipeRecommender {
         val maxSameGenreRun: Int = MAX_SAME_GENRE_RUN,
         /** 每隔几个位置插一个探索位；<=1 或队列太短则不做。 */
         val exploreEvery: Int = DEFAULT_EXPLORE_EVERY,
+        /** Agent 语义画像给出的剧情加分量（剧 id → [-2,2]），叠加在排序分上；默认空，不改变经典排序。 */
+        val semanticBoost: Map<String, Float> = emptyMap(),
+        /** Agent 语义分权重：Agent 生效时调高（如 5f），使 AI 推荐优先级最高；默认 1f 不改变经典排序。 */
+        val semanticWeight: Float = 1f,
+        /**
+         * Agent 感兴趣内容 : 默认推荐内容 的混合比例（如 3 表示每 3 部 Agent 推荐后插 1 部默认推荐）。
+         * 0 表示不混排，保持纯分数排序；仅在存在正向 Agent 语义分时生效。
+         */
+        val agentMixRatio: Int = 0,
     )
 
     private val HEAT_NUM = Regex("([0-9]+(?:\\.[0-9]+)?)\\s*([万亿])?")
@@ -112,7 +121,7 @@ object SwipeRecommender {
         return config.exposurePenalty * remain
     }
 
-    /** 单卡排序分：质量分 +（可选）本地题材亲和 - 曝光惩罚 - 看过惩罚。 */
+    /** 单卡排序分：质量分 +（可选）本地题材亲和 + Agent 语义加分 - 曝光惩罚 - 看过惩罚。 */
     fun score(
         card: SwipeCard,
         profile: SwipeTasteProfile,
@@ -122,6 +131,11 @@ object SwipeRecommender {
     ): Float {
         var score = qualityScore(card)
         if (config.personalizeLocal) score += SwipeTaste.affinity(card.tags, profile)
+        // Agent 语义画像只在「非账号服务端个性化」时叠加；账号已由服务端按画像排过
+        // Agent 生效时 semanticWeight 放大，AI 匹配分压过质量分与曝光惩罚，优先级最高
+        if (config.personalizeLocal) {
+            score += (config.semanticBoost[card.id] ?: 0f) * config.semanticWeight
+        }
         score -= exposurePenalty(card.id, exposure, now, config)
         if (card.id in profile.seen) score -= config.seenPenalty
         return score
@@ -170,6 +184,9 @@ object SwipeRecommender {
             cards.filter { it.id !in profile.hidden }
         }.distinctBy { it.id }.filter { it.id.isNotBlank() }
         if (pool.size <= 1) return pool
+        if (config.agentMixRatio > 0 && config.semanticBoost.any { it.value > 0f }) {
+            return rankWithAgentMix(pool, profile, exposure, now, config)
+        }
         val sorted = pool.withIndex()
             .sortedWith(
                 compareByDescending<IndexedValue<SwipeCard>> { score(it.value, profile, exposure, now, config) }
@@ -178,6 +195,58 @@ object SwipeRecommender {
             .map { it.value }
         val explored = insertExploration(sorted, profile, exposure, now, config)
         return SwipeTaste.diversify(explored, config.maxSameGenreRun)
+    }
+
+    /**
+     * Agent 生效时的混排：Agent 感兴趣内容（正向语义分）与默认推荐内容按 [Config.agentMixRatio] 比例交替，
+     * 默认推荐仍走经典质量分 + 曝光去重 + 探索位 + 题材打散，保证「3:1」既满足偏好多看，也不丢默认推荐。
+     */
+    private fun rankWithAgentMix(
+        pool: List<SwipeCard>,
+        profile: SwipeTasteProfile,
+        exposure: Map<String, Long>,
+        now: Long,
+        config: Config,
+    ): List<SwipeCard> {
+        val order = pool.withIndex().associate { it.value.id to it.index }
+        val agentPool = pool
+            .filter { (config.semanticBoost[it.id] ?: 0f) > 0f }
+            .sortedWith(
+                compareByDescending<SwipeCard> { config.semanticBoost[it.id] ?: 0f }
+                    .thenBy { order[it.id] ?: Int.MAX_VALUE },
+            )
+        val defaultPool = pool.filter { (config.semanticBoost[it.id] ?: 0f) <= 0f }
+        val defaultConfig = config.copy(semanticBoost = emptyMap())
+        val defaultSorted = defaultPool.withIndex()
+            .sortedWith(
+                compareByDescending<IndexedValue<SwipeCard>> {
+                    score(it.value, profile, exposure, now, defaultConfig)
+                }.thenBy { it.index },
+            )
+            .map { it.value }
+        val explored = insertExploration(defaultSorted, profile, exposure, now, defaultConfig)
+        val agentQueue = SwipeTaste.diversify(agentPool, config.maxSameGenreRun)
+        val defaultQueue = SwipeTaste.diversify(explored, config.maxSameGenreRun)
+        return interleaveAgentAndDefault(agentQueue, defaultQueue, config.agentMixRatio)
+    }
+
+    /** 按 [ratio] 部 Agent 推荐 + 1 部默认推荐的节奏交错两个队列，任一队列耗尽后按剩余顺序补齐。 */
+    fun interleaveAgentAndDefault(
+        agent: List<SwipeCard>,
+        default: List<SwipeCard>,
+        ratio: Int,
+    ): List<SwipeCard> {
+        val step = ratio.coerceAtLeast(1)
+        val out = ArrayList<SwipeCard>(agent.size + default.size)
+        var ai = 0
+        var di = 0
+        while (ai < agent.size || di < default.size) {
+            repeat(step) {
+                if (ai < agent.size) out += agent[ai++]
+            }
+            if (di < default.size) out += default[di++]
+        }
+        return out
     }
 
     /**

@@ -4604,6 +4604,15 @@ class PlayerActivity : WatchDisplayActivity() {
         } else {
             binding.swipeChip.visibility = View.GONE
         }
+        // Agent 语义推荐理由：只在 AI 生效且为本剧产出理由时显示，让用户看得见推荐依据
+        val aiReason = if (swipeTasteOff) "" else
+            card?.id?.let { appContainer.agentTaste.reasonFor(it) }.orEmpty()
+        if (aiReason.isNotBlank()) {
+            binding.swipeAiReason.text = "✦ AI 推荐：${aiReason.take(24)}"
+            binding.swipeAiReason.visibility = View.VISIBLE
+        } else {
+            binding.swipeAiReason.visibility = View.GONE
+        }
         val desc = card?.description.orEmpty()
         binding.swipeDesc.text = desc
         binding.swipeDesc.maxLines = if (swipeDescExpanded) 8 else 2
@@ -4831,7 +4840,9 @@ class PlayerActivity : WatchDisplayActivity() {
             )
             if (swipeMode && swipeFeedTab == tab) {
                 val filtered = batch.cards.filter { !swipeTaste.isHidden(it.id) }
-                val merged = SwipeFeedLoader.append(swipeCards, filtered)
+                val base = if (keepServerOrder(tab)) filtered else rankSwipe(filtered, tab)
+                val preferred = mixPreferenceBatch(base, tab)
+                val merged = SwipeFeedLoader.append(swipeCards, preferred)
                 if (merged.size > swipeCards.size) {
                     swipeCards = merged
                     swipeSeriesIds = merged.map { it.id }
@@ -4865,7 +4876,8 @@ class PlayerActivity : WatchDisplayActivity() {
                 val fresh = SwipeFeedLoader.firstPage(repo, tab, personalized = serverPersonalized())
                 if (!isAlive(tab)) return@launch
                 if (fresh.cards.isNotEmpty()) {
-                    mergeSwipeCards(rankSwipe(fresh.cards, tab), swipeIndex + 2)
+                    val cards = mixPreferenceBatch(rankSwipe(fresh.cards, tab), tab)
+                    mergeSwipeCards(cards, swipeIndex + 2)
                     applySwipeCursor(fresh)
                 }
             }
@@ -4887,11 +4899,19 @@ class PlayerActivity : WatchDisplayActivity() {
                     swipeHasMore = false
                     break
                 }
-                mergeSwipeCards(rankSwipe(batch.cards, tab), swipeCards.size)
+                val cards = mixPreferenceBatch(rankSwipe(batch.cards, tab), tab)
+                mergeSwipeCards(cards, swipeCards.size)
                 applySwipeCursor(batch)
                 pages++
             }
             if (!isAlive(tab)) return@launch
+            // Agent 语义画像后台刷新：不阻塞刷剧，下次排序读缓存即生效
+            if (!keepServerOrder(tab) && appContainer.agentTaste.isActive()) {
+                val snapshot = swipeCards.toList()
+                lifecycleScope.launch(Dispatchers.IO) {
+                    runCatching { appContainer.agentTaste.refresh(snapshot) }
+                }
+            }
             // 账号推荐已经由服务端按画像算过，不再叠一层本机同题材补位
             if (keepServerOrder(tab)) return@launch
             // 同题材频道：口味越明确，越会多几条「像你爱看的」
@@ -4920,6 +4940,33 @@ class PlayerActivity : WatchDisplayActivity() {
     /** 推荐请求是否带账号身份：设置里关了个性化就不带。 */
     private fun serverPersonalized(): Boolean = !swipeTasteOff && swipePersonalized
 
+    /** 召回页码：随每次补卡推进，确保持续拉到新的偏好内容而不是反复同一批。 */
+    private var preferenceRecallPage = 1
+
+    /**
+     * 按用户偏好实时召回内容，与默认批次按 3:1 混排。
+     * 只在推荐频道、偏好已生效时执行；召回失败原样返回默认批次，绝不影响刷剧。
+     */
+    private suspend fun mixPreferenceBatch(
+        default: List<com.duanjuwu.watch.data.SwipeCard>,
+        tab: SwipeFeedTab,
+    ): List<com.duanjuwu.watch.data.SwipeCard> {
+        if (tab != SwipeFeedTab.RECOMMEND || !appContainer.agentTaste.preferenceActive()) return default
+        val exclude = (default.map { it.id } + swipeCards.map { it.id }).toSet()
+        val preferred = appContainer.agentTaste.recallPreference(
+            repo = repo,
+            excludeIds = exclude,
+            page = preferenceRecallPage,
+        )
+        preferenceRecallPage++
+        if (preferred.isEmpty()) return default
+        return com.duanjuwu.watch.data.agent.AgentPreferenceFeed.interleave(
+            preferred = com.duanjuwu.watch.data.SwipeFeed.fromSeries(preferred),
+            default = default,
+            ratio = com.duanjuwu.watch.data.agent.AgentPreferenceFeed.INTEREST_RATIO,
+        ) { it.id }
+    }
+
     /**
      * 统一入口：个性化关掉时原样返回，绝不偷偷重排。
      * 「不感兴趣」的剧无论如何都剔除——那是用户的明确指令，不受个性化开关影响。
@@ -4936,12 +4983,21 @@ class PlayerActivity : WatchDisplayActivity() {
             cards.filter { it.id !in profile.hidden }
         }
         if (swipeTasteOff) return visible
+        val agentFirst = appContainer.agentTaste.hasConfirmedProfile()
+        val local = !keepServerOrder(tab) || agentFirst
         return SwipeRecommender.rank(
             cards = visible,
             profile = profile,
             exposure = swipeExposure.read(),
             now = System.currentTimeMillis(),
-            config = SwipeRecommender.Config(personalizeLocal = !keepServerOrder(tab)),
+            config = SwipeRecommender.Config(
+                personalizeLocal = local,
+                semanticBoost = if (local) appContainer.agentTaste.cachedSemantic(visible).boost else emptyMap(),
+                semanticWeight = if (agentFirst) 5f else 1f,
+                // 3:1 已在召回层 mixPreferenceBatch 完成，这里不再二次交错
+                agentMixRatio = 0,
+                exploreEvery = if (agentFirst) 12 else SwipeRecommender.DEFAULT_EXPLORE_EVERY,
+            ),
         )
     }
 

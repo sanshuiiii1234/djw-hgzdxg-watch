@@ -416,6 +416,19 @@
             </LinearLayout>
 
             <TextView
+                android:id="@+id/swipeAiReason"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:shadowColor="#99000000"
+                android:shadowRadius="3"
+                android:textColor="#FFB8E986"
+                android:textSize="@dimen/swipe_desc_text"
+                android:visibility="gone" />
+
+            <TextView
                 android:id="@+id/swipeDesc"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"

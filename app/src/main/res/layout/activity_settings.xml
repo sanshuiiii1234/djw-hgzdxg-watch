@@ -331,6 +331,26 @@
                     android:text="@string/swipe_personalize_hint" />
 
                 <LinearLayout
+                    android:id="@+id/agentRecommendButton"
+                    style="@style/Widget.HongguoWatch.SettingsAction">
+
+                    <ImageView
+                        style="@style/Widget.HongguoWatch.SettingsIcon"
+                        android:src="@drawable/ic_tab_swipe_gold" />
+
+                    <TextView
+                        style="@style/Widget.HongguoWatch.SettingsRowTitle"
+                        android:text="@string/agent_recommend_title" />
+
+                    <TextView
+                        android:id="@+id/agentRecommendStatus"
+                        style="@style/Widget.HongguoWatch.SettingsValue" />
+
+                    <TextView
+                        style="@style/Widget.HongguoWatch.SettingsArrow" />
+                </LinearLayout>
+
+                <LinearLayout
                     android:id="@+id/swipeHiddenSeriesButton"
                     style="@style/Widget.HongguoWatch.SettingsAction">
 

@@ -133,6 +133,30 @@ object PersonalLookCache {
         ready = true
     }
 
+    /**
+     * 首帧同步写入整套外观并标记 [ready]：Application 启动时首帧就要让
+     * glassEnabled / 照片路径 / 模糊强度全部就位。
+     *
+     * 2.38.2-beta：此前只写 style、ready 仍为 false，导致所有非首页页面
+     * （设置页 / Agent 页 / 我的页等）首帧都走异步 [warm]，先显示原生圆角、
+     * 过一会才挂玻璃——正是「部分胶囊形状会变、先方后圆」的根因。
+     * 图片 bitmap 仍由页面里的 ensureBitmap 兜底同步解码（解过即入缓存）。
+     */
+    fun warmStyleSync(
+        style: Int,
+        path: String = "",
+        glassForeground: Boolean = true,
+        live: Boolean = true,
+        blurStrength: Float = PersonalGlassMode.BLUR_UNSET,
+    ) {
+        this.style = style
+        this.path = path
+        this.glassForeground = glassForeground
+        this.live = live
+        this.blurStrength = PersonalGlassMode.resolveBlurStrength(blurStrength, style)
+        this.ready = true
+    }
+
     /** 清空缓存，下次 [warm] 重读。 */
     fun invalidate() {
         ready = false

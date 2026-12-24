@@ -48,4 +48,20 @@ class LiquidGlassAlphaTest {
         assertEquals(40, frostedBoostFor(0, 0.5f))
         assertTrue(frostedBoostFor(0, 0.8f) > frostedBoostFor(0, 0.3f))
     }
+
+    @Test
+    fun pickGlassRadiusPrefersOriginalOverFallback() {
+        // 指纹胶囊圆角：原生多少，玻璃就用多少，避免「原生 14dp → 玻璃 10dp」变形
+        assertEquals(14f, pickGlassRadiusDp(14f, 10f), 0f)
+        assertEquals(8f, pickGlassRadiusDp(8f, 10f), 0f)
+        // 原生读不到圆角（Button 靠 tint、水波纹等）才回退调用方传入值
+        assertEquals(10f, pickGlassRadiusDp(null, 10f), 0f)
+        assertEquals(10f, pickGlassRadiusDp(0f, 10f), 0f)
+    }
+
+    @Test
+    fun cornerRadiusDp_nullDrawableOrInvalidDensityReturnsNull() {
+        assertEquals(null, cornerRadiusDpOf(null, 2f))
+        assertEquals(null, cornerRadiusDpOf(null, 0f))
+    }
 }

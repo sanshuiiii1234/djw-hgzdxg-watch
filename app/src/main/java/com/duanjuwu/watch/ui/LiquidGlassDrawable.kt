@@ -483,16 +483,20 @@ fun View.applyGlassStyle(radiusDp: Float, originalResId: Int, alphaBoost: Int = 
     }
     if (PersonalGlassMode.glassEnabled) {
         val d = resources.displayMetrics.density
+        // 2.38.2-beta：圆角跟随 View 真正原本的背景，保证原生 ↔ 玻璃同形，杜绝胶囊变形。
+        val originalForRadius = (getTag(trueKey) as? OriginalViewBackground)?.drawable
+            ?: getTag(tagKey) as? android.graphics.drawable.Drawable
+        val effectiveDp = pickGlassRadiusDp(cornerRadiusDpOf(originalForRadius, d), radiusDp)
         val existing = background as? LiquidGlassDrawable
         if (existing != null &&
-            kotlin.math.abs(existing.radiusPx - radiusDp * d) < 0.5f &&
+            kotlin.math.abs(existing.radiusPx - effectiveDp * d) < 0.5f &&
             existing.alphaBoost == alphaBoost
         ) {
             // 通透 ↔ 雾面切换：静态层材质不同，同一实例需要主动重绘一次。
             if (existing.isStyleStale()) existing.invalidateSelf()
             return
         }
-        background = LiquidGlassDrawable(d, radiusDp * d, alphaBoost)
+        background = LiquidGlassDrawable(d, effectiveDp * d, alphaBoost)
     } else {
         // 2.22.18-beta：优先还原 View **真正原本**的背景。自动推断挂玻璃的路径传进来的
         // originalResId 统一是 firstRes（如 bg_setting_block），若原背景是水波纹/别的面板，
@@ -592,6 +596,67 @@ internal fun solidFillColors(d: android.graphics.drawable.Drawable?): List<Int> 
 /** 是否本项目自己挂上去的玻璃 Drawable（避免把玻璃当原背景反复处理）。 */
 private fun isGlassDrawable(d: android.graphics.drawable.Drawable?): Boolean =
     d is LiquidGlassDrawable || d is GlassAccentDrawable
+
+/**
+ * 2.38.2-beta：从原生背景 Drawable 解析圆角半径（px），读不到返回 null。
+ *
+ * 根除「部分胶囊形状变化」的根因之一：玻璃挂载时调用方传的 radiusDp 与原生 XML
+ * 的 `<corners android:radius>` 经常对不上（如首页「推荐」胶囊原生 14dp、挂玻璃传
+ * 10f；批量挂载统一 10f 却命中 8dp 的 bg_panel 与 14dp 的 bg_stat_tile），
+ * 导致原生 ↔ 玻璃切换瞬间圆角从 14dp 变 10dp 或反之，看起来「胶囊形状变了」。
+ * 这里直接读取原始 drawable 的真实圆角，让玻璃与原生始终同形。
+ *
+ * 覆盖 GradientDrawable（矩形/shape）以及常见包裹层（selector / layer / inset）。
+ */
+internal fun cornerRadiusPxOf(d: android.graphics.drawable.Drawable?): Float? =
+    // 2.38.3-beta 修复启动崩溃：SDK 28 的 GradientDrawable.getCornerRadii() 在
+    // 未设置四角半径时内部直接 mRadiusArray.clone() 抛 NPE（平台原生抛出，Kotlin
+    // 的 `?.` 拦不住），任何没设圆角的 shape 背景都会让启动首帧崩在 RecyclerView
+    // 布局的挂玻璃流程里。这里统一兜住异常，读不到圆角就当没有，回退调用方传入值。
+    runCatching { cornerRadiusPxOfInner(d) }.getOrNull()
+
+private fun cornerRadiusPxOfInner(d: android.graphics.drawable.Drawable?): Float? = when (d) {
+    null -> null
+    is android.graphics.drawable.GradientDrawable -> {
+        val r = runCatching { d.cornerRadius }.getOrDefault(0f)
+        if (r > 0f) {
+            r
+        } else {
+            // 四角分别指定时取最大值（胶囊/顶部圆角等），保证外轮廓一致。
+            // 注意：该 getter 在个别 ROM/低版本上可能抛 NPE，交给外层 runCatching 兜底。
+            val radii: FloatArray? = d.cornerRadii
+            radii?.maxOrNull()?.takeIf { it > 0f }
+        }
+    }
+    is android.graphics.drawable.InsetDrawable -> cornerRadiusPxOf(d.drawable)
+    is android.graphics.drawable.LayerDrawable -> {
+        (0 until d.numberOfLayers)
+            .mapNotNull { runCatching { cornerRadiusPxOf(d.getDrawable(it)) }.getOrNull() }
+            .maxOrNull()
+    }
+    is android.graphics.drawable.StateListDrawable -> {
+        (0 until d.stateCount)
+            .mapNotNull { runCatching { cornerRadiusPxOf(d.getStateDrawable(it)) }.getOrNull() }
+            .maxOrNull()
+    }
+    // 水波纹/纯色/其它未知 Drawable 无圆角信息，返回 null 让调用方用传入值兜底。
+    else -> null
+}
+
+/** 把解析出的 px 圆角转成 dp；非正/异常返回 null。纯函数便于单测。 */
+internal fun cornerRadiusDpOf(d: android.graphics.drawable.Drawable?, density: Float): Float? {
+    if (density <= 0f) return null
+    val px = cornerRadiusPxOf(d) ?: return null
+    if (px <= 0f) return null
+    return px / density
+}
+
+/**
+ * 决定最终用于玻璃的圆角 dp：优先继承原生背景的真实圆角，读不到时才用调用方传入值。
+ * 纯函数便于 JVM 单测。
+ */
+internal fun pickGlassRadiusDp(originalDp: Float?, fallbackDp: Float): Float =
+    if (originalDp != null && originalDp > 0f) originalDp else fallbackDp
 
 /**
  * 2.22.4-beta：全局玻璃覆盖。把一组「卡片/面板类」实心背景统一挂玻璃，
@@ -750,9 +815,19 @@ fun View.applyGlassAccentBlock(radiusDp: Float, embedded: Boolean = false) {
     val tagKey = R.id.tag_original_accent_bg
     val tintKey = R.id.tag_original_tint
     if (PersonalGlassMode.glassEnabled) {
+        val density = resources.displayMetrics.density
+        // 2.38.2-beta：优先继承原背景（含 selector）的真实圆角；Button 靠 tint 着色、
+        // 原背景无圆角信息时回退传入值，保证原生 ↔ 玻璃同形。
+        val originalForRadius = background.takeIf { it !is GlassAccentDrawable }
+        val storedForRadius = getTag(tagKey) as? android.graphics.drawable.Drawable
+        val effectiveDp = pickGlassRadiusDp(
+            cornerRadiusDpOf(originalForRadius, density)
+                ?: cornerRadiusDpOf(storedForRadius, density),
+            radiusDp,
+        )
         val existing = background as? GlassAccentDrawable
         if (existing != null &&
-            kotlin.math.abs(existing.radiusDp - radiusDp) < 0.5f &&
+            kotlin.math.abs(existing.radiusDp - effectiveDp) < 0.5f &&
             existing.embedded == embedded
         ) {
             // 风格可能在通透/雾面之间切换：让玻璃材质按当前风格重绘。
@@ -764,7 +839,7 @@ fun View.applyGlassAccentBlock(radiusDp: Float, embedded: Boolean = false) {
             setTag(tintKey, OriginalViewTint(backgroundTintList))
         }
         backgroundTintList = null // 去掉金黄/深灰 tint，让玻璃 Drawable 透出
-        background = GlassAccentDrawable(resources.displayMetrics.density, radiusDp, embedded)
+        background = GlassAccentDrawable(density, effectiveDp, embedded)
     } else {
         val original = getTag(tagKey) as? Drawable
         if (original != null && background !== original) background = original

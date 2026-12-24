@@ -62,8 +62,25 @@ class HongguoWatchApp : Application(), ImageLoaderFactory {
                 WatchDisplaySettings.migrateShape(this@HongguoWatchApp, container.settings.roundAdaptOverrideNow())
             }.onFailure { Log.w("WatchDisplay", "migrateShape failed: ${it.message}") }
         }
-        // 预热个性化外观缓存：风格 / 照片 / 两个开关只读这一次，之后各页面同步取用。
-        // 不预热的话页面转场动画开始时背景和玻璃还没就位（首帧先黑几帧）。
+        // 同步确定整套视觉外观（风格 / 照片路径 / 开关 / 模糊强度）：首帧就要让
+        // PersonalGlassMode.glassEnabled 与 PersonalLookCache 全部就位，
+        // 且必须把 ready 也置 true——否则所有非首页页面首帧仍走异步 warm，
+        // 先显示原生圆角、过一会才挂玻璃，表现为「部分胶囊先方后圆、形状会变」。
+        runCatching {
+            val look = kotlinx.coroutines.runBlocking {
+                container.settings.personalLookNow()
+            }
+            val normalizedStyle = com.duanjuwu.watch.ui.PersonalGlassMode.normalizeStyleFor(look.style)
+            com.duanjuwu.watch.ui.PersonalGlassMode.style = normalizedStyle
+            com.duanjuwu.watch.ui.PersonalLookCache.warmStyleSync(
+                style = normalizedStyle,
+                path = look.path,
+                glassForeground = look.glassForeground,
+                live = look.live,
+                blurStrength = look.blurStrength,
+            )
+        }.onFailure { Log.w("PersonalLook", "warmStyleSync failed: ${it.message}") }
+        // 照片解码与其余开关异步预热，之后各页面同步取用。
         appScope.launch {
             runCatching {
                 com.duanjuwu.watch.ui.PersonalLookCache.warm(this@HongguoWatchApp, container.settings)

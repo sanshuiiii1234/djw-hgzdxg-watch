@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 package com.duanjuwu.watch.ui
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -41,5 +42,30 @@ class PersonalLookCacheSnapshotTest {
         assertTrue(PersonalGlassMode.glassEnabledFor(PersonalGlassMode.STYLE_GLASS))
         assertTrue(PersonalGlassMode.glassEnabledFor(PersonalGlassMode.STYLE_BLUR))
         assertFalse(PersonalGlassMode.glassEnabledFor(PersonalGlassMode.STYLE_ORIGINAL))
+    }
+
+    @Test
+    fun warmStyleSyncPublishesReadySnapshotOnFirstFrame() {
+        // 2.38.2-beta：首帧同步预热必须把 ready 置真，否则所有页面首帧走异步 warm，
+        // 胶囊先原生圆角、过一会才挂玻璃，表现为「形状会变、先方后圆」。
+        PersonalGlassMode.style = PersonalGlassMode.STYLE_GLASS
+        PersonalLookCache.warmStyleSync(
+            style = PersonalGlassMode.STYLE_GLASS,
+            path = "/files/personal_bg.jpg",
+            glassForeground = true,
+            live = true,
+            blurStrength = -1f,
+        )
+        try {
+            val snap = PersonalLookCache.snapshot()
+            assertTrue(snap != null)
+            assertTrue(snap!!.glassEnabled)
+            assertEquals("/files/personal_bg.jpg", snap.path)
+            assertEquals(0f, snap.blurStrength, 0f)
+            assertTrue(snap.wantsPhoto)
+        } finally {
+            PersonalLookCache.invalidate()
+            PersonalGlassMode.style = PersonalGlassMode.STYLE_ORIGINAL
+        }
     }
 }
