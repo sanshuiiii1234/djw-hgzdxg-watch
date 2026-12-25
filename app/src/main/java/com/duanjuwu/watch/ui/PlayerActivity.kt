@@ -64,6 +64,7 @@ import com.duanjuwu.watch.data.ChaseUpdatePolicy
 import com.duanjuwu.watch.data.CoverUrls
 import com.duanjuwu.watch.data.NextEpisodePrefetch
 import com.duanjuwu.watch.data.NoPlayableRenditionException
+import com.duanjuwu.watch.data.PlaybackTimer
 import com.duanjuwu.watch.data.RemoteVideoPrefetch
 import com.duanjuwu.watch.data.SettingsStore
 import com.duanjuwu.watch.data.StreamSelection
@@ -265,6 +266,11 @@ class PlayerActivity : WatchDisplayActivity() {
     private var swipeHasMore = false
     private var swipeLoadingMore = false
     private var swipeMoreJob: Job? = null
+    /** 播放定时：时长到点暂停 / 播完 N 集后不续播，可同时启用，先到先停。 */
+    private var playbackTimer: PlaybackTimer = PlaybackTimer.OFF
+    private var timerTickJob: Job? = null
+    private var timerEditMinutes = DEFAULT_TIMER_MINUTES
+    private var timerEditEpisodes = 0
     /** 首屏之后的「加深」任务：续页 + 同题材频道，全在后台跑。 */
     private var swipeFillJob: Job? = null
     /** 从首页缓存起播：进播放器后先拉一次最新首页替换。 */
@@ -515,6 +521,7 @@ class PlayerActivity : WatchDisplayActivity() {
         applyRoundPlayerChrome()
         bindControls()
         bindSheets()
+        restorePlaybackTimer(savedInstanceState)
         onBackPressedDispatcher.addCallback(
             this,
             object : OnBackPressedCallback(true) {
@@ -814,6 +821,7 @@ class PlayerActivity : WatchDisplayActivity() {
             binding.rotateButton,
             binding.swipeBack,
             binding.swipeMore,
+            binding.playerTimerChip,
         ).forEach { it.applyGlassStyle(18f, pill) }
         // 中区与锁定态：圆形按钮（半径会被钳制到 min(w,h)/2）
         listOf(
@@ -835,6 +843,7 @@ class PlayerActivity : WatchDisplayActivity() {
             binding.qualitySheet,
             binding.speedSheet,
             binding.moreSheet,
+            binding.timerSheet,
             binding.aspectSheet,
             binding.episodesSheet,
             binding.commentsSheet,
@@ -861,6 +870,7 @@ class PlayerActivity : WatchDisplayActivity() {
             binding.qualitySheet,
             binding.speedSheet,
             binding.moreSheet,
+            binding.timerSheet,
             binding.aspectSheet,
             binding.episodesSheet,
         ).forEach { it.applyGlassChips(chipResources) }
@@ -934,6 +944,7 @@ class PlayerActivity : WatchDisplayActivity() {
         binding.qualitySheet.visibility == View.VISIBLE ||
             binding.speedSheet.visibility == View.VISIBLE ||
             binding.moreSheet.visibility == View.VISIBLE ||
+            binding.timerSheet.visibility == View.VISIBLE ||
             binding.aspectSheet.visibility == View.VISIBLE ||
             binding.episodesSheet.visibility == View.VISIBLE ||
             binding.commentsSheet.visibility == View.VISIBLE
@@ -948,6 +959,7 @@ class PlayerActivity : WatchDisplayActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         outState.putBoolean(STATE_LANDSCAPE, landscapePreferred)
+        savePlaybackTimer(outState)
         if (swipeMode) {
             outState.putInt(STATE_SWIPE_INDEX, swipeIndex)
             outState.putInt(STATE_SWIPE_PAGE, swipeFeedPage)
@@ -1128,6 +1140,14 @@ class PlayerActivity : WatchDisplayActivity() {
             showGestureHint(getString(R.string.zoom_reset_done))
             closeSheets()
         }
+        binding.moreTimerRow.setOnClickListener {
+            if (!locked) openTimerSheet()
+        }
+        binding.timerMinutesMinus.setOnClickListener { stepTimerMinutes(-1) }
+        binding.timerMinutesPlus.setOnClickListener { stepTimerMinutes(1) }
+        binding.timerEpisodesMinus.setOnClickListener { stepTimerEpisodes(-1) }
+        binding.timerEpisodesPlus.setOnClickListener { stepTimerEpisodes(1) }
+        binding.timerAction.setOnClickListener { onTimerActionClick() }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -1253,6 +1273,14 @@ class PlayerActivity : WatchDisplayActivity() {
             seasonLp.marginStart = h
             seasonLp.marginEnd = h
             binding.seasonBanner.layoutParams = seasonLp
+        }
+        // 定时常驻胶囊：贴在顶栏下方（含顶部安全边），避免压住标题/状态条
+        (binding.playerTimerChip.layoutParams as? android.widget.FrameLayout.LayoutParams)?.let { lp ->
+            val top = topSafe + WatchUi.dp(this, 56f)
+            if (lp.topMargin != top) {
+                lp.topMargin = top
+                binding.playerTimerChip.layoutParams = lp
+            }
         }
         (binding.gestureHint.layoutParams as FrameLayout.LayoutParams).let { lp ->
             val top = topSafe + WatchUi.dp(this, 4f)
@@ -1460,6 +1488,7 @@ class PlayerActivity : WatchDisplayActivity() {
         binding.playerView.visibility = View.INVISIBLE
         binding.controlsOverlay.visibility = View.GONE
         binding.miniProgress.visibility = View.GONE
+        binding.playerTimerChip.visibility = View.GONE
         binding.brightnessMeter.visibility = View.GONE
         binding.volumeMeter.visibility = View.GONE
         hideGestureHint()
@@ -1971,6 +2000,7 @@ class PlayerActivity : WatchDisplayActivity() {
         binding.seasonBanner.visibility = if (nextSeasonWork != null) View.VISIBLE else View.GONE
         // 状态条可能在 chrome 隐藏期间被 inset 回调设为 GONE，唤出时必须拉回。
         syncStatusHudWithChrome()
+        syncTimerChipVisibility()
         if (autoHide) scheduleHideControls() else hideControlsJob?.cancel()
     }
 
@@ -1988,6 +2018,7 @@ class PlayerActivity : WatchDisplayActivity() {
             overlay.visibility = View.GONE
         }
         binding.seasonBanner.visibility = View.GONE
+        syncTimerChipVisibility()
         if (locked) {
             binding.miniProgress.visibility = View.GONE
         } else {
@@ -2025,6 +2056,7 @@ class PlayerActivity : WatchDisplayActivity() {
             binding.qualitySheet,
             binding.speedSheet,
             binding.moreSheet,
+            binding.timerSheet,
             binding.aspectSheet,
             binding.episodesSheet,
             binding.commentsSheet,
@@ -2089,6 +2121,190 @@ class PlayerActivity : WatchDisplayActivity() {
         setCommentsSheetOpen(false)
         hideControlsJob?.cancel()
         showControls(autoHide = false)
+    }
+
+    private fun openTimerSheet() {
+        if (locked) return
+        updateTimerUi()
+        showSheetPanel(binding.timerSheet)
+        setCommentsSheetOpen(false)
+        hideControlsJob?.cancel()
+        showControls(autoHide = false)
+    }
+
+    private fun stepTimerMinutes(deltaSteps: Int) {
+        timerEditMinutes = PlaybackTimer.stepMinutes(timerEditMinutes, deltaSteps)
+        updateTimerUi()
+    }
+
+    private fun stepTimerEpisodes(delta: Int) {
+        timerEditEpisodes = PlaybackTimer.stepEpisodes(timerEditEpisodes, delta)
+        updateTimerUi()
+    }
+
+    private fun onTimerActionClick() {
+        if (playbackTimer.active) {
+            cancelPlaybackTimer(showToast = true)
+            closeSheets()
+            return
+        }
+        val started = PlaybackTimer.start(
+            nowElapsedMs = SystemClock.elapsedRealtime(),
+            minutes = timerEditMinutes,
+            episodes = timerEditEpisodes,
+        )
+        if (!started.active) return
+        playbackTimer = started
+        startTimerTicker()
+        val summary = timerShortSummary(SystemClock.elapsedRealtime()).orEmpty()
+        Toast.makeText(this, getString(R.string.timer_started_toast, summary), Toast.LENGTH_SHORT).show()
+        closeSheets()
+    }
+
+    private fun cancelPlaybackTimer(showToast: Boolean) {
+        playbackTimer = PlaybackTimer.OFF
+        timerTickJob?.cancel()
+        timerTickJob = null
+        updateTimerUi()
+        if (showToast) {
+            Toast.makeText(this, R.string.timer_cancelled_toast, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun startTimerTicker() {
+        timerTickJob?.cancel()
+        timerTickJob = null
+        if (!playbackTimer.active) {
+            updateTimerUi()
+            return
+        }
+        timerTickJob = lifecycleScope.launch {
+            while (isActive) {
+                val now = SystemClock.elapsedRealtime()
+                if (playbackTimer.isTimeUp(now)) {
+                    stopPlaybackByTimer(R.string.timer_time_up_toast)
+                    break
+                }
+                updateTimerUi()
+                delay(TIMER_TICK_MS)
+            }
+        }
+    }
+
+    /**
+     * 定时到点/集数播完后的统一收尾：清空定时、暂停播放、落盘进度、浮出提示与控件。
+     * 刷剧模式不弹常规控件栏（会破坏刷剧层），改用短暂手势提示条。
+     */
+    private fun stopPlaybackByTimer(toastRes: Int, save: Boolean = true) {
+        playbackTimer = PlaybackTimer.OFF
+        timerTickJob?.cancel()
+        timerTickJob = null
+        if (hasActiveEngine()) pauseActive()
+        updatePlayPause()
+        if (save) saveProgress(force = true)
+        if (binding.sheetScrim.visibility == View.VISIBLE) closeSheets()
+        if (swipeMode) {
+            showGestureHint(getString(toastRes), autoHide = true, durationMs = TIMER_STOP_HINT_MS)
+        } else if (!locked) {
+            showControls(autoHide = false)
+        }
+        updateTimerUi()
+        Toast.makeText(this, toastRes, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun restorePlaybackTimer(savedInstanceState: Bundle?) {
+        if (savedInstanceState != null) {
+            val deadline = savedInstanceState.getLong(STATE_TIMER_DEADLINE, -1L)
+            val episodes = savedInstanceState.getInt(STATE_TIMER_EPISODES, 0)
+            playbackTimer = PlaybackTimer(
+                deadlineElapsedMs = deadline.takeIf { it > 0L },
+                remainingEpisodes = episodes.coerceAtLeast(0),
+            )
+            timerEditMinutes = savedInstanceState
+                .getInt(STATE_TIMER_EDIT_MINUTES, DEFAULT_TIMER_MINUTES)
+                .coerceIn(0, PlaybackTimer.MAX_MINUTES)
+            timerEditEpisodes = savedInstanceState
+                .getInt(STATE_TIMER_EDIT_EPISODES, 0)
+                .coerceIn(0, PlaybackTimer.MAX_EPISODES)
+        }
+        updateTimerUi()
+        if (playbackTimer.active) startTimerTicker()
+    }
+
+    private fun savePlaybackTimer(outState: Bundle) {
+        outState.putLong(STATE_TIMER_DEADLINE, playbackTimer.deadlineElapsedMs ?: -1L)
+        outState.putInt(STATE_TIMER_EPISODES, playbackTimer.remainingEpisodes)
+        outState.putInt(STATE_TIMER_EDIT_MINUTES, timerEditMinutes)
+        outState.putInt(STATE_TIMER_EDIT_EPISODES, timerEditEpisodes)
+    }
+
+    private fun timerSummary(nowElapsedMs: Long): String? {
+        val timer = playbackTimer
+        val time = timer.remainingMs(nowElapsedMs)?.let(PlaybackTimer::formatRemaining)
+        return when {
+            time != null && timer.remainingEpisodes > 0 ->
+                getString(R.string.timer_active_both, time, timer.remainingEpisodes)
+            time != null -> getString(R.string.timer_active_time, time)
+            timer.remainingEpisodes > 0 ->
+                getString(R.string.timer_active_episodes, timer.remainingEpisodes)
+            else -> null
+        }
+    }
+
+    private fun timerShortSummary(nowElapsedMs: Long): String? {
+        val timer = playbackTimer
+        val time = timer.remainingMs(nowElapsedMs)?.let(PlaybackTimer::formatRemaining)
+        return when {
+            time != null && timer.remainingEpisodes > 0 ->
+                getString(R.string.timer_short_both, time, timer.remainingEpisodes)
+            time != null -> getString(R.string.timer_short_time, time)
+            timer.remainingEpisodes > 0 ->
+                getString(R.string.timer_short_episodes, timer.remainingEpisodes)
+            else -> null
+        }
+    }
+
+    /** 仅当定时生效且控件可见（非刷剧、未锁定）时显示倒计时胶囊。 */
+    private fun syncTimerChipVisibility() {
+        if (!::binding.isInitialized) return
+        val show = playbackTimer.active && !swipeMode && controlsVisible && !locked
+        binding.playerTimerChip.visibility = if (show) View.VISIBLE else View.GONE
+    }
+
+    private fun updateTimerUi() {
+        if (!::binding.isInitialized) return
+        val now = SystemClock.elapsedRealtime()
+        val active = playbackTimer.active
+        val shortSummary = timerShortSummary(now)
+
+        binding.moreTimerSummary.text = shortSummary ?: getString(R.string.more_timer_off)
+        binding.moreTimerSummary.setTextColor(
+            getColor(if (active) R.color.text_primary else R.color.text_secondary),
+        )
+
+        // 定时胶囊跟随控件层显隐：控件收起时一并隐藏，避免常驻遮挡画面
+        syncTimerChipVisibility()
+        if (active) {
+            binding.playerTimerChip.text = getString(R.string.timer_chip, shortSummary.orEmpty())
+        }
+
+        binding.timerStateText.text = timerSummary(now) ?: getString(R.string.timer_sheet_idle)
+        binding.timerEditGroup.visibility = if (active) View.GONE else View.VISIBLE
+        binding.timerAction.text = getString(if (active) R.string.timer_cancel else R.string.timer_start)
+        val actionEnabled = active || timerEditMinutes > 0 || timerEditEpisodes > 0
+        binding.timerAction.isEnabled = actionEnabled
+        binding.timerAction.alpha = if (actionEnabled) 1f else 0.45f
+
+        binding.timerMinutesValue.text = if (timerEditMinutes > 0) {
+            getString(R.string.timer_minutes_value, timerEditMinutes)
+        } else {
+            getString(R.string.timer_minutes_unlimited)
+        }
+        binding.timerEpisodesValue.text = if (timerEditEpisodes > 0) {
+            getString(R.string.timer_episodes_value, timerEditEpisodes)
+        } else {
+            getString(R.string.timer_episodes_unlimited)
+        }
     }
 
     private fun openAspectSheet() {
@@ -2307,6 +2523,7 @@ class PlayerActivity : WatchDisplayActivity() {
             binding.qualitySheet,
             binding.speedSheet,
             binding.moreSheet,
+            binding.timerSheet,
             binding.aspectSheet,
             binding.episodesSheet,
             binding.commentsSheet,
@@ -2396,6 +2613,7 @@ class PlayerActivity : WatchDisplayActivity() {
             binding.qualitySheet.visibility != View.VISIBLE &&
             binding.speedSheet.visibility != View.VISIBLE &&
             binding.moreSheet.visibility != View.VISIBLE &&
+            binding.timerSheet.visibility != View.VISIBLE &&
             binding.aspectSheet.visibility != View.VISIBLE &&
             binding.episodesSheet.visibility != View.VISIBLE
         ) {
@@ -5640,9 +5858,18 @@ class PlayerActivity : WatchDisplayActivity() {
         swipeTo(SwipeQueue.previousIndex(swipeIndex, swipeSeriesIds.size))
     }
 
-    /** 播完当前集：刷剧模式下切下一部；普通模式走原有选集/跨季逻辑。 */
+    /** 播完当前集：集数定时先结算；未要求停止时走原刷剧/选集/跨季逻辑。 */
     private fun onEpisodeCompleted() {
         saveProgress(force = true)
+        if (playbackTimer.episodeEnabled) {
+            val transition = playbackTimer.onEpisodeFinished()
+            playbackTimer = transition.timer
+            if (transition.stop) {
+                stopPlaybackByTimer(R.string.timer_episodes_up_toast, save = false)
+                return
+            }
+            updateTimerUi()
+        }
         if (swipeMode) {
             learnSwipeTaste(seriesId, currentSwipeTags(), SwipeTaste.WEIGHT_FINISH)
             swipeNext()
@@ -5892,6 +6119,8 @@ class PlayerActivity : WatchDisplayActivity() {
         hideControlsJob?.cancel()
         hideUnlockJob?.cancel()
         hintJob?.cancel()
+        timerTickJob?.cancel()
+        timerTickJob = null
         seasonJob?.cancel()
         prefetchJob?.cancel()
         nextPrefetch.clear()
@@ -5931,6 +6160,13 @@ class PlayerActivity : WatchDisplayActivity() {
         private const val STATE_SWIPE_OFFSET = "swipe_offset"
         private const val STATE_SWIPE_SESSION = "swipe_session"
         private const val STATE_SWIPE_HAS_MORE = "swipe_has_more"
+        private const val DEFAULT_TIMER_MINUTES = 30
+        private const val TIMER_TICK_MS = 500L
+        private const val TIMER_STOP_HINT_MS = 2_400L
+        private const val STATE_TIMER_DEADLINE = "timer_deadline"
+        private const val STATE_TIMER_EPISODES = "timer_episodes"
+        private const val STATE_TIMER_EDIT_MINUTES = "timer_edit_minutes"
+        private const val STATE_TIMER_EDIT_EPISODES = "timer_edit_episodes"
         private const val SWIPE_SETTLE_MS = 240L
         /** 首/末部继续拉时的阻尼，给出"到头了"的手感。 */
         private const val SWIPE_EDGE_RESISTANCE = 0.26f
