@@ -12,6 +12,8 @@ import com.duanjuwu.watch.data.model.SeriesSource
 import com.duanjuwu.watch.data.model.StreamInfo
 import com.duanjuwu.watch.player.PlayerDiagLog
 import android.os.Process
+import com.duanjuwu.watch.upstream.BizParamProbe
+import com.duanjuwu.watch.upstream.Bytevc2Probe
 import com.duanjuwu.watch.upstream.DanmakuIdentityException
 import com.duanjuwu.watch.upstream.DanmakuWindow
 import com.duanjuwu.watch.upstream.DeviceRegister
@@ -1028,7 +1030,11 @@ class AppSourceClient(
             )
         }
 
-        if (avcOnly && !selected.isAvc) {
+        // avcOnly 会话允许内置 bvc2 软解档作为兜底
+        val bvc2SoftFallback = com.duanjuwu.watch.upstream.CodecLabels.isBvc2(selected.codec) &&
+            com.duanjuwu.watch.upstream.ByteVc2Support.isSelectable() &&
+            com.duanjuwu.watch.upstream.ByteVc2Support.needsIjkSoftDecode()
+        if (avcOnly && !selected.isAvc && !bvc2SoftFallback) {
             PlayerDiagLog.e(
                 "avcOnly 选流异常：codec=${selected.codec.ifBlank { "?" }} q=${selected.quality}",
             )
@@ -1131,6 +1137,22 @@ class AppSourceClient(
             ) { route ->
                 val label = if (preference == PlaybackRoutePreference.AUTO && route != "primary-b") "fallback" else "route"
                 PlayerDiagLog.i("playback model $label=$route preference=${preference.name}")
+            }.also { ladder ->
+                // 一次性探针：确认 bytevc2 档的容器封装，判定开源 VVC 解码器能否替代。
+                ladder.diag.firstOrNull { it.filterReason == "unsupported_bytevc2" && !it.probeUrl.isNullOrBlank() }
+                    ?.probeUrl?.let { Bytevc2Probe.probeOnce(it, client) }
+                // 方案 B 参数实验：低清档被 bytevc2 占满时，尝试不同设备等级/平台参数，
+                // 看上游能否改发 AVC/HEVC 低清档。统一用默认 V5 签名，避免实验路径受 MetaSec 干扰。
+                if (ladder.diag.any { it.filterReason == "unsupported_bytevc2" }) {
+                    BizParamProbe.probeOnce(
+                        id = vid,
+                        device = identityQuery(),
+                        http = client,
+                        signer = MobilePlayback.signer,
+                        now = clock(),
+                        registerCookies = registerCookies(),
+                    )
+                }
             }
         return try {
             requestLadder(1)

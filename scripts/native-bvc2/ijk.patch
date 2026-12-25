@@ -1,0 +1,70 @@
+diff --git a/config/module.sh b/config/module.sh
+index 6613daa..6f6ce56 100755
+--- a/config/module.sh
++++ b/config/module.sh
+@@ -6,7 +6,7 @@ export COMMON_FF_CFG_FLAGS=
+ # export COMMON_FF_CFG_FLAGS="$COMMON_FF_CFG_FLAGS --prefix=PREFIX"
+ 
+ # Licensing options:
+-export COMMON_FF_CFG_FLAGS="$COMMON_FF_CFG_FLAGS --disable-gpl"
++export COMMON_FF_CFG_FLAGS="$COMMON_FF_CFG_FLAGS --enable-gpl --enable-version3"
+ # export COMMON_FF_CFG_FLAGS="$COMMON_FF_CFG_FLAGS --enable-version3"
+ export COMMON_FF_CFG_FLAGS="$COMMON_FF_CFG_FLAGS --disable-nonfree"
+ 
+@@ -78,6 +78,8 @@ export COMMON_FF_CFG_FLAGS="$COMMON_FF_CFG_FLAGS --enable-decoder=mp3*"
+ export COMMON_FF_CFG_FLAGS="$COMMON_FF_CFG_FLAGS --enable-decoder=flac"
+ export COMMON_FF_CFG_FLAGS="$COMMON_FF_CFG_FLAGS --enable-decoder=hevc"
+ export COMMON_FF_CFG_FLAGS="$COMMON_FF_CFG_FLAGS --enable-decoder=av1"
++export COMMON_FF_CFG_FLAGS="$COMMON_FF_CFG_FLAGS --enable-decoder=vvc"
++export COMMON_FF_CFG_FLAGS="$COMMON_FF_CFG_FLAGS --enable-decoder=bvc2"
+ # export COMMON_FF_CFG_FLAGS="$COMMON_FF_CFG_FLAGS --enable-decoder=vp8"
+ # export COMMON_FF_CFG_FLAGS="$COMMON_FF_CFG_FLAGS --enable-decoder=vp9"
+ 
+@@ -117,6 +119,7 @@ export COMMON_FF_CFG_FLAGS="$COMMON_FF_CFG_FLAGS --disable-parsers"
+ export COMMON_FF_CFG_FLAGS="$COMMON_FF_CFG_FLAGS --enable-parser=aac"
+ export COMMON_FF_CFG_FLAGS="$COMMON_FF_CFG_FLAGS --enable-parser=aac_latm"
+ export COMMON_FF_CFG_FLAGS="$COMMON_FF_CFG_FLAGS --enable-parser=h264"
++export COMMON_FF_CFG_FLAGS="$COMMON_FF_CFG_FLAGS --enable-parser=vvc"
+ export COMMON_FF_CFG_FLAGS="$COMMON_FF_CFG_FLAGS --enable-parser=flac"
+ # export COMMON_FF_CFG_FLAGS="$COMMON_FF_CFG_FLAGS --enable-parser=hevc"
+ 
+diff --git a/ijkmedia/ijkplayer/ff_ffplay.c b/ijkmedia/ijkplayer/ff_ffplay.c
+index f00f9e7..03922b7 100755
+--- a/ijkmedia/ijkplayer/ff_ffplay.c
++++ b/ijkmedia/ijkplayer/ff_ffplay.c
+@@ -2992,11 +2992,17 @@ static int stream_component_open(FFPlayer *ffp, int stream_index) {
+         goto fail;
+     avctx->pkt_timebase = ic->streams[stream_index]->time_base;
+     //MARK 查找对应解码器
+-    if (avctx->codec_id == AV_CODEC_ID_H264) {
++    // 仅当显式开启 MediaCodec 选项时才优先用 mediacodec 解码器。
++    // 原实现无视 mediacodec=0 强制按名选取，软解模式下也会选到 hevc_mediacodec，
++    // 在无 HEVC 硬解的手表上 avcodec_open2 失败导致视频流永远打不开。
++    if (avctx->codec_id == AV_CODEC_ID_H264 &&
++            (ffp->mediacodec_all_videos || ffp->mediacodec_avc)) {
+         codec = avcodec_find_decoder_by_name("h264_mediacodec");
+-    } else if (avctx->codec_id == AV_CODEC_ID_HEVC) {
++    } else if (avctx->codec_id == AV_CODEC_ID_HEVC &&
++            (ffp->mediacodec_all_videos || ffp->mediacodec_hevc)) {
+         codec = avcodec_find_decoder_by_name("hevc_mediacodec");
+-    } else if (avctx->codec_id == AV_CODEC_ID_AV1) {
++    } else if (avctx->codec_id == AV_CODEC_ID_AV1 &&
++            (ffp->mediacodec_all_videos || ffp->mediacodec_avc)) {
+         codec = avcodec_find_decoder_by_name("av1_mediacodec");
+     }
+ 
+diff --git a/ijkmedia/ijkplayer/ijkavformat/ijkasync.c b/ijkmedia/ijkplayer/ijkavformat/ijkasync.c
+index 8c209cf..b57db19 100644
+--- a/ijkmedia/ijkplayer/ijkavformat/ijkasync.c
++++ b/ijkmedia/ijkplayer/ijkavformat/ijkasync.c
+@@ -138,8 +138,9 @@ ring_generic_read(RingBuffer *ring, void *dest, int buf_size,
+ 
+ static int
+ ring_generic_write(RingBuffer *ring, void *src, int size, int (*func)(void *, void *, size_t *)) {
++    size_t nb_elems = (size_t)size;
+     av_assert2(size <= ring_space(ring));
+-    return av_fifo_write_from_cb(ring->fifo, func, src, &size);
++    return av_fifo_write_from_cb(ring->fifo, func, src, &nb_elems);
+ }
+ 
+ static int ring_size_of_read_back(RingBuffer *ring) {

@@ -37,23 +37,51 @@ internal object RedfruitSyncPolicy {
         return first.positionMs.compareTo(second.positionMs)
     }
 
+    /**
+     * 最近一次写入优先：用于云端历史回写本地库。
+     *
+     * 用户重看已看完的剧时，新进度集数会低于云端旧记录，但写入时间更新；
+     * 若仍按「集数最大」合并，本地新进度会被云端旧的高集数覆盖，表现为「进度没保存」。
+     */
+    fun compareRecentWrite(
+        first: WatchHistoryEntity,
+        second: WatchHistoryEntity,
+    ): Int {
+        val updated = first.updatedAt.compareTo(second.updatedAt)
+        if (updated != 0) return updated
+        val episode = first.episodeNumber.compareTo(second.episodeNumber)
+        if (episode != 0) return episode
+        return first.positionMs.compareTo(second.positionMs)
+    }
+
     fun mergedHistory(
         local: List<WatchHistoryEntity>,
         remote: List<WatchHistoryEntity>,
         replaceLocal: Boolean = false,
+        preferLatestWrite: Boolean = false,
     ): List<WatchHistoryEntity> = latestBySeries(
         if (replaceLocal) remote else local + remote,
+        preferLatestWrite = preferLatestWrite,
     )
 
-    fun latestBySeries(rows: List<WatchHistoryEntity>): List<WatchHistoryEntity> =
+    fun latestBySeries(
+        rows: List<WatchHistoryEntity>,
+        preferLatestWrite: Boolean = false,
+    ): List<WatchHistoryEntity> =
         rows
             .groupBy { it.seriesId }
             .values
             .mapNotNull { entries ->
                 val best = entries.maxWithOrNull(
-                    compareBy<WatchHistoryEntity> { it.episodeNumber }
-                        .thenBy { it.updatedAt }
-                        .thenBy { it.positionMs },
+                    if (preferLatestWrite) {
+                        compareBy<WatchHistoryEntity> { it.updatedAt }
+                            .thenBy { it.episodeNumber }
+                            .thenBy { it.positionMs }
+                    } else {
+                        compareBy<WatchHistoryEntity> { it.episodeNumber }
+                            .thenBy { it.updatedAt }
+                            .thenBy { it.positionMs }
+                    },
                 ) ?: return@mapNotNull null
                 val maxCount = entries.maxOf { it.episodeCount }
                 if (maxCount > best.episodeCount) best.copy(episodeCount = maxCount) else best

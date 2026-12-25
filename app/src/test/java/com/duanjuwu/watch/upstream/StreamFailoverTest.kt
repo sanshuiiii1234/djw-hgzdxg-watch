@@ -76,6 +76,31 @@ class StreamFailoverTest {
     }
 
     @Test
+    fun blockedBvc2IsSkippedSoHardCarryHevcIsPicked() {
+        val ladder = listOf(
+            r(480, "bytevc2"),
+            r(360, "bytevc2"),
+            r(1080, "bytevc1"),
+        )
+        ByteVc2Support.resetSessionBlockForTest()
+        try {
+            // 未阻断时：cap 480 内优先落到 bvc2 低清档
+            val before = StreamFailover.pick(ladder, 480, emptySet())
+            assertNotNull(before)
+            assertTrue(CodecLabels.isBvc2(before!!.codec))
+
+            // 本进程 bvc2 解码失败后：跳过所有 bvc2 档，只能落到 1080 bytevc1（硬扛）
+            ByteVc2Support.blockForSession()
+            val after = StreamFailover.pick(ladder, 1080, emptySet())
+            assertNotNull(after)
+            assertEquals(1080, after!!.quality)
+            assertTrue(after.isHevc)
+        } finally {
+            ByteVc2Support.resetSessionBlockForTest()
+        }
+    }
+
+    @Test
     fun avcOnlyNeverReturnsHevcEvenAfterAvcExhausted() {
         val ladder = listOf(r(480, "h264"), r(480, "bytevc1"))
         val failed = setOf(StreamFailover.key(ladder.first()))

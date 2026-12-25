@@ -21,4 +21,11 @@ object CodecLabels {
         if (n in HEVC) return true
         return HEVC.any { it in n }
     }
+
+    /** bytevc2 / bvc2（字节 VVC 变体）：仅内置 FFmpeg bvc2 软解可播。 */
+    fun isBvc2(raw: String): Boolean {
+        val n = normalize(raw)
+        return n.contains("bytevc2") ||
+            Regex("(^|[^a-z0-9])bvc2([^a-z0-9]|$)").containsMatchIn(n)
+    }
 }

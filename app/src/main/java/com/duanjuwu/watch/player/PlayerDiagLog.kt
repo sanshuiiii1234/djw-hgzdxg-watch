@@ -102,8 +102,24 @@ object PlayerDiagLog {
                         )
                     }
                 }
+                // IJK 原生层崩溃现场（ijkcrash.c 写入）：启动时并入诊断并删除原文件
+                runCatching { appendIjkNativeCrash(context.applicationContext.filesDir) }
             }
         }
+    }
+
+    /** 读回 IJK 原生崩溃记录并逐行写入诊断（每行短于 240 字符，避免被清洗截断）。 */
+    private fun appendIjkNativeCrash(filesDir: java.io.File) {
+        val file = java.io.File(filesDir, "ijk_crash.txt")
+        if (!file.isFile || file.length() <= 0L) return
+        val text = runCatching { file.readText() }.getOrNull().orEmpty()
+        runCatching { file.delete() }
+        if (text.isBlank()) return
+        append("E", "ijk_crash| begin")
+        text.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.take(72).forEach { line ->
+            append("E", "ijk_crash| " + line.take(220))
+        }
+        append("E", "ijk_crash| end")
     }
 
     fun clearSession() {

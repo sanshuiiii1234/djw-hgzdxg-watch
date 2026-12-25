@@ -93,6 +93,7 @@ import com.duanjuwu.watch.player.DanmakuLayout
 import com.duanjuwu.watch.player.DanmakuSession
 import com.duanjuwu.watch.player.DecodePath
 import com.duanjuwu.watch.player.IjkPlayerEngine
+import com.duanjuwu.watch.player.NativeLogDump
 import com.duanjuwu.watch.player.PlaybackPowerController
 import com.duanjuwu.watch.player.PlaybackQualityConsent
 import com.duanjuwu.watch.player.PlayerChromeInsets
@@ -3274,6 +3275,18 @@ class PlayerActivity : WatchDisplayActivity() {
                         "本机仅支持 AVC，当前源为 ${stream.codec.ifBlank { "HEVC" }}",
                     )
                 }
+                // bytevc2（VVC）只有内置 FFmpeg bvc2 软解能播：无条件切 IJK 软解
+                if (
+                    CodecLabels.isBvc2(stream.codec) &&
+                    com.duanjuwu.watch.upstream.ByteVc2Support.needsIjkSoftDecode()
+                ) {
+                    activeKernel = PlayerKernel.IJK
+                    softDecodePreferred = true
+                    forceAvcOnly = false
+                    PlayerDiagLog.i(
+                        "bvc2_soft force ijk soft decode codec=${stream.codec} q=${stream.quality}",
+                    )
+                }
                 // 下一档为 HEVC 时优先 IJK 软解（手表更安全）
                 if (
                     CodecLabels.isHevc(stream.codec) &&
@@ -3595,6 +3608,21 @@ class PlayerActivity : WatchDisplayActivity() {
                 override fun onError(what: Int, extra: Int, message: String?) {
                     if (ijkEngine !== engine || (token != playGeneration && playJob?.isActive == true)) return
                     PlayerDiagLog.e(message ?: "ijk error")
+                    // bvc2（内置 VVC 软解）失败：全进程停用 bvc2 并排除本集 bvc2 档，改走原 1080 硬扛路径
+                    if (CodecLabels.isBvc2(stream.codec)) {
+                        PlayerDiagLog.w(
+                            "bvc2 play failed → block bvc2 for session & fallback to non-bvc2 rung",
+                        )
+                        if (tryPlaybackFailover(
+                                stream, activePosition(), reason = "ijk_bvc2_error",
+                                trySameQualityBackup = false,
+                            )
+                        ) return
+                        // attempts 已用尽：状态已清理，直接重载走非 bvc2 档
+                        startPositionMs = activePosition().coerceAtLeast(0L)
+                        loadCurrent()
+                        return
+                    }
                     val ioFailure = what == IMediaPlayer.MEDIA_ERROR_IO ||
                         extra == IMediaPlayer.MEDIA_ERROR_IO ||
                         what == IMediaPlayer.MEDIA_ERROR_TIMED_OUT ||
@@ -3865,7 +3893,15 @@ class PlayerActivity : WatchDisplayActivity() {
     private fun scheduleFirstFrameWatch(token: Int, stream: StreamInfo) {
         if (videoFrameRendered || playbackFailoverAttempts >= StreamFailover.MAX_ATTEMPTS) return
         if (firstFrameWatchJob?.isActive == true) return
-        val timeout = WatchDecodePolicy.firstFrameTimeoutMs(this)
+        // bvc2（VVC）软解计算量远大于 HEVC，首帧常需数秒；用通用 3.5s 会误判超时并回退。
+        val baseTimeout = WatchDecodePolicy.firstFrameTimeoutMs(this)
+        val timeout = when {
+            CodecLabels.isBvc2(stream.codec) -> maxOf(baseTimeout, BVC2_FIRST_FRAME_TIMEOUT_MS)
+            // 1080p 软解首帧也要数秒（实测首次 >3.5s），通用阈值会误杀并多走一轮重试
+            softDecodePreferred && CacheQualityLabel.heightOrZero(stream.quality) >= 1080 ->
+                maxOf(baseTimeout, HEAVY_SOFT_FIRST_FRAME_TIMEOUT_MS)
+            else -> baseTimeout
+        }
         firstFrameWatchJob = lifecycleScope.launch {
             // 短窗：READY 后视频解码器仍为空 → 立即恢复（CD12 Max / bytevc1 静默无解码器）
             delay(1_200L)
@@ -3911,6 +3947,9 @@ class PlayerActivity : WatchDisplayActivity() {
                 "null_video_decoder"
             } else {
                 "first_frame_timeout"
+            }
+            if (activeKernel == PlayerKernel.IJK) {
+                NativeLogDump.dumpIjk("first_frame_timeout_${stream.codec}")
             }
             if (!tryPlaybackFailover(stream, activePosition(), reason = reason)) {
                 binding.retryButton.visibility = View.VISIBLE
@@ -3959,6 +3998,57 @@ class PlayerActivity : WatchDisplayActivity() {
     }
 
     /**
+     * bvc2 低清档解码失败后的统一收拾：
+     * - 全进程停用 bvc2 选流（不写设置，重启/重开设置开关恢复）；
+     * - 本集所有 bvc2 档记入失败集合，任何回退路径都不会再挑到它们；
+     * - 清掉 avcOnly（本 Type 片源常只剩 1080 bytevc1，avcOnly 会把唯一可播档也拒掉）；
+     * - arm64 上保持 IJK 软解（内置 FFmpeg 含 H.264/HEVC 软解，是硬扛路径的载体）。
+     */
+    private fun prepareBvc2Fallback(stream: StreamInfo, reason: String) {
+        com.duanjuwu.watch.upstream.ByteVc2Support.blockForSession()
+        NativeLogDump.dumpIjk("bvc2_$reason")
+        ladderRenditions.filter { CodecLabels.isBvc2(it.codec) }
+            .forEach { failedStreamKeys.add(StreamFailover.key(it)) }
+        if (stream.url.isNotBlank()) {
+            failedStreamKeys.add(StreamFailover.key(stream.quality, stream.codec, stream.url))
+        }
+        activeStreamKey?.let { failedStreamKeys.add(it) }
+        forceAvcOnly = false
+        if (IjkPlayerEngine.isAbiSupported()) {
+            activeKernel = PlayerKernel.IJK
+            softDecodePreferred = true
+        }
+        // bvc2 全停后若 ≤cap 里没有其它可播档（例如低清档全是 bytevc2，仅 1080p 是 bytevc1），
+        // 按“缺低档时用最低高档”兜底：本集临时允许越级到最低的非 bvc2 档（1080p 软解），
+        // 不再因为上限硬顶直接报「没有可用的 ≤480p 片源」。
+        val cap = resolveEffectiveMaxQuality()
+        val bvc2Excluded = ladderRenditions.filter { CodecLabels.isBvc2(it.codec) }
+            .mapTo(HashSet()) { StreamFailover.key(it) }
+        val hasInCapNonBvc2 = ladderRenditions.any {
+            !CodecLabels.isBvc2(it.codec) && it.quality in 1..cap &&
+                StreamFailover.key(it) !in failedStreamKeys && StreamFailover.key(it) !in bvc2Excluded
+        }
+        var escalated = -1
+        if (!hasInCapNonBvc2) {
+            val above = ladderRenditions
+                .filter {
+                    !CodecLabels.isBvc2(it.codec) && it.quality > cap &&
+                        it.quality <= PlaybackQualityConsent.MAX_FALLBACK_QUALITY
+                }
+                .minByOrNull { it.quality }
+            if (above != null) {
+                episodeInformedMaxQuality = above.quality
+                escalated = above.quality
+            }
+        }
+        PlayerDiagLog.w(
+            "bvc2[$reason] stop bvc2 for session; excluded=${failedStreamKeys.size} " +
+                "kernel=$activeKernel soft=$softDecodePreferred avcOnly=$forceAvcOnly" +
+                if (escalated > 0) " escalateAboveCap=${cap}p→${escalated}p" else "",
+        )
+    }
+
+    /**
      * 播放失败自动恢复：先沿阶梯切下一档（偏 AVC / 降档），再切解码策略。
      * 切流时才把当前档记入失败集；解码回退可对同一 URL 换内核重试。
      * @return true 表示已发起重试（勿再 toast 终态错误）。
@@ -3972,10 +4062,23 @@ class PlayerActivity : WatchDisplayActivity() {
     ): Boolean {
         val rejection = remoteVideo?.upstreamRejection()?.statusCode ?: httpStatus
         if (isExplicitMediaRejection(rejection)) return false
+        val wasBvc2 = CodecLabels.isBvc2(stream.codec)
+        if (wasBvc2) prepareBvc2Fallback(stream, reason)
         if (trySameQualityBackup && tryCdnBackup(stream, positionMs, reason)) return true
         if (playbackFailoverAttempts >= StreamFailover.MAX_ATTEMPTS) {
             PlayerDiagLog.w("failover cap reached ($playbackFailoverAttempts) reason=$reason")
             return false
+        }
+        // bvc2 失败不再走「同流换内核/阶段降级」：直接重选非 bvc2 档（如 1080 bytevc1 硬扛）
+        if (wasBvc2) {
+            playbackFailoverAttempts++
+            startPositionMs = positionMs.coerceAtLeast(0L)
+            PlayerDiagLog.w(
+                "failover[$reason] bvc2 → reselect non-bvc2 rung attempt=$playbackFailoverAttempts " +
+                    "kernel=$activeKernel soft=$softDecodePreferred avcOnly=$forceAvcOnly",
+            )
+            loadCurrent()
+            return true
         }
         // 硬解失败：先同档同流切软解重试（保住 480p），再走阶梯降档切流
         if (WatchDecodePolicy.shouldRetryDecodeBeforeFailover(
@@ -3997,10 +4100,16 @@ class PlayerActivity : WatchDisplayActivity() {
         if (!playingFromCache && hasCurrentLadder &&
             (stream.url.isNotBlank() || reason == "fetch_or_select_failed")
         ) {
-            val exclude = if (stream.url.isNotBlank() && currentKey.isNotBlank()) {
-                failedStreamKeys + currentKey
-            } else {
-                failedStreamKeys
+            val exclude = buildSet {
+                if (stream.url.isNotBlank() && currentKey.isNotBlank()) {
+                    add(currentKey)
+                }
+                addAll(failedStreamKeys)
+                // bvc2 软解失败时把同集所有 bvc2 档一并排除，直接回退到可播的 1080 档
+                if (CodecLabels.isBvc2(stream.codec)) {
+                    ladderRenditions.filter { CodecLabels.isBvc2(it.codec) }
+                        .forEach { add(StreamFailover.key(it)) }
+                }
             }
             val next = StreamFailover.pick(
                 renditions = ladderRenditions,
@@ -4106,11 +4215,19 @@ class PlayerActivity : WatchDisplayActivity() {
             }
             else -> {
                 if (activeKernel == PlayerKernel.IJK) {
-                    // IJK 已失败：回 Media3 仅软解 + 偏 AVC（仍非永久禁 HEVC）
-                    activeKernel = PlayerKernel.MEDIA3
-                    videoCodecMode = WatchDecodePolicy.VideoCodecMode.SoftwareOnly
-                    softDecodePreferred = true
-                    forceAvcOnly = true
+                    if (IjkPlayerEngine.isAbiSupported()) {
+                        // 有内置 FFmpeg 软解时绝不切 Media3 + avcOnly：
+                        // 这类片源常只剩 1080 bytevc1，avcOnly 会把唯一可播档拒掉，直接死路。
+                        activeKernel = PlayerKernel.IJK
+                        softDecodePreferred = true
+                        forceAvcOnly = false
+                    } else {
+                        // IJK 已失败且无内置软解：回 Media3 仅软解 + 偏 AVC（仍非永久禁 HEVC）
+                        activeKernel = PlayerKernel.MEDIA3
+                        videoCodecMode = WatchDecodePolicy.VideoCodecMode.SoftwareOnly
+                        softDecodePreferred = true
+                        forceAvcOnly = true
+                    }
                 } else {
                     activeKernel = PlayerKernel.IJK
                     softDecodePreferred = true
@@ -6144,6 +6261,8 @@ class PlayerActivity : WatchDisplayActivity() {
     }
 
     companion object {
+        private const val BVC2_FIRST_FRAME_TIMEOUT_MS = 10_000L
+        private const val HEAVY_SOFT_FIRST_FRAME_TIMEOUT_MS = 8_000L
         private const val WHEEL_LOG_TAG = "HgwWheelScroll"
         private const val EPISODE_WHEEL_DEBOUNCE_MS = 500L
         /** 本集播过这个比例后才预取下一集，避免起播即抢带宽。 */

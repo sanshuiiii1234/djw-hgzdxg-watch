@@ -25,7 +25,179 @@ data class AppRelease(
 
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
-                AppRelease(
+        AppRelease(
+            versionName = "3.1.17-beta",
+            date = "2026-12-25",
+            headline = "越级兜底已生效（该集 1080p 632ms 出帧）；1080p 软解首帧放宽到 8 秒，诊断抓取过滤消息刷屏",
+            notes = listOf(
+                "3.1.16-beta 日志确认：该集 480p bvc2 等到 10 秒仍无首帧（不是看门狗误杀，是 VVC 解码真的没出帧），回退按兜底成功越级 1080p bytevc1，632ms 出首帧，整集可播",
+                "1080p 软解首帧实测首次会超过通用 3.5 秒被误杀重来一轮，现同样放宽到 8 秒",
+                "诊断改进：IJK 的 FFP_MSG/选项流水日志每秒上千条，把真正的解码错误挤出导出窗口；现过滤这些噪音、相邻去重、优先保留 error/decode/vvc/hevc 相关行，下次 bvc2 无帧可直接看到 FFmpeg 层原因",
+                "本版为本地实验 beta，正式通道仍为 v3.1.1，签名一致可覆盖安装，数据保留",
+            ),
+        ),
+        AppRelease(
+            versionName = "3.1.16-beta",
+            date = "2026-12-25",
+            headline = "bvc2 首帧放宽到 10 秒、失败回退不再被上限卡死（低清全 bvc2 时越级 1080p 兜底）",
+            notes = listOf(
+                "3.1.15-beta 日志：某集低清档全是 bytevc2（360/480/540/720），仅 1080p 是 bytevc1；480p bvc2 3.5 秒内未出首帧被通用首帧看门狗误杀，回退时又因上限 480p 禁止越级，最终报「没有可用的 ≤480p 片源（低清档编码不支持，已拒绝越级软解）」",
+                "放宽：bvc2（VVC 软解）首帧等待 10 秒，不再和 HEVC 共用 3.5 秒阈值；真卡死再回退",
+                "修复回退死局：bvc2 会话停用后若上限内没有其它可播档，自动按「缺低档用最低高档」越级到最低的非 bvc2 档（本集 1080p bytevc1 软解），不弹上限确认、不报无片源",
+                "修复本集最低可播计算：会话停用的 bvc2 档不再算作可播越级档，避免提示「本集最低可播 540p」后仍选到 bvc2 失败",
+                "本版为本地实验 beta，正式通道仍为 v3.1.1，签名一致可覆盖安装，数据保留",
+            ),
+        ),
+        AppRelease(
+            versionName = "3.1.15-beta",
+            date = "2026-12-25",
+            headline = "480p bvc2 软解已可用；放宽冷启动首个 prepare 超时，首集不再被看门狗误杀重试",
+            notes = listOf(
+                "3.1.14-beta 验证：480p bytevc2 低清档由内置 VVC 软解正常出画（first frame 1.1～1.6 秒），1080p/480p bytevc1 同样正常，不再出现 1080 硬扛",
+                "日志发现：应用冷启动后的第一次 prepare 要加载 so、取加密头、初始化解码器，耗时超过 10 秒，被 prepare 看门狗误判超时并反复重试，首集拖到 18 秒才出首帧；后续热态都 1 秒内",
+                "调整：首个会话 prepare 超时 25 秒、之后 12 秒，首次成功后再收紧；仍保留超时抓原生日志并回退，不会无限转圈",
+                "本版为本地实验 beta，正式通道仍为 v3.1.1，签名一致可覆盖安装，数据保留",
+            ),
+        ),
+        AppRelease(
+            versionName = "3.1.14-beta",
+            date = "2026-12-25",
+            headline = "关闭 IJK 探测阶段，修复起播 10 秒卡 prepare；软解首帧已恢复",
+            notes = listOf(
+                "v3.1.13-beta 日志确认：HEVC/bvc2 软解已能出帧（360p 首帧已渲染），但 IJK 的 avformat_find_stream_info 阶段在加密流上要跑 3~10 秒，导致 prepare 超时反复回退",
+                "根因：find_stream_info 会先解码探测流参数，每次读包都要走 Java 解密样本，手表上耗时极长；MP4 的 moov 索引本身已含完整流参数，不需要这步",
+                "修复：IJK 选项关闭 find_stream_info（find_stream_info=0），prepare 只读索引即返回，onPrepared 和首帧重建速度恢复",
+                "保留 prepare 超时看门狗（10 秒）与首帧看门狗；本版为本地实验 beta，正式通道仍为 v3.1.1，签名一致可覆盖安装，数据保留",
+            ),
+        ),
+        AppRelease(
+            versionName = "3.1.13-beta",
+            date = "2026-12-25",
+            headline = "修复禁用 mediacodec 解码器连带关闭 HEVC 解析器导致全部卡 prepare；软解不再误选 hevc_mediacodec",
+            notes = listOf(
+                "v3.1.12-beta 日志定位：所有档位停在 ijk prepare 后无任何回调——FFmpeg configure 中 hevc_mediacodec 会 select hevc_parser，禁用该解码器时一并把 hevc_parser 关掉了，缺解析器导致 avformat_find_stream_info 打不开 HEVC 流",
+                "修复：显式 --enable-parser=hevc，保留 hevc/h264/vvc 解析器；同时仍不编 mediacodec 解码器",
+                "修补 IJK ff_ffplay.c 的解码器选择：原代码无视 mediacodec=0，软解也强制按名选 hevc_mediacodec（无 HEVC 硬解的手表上打不开、prepare 拖到 14 秒）；现仅在显式开启 mediacodec 选项时才优先硬解解码器，软解直接走 ff_hevc/ff_bvc2",
+                "新增 IJK 准备超时看门狗（10 秒）：onPrepared 迟迟不来时抓取原生日志并按错误回退，不再静默转圈",
+                "本版为本地实验 beta，正式通道仍为 v3.1.1，签名一致可覆盖安装，数据保留",
+            ),
+        ),
+        AppRelease(
+            versionName = "3.1.12-beta",
+            date = "2026-12-25",
+            headline = "bvc2 改为带内参数集 + 关闭内置 mediacodec 解码器，修复低清档黑屏与 1080p 软解不出帧",
+            notes = listOf(
+                "按 v3.1.11-beta 日志定位：bvc2 解码器打开失败（Invalid NAL unit size 17252864 > 441）——bv2C 配置盒不是 4 字节长度前缀 NAL，不能当 extradata；librempeg 不读 bv2C，参数集在关键帧码流内带内解析",
+                "原生侧不再把 bv2C 读作 extradata：bvc2 解码器打开成功、直接按 4 字节长度前缀切 NAL，低清档走内置软解出帧",
+                "同时修复新原生库附带 FFmpeg 自带 h264/hevc/av1_mediacodec 解码器的问题：IJK 软解路径会按名误选 hevc_mediacodec，导致 1080p（及普通 HEVC）无首帧、准备耗时 14 秒；本版与旧 libijkffmpeg 对齐，不编这些 mediacodec 解码器",
+                "首帧超时（IJK）会顺带抓取原生日志，便于后续定位；本版为本地实验 beta，正式通道仍为 v3.1.1，签名一致可覆盖安装，数据保留",
+            ),
+        ),
+        AppRelease(
+            versionName = "3.1.11-beta",
+            date = "2026-12-25",
+            headline = "修复内置 bvc2 解码器注册顺序导致的空指针崩溃，低清档正式走通软解",
+            notes = listOf(
+                "按 v3.1.10-beta 抓到的崩溃现场定位：ff_decode_preinit 读取 avctx->codec_descriptor->props 时 codec_descriptor 为 NULL（fault=0x18）",
+                "根因：bvc2 的 AVCodecID 追加在枚举末尾（LEAD 之后），但描述符表 codec_descriptors 仍把 bvc2 条目插在 VVC 之后，破坏按 id 升序；avcodec_descriptor_get 用二分查找直接返回 NULL",
+                "修正：把 bvc2 描述符移到描述符表 video 段末尾（LEAD 之后），保持与枚举顺序一致；解码器本身与 1080p 路径逻辑不变",
+                "本版为本地实验 beta，正式通道仍为 v3.1.1，签名一致可覆盖安装，数据保留",
+            ),
+        ),
+        AppRelease(
+            versionName = "3.1.10-beta",
+            date = "2026-12-25",
+            headline = "诊断版：IJK 原生层崩溃现场记录，定位 bvc2 播放闪退",
+            notes = listOf(
+                "新增 IJK 原生崩溃记录：SIGSEGV/SIGBUS/SIGABRT/SIGILL/SIGFPE 时把 PC/LR/通用寄存器、模块基址、栈上返回地址写入应用私有目录，下次启动并入诊断日志（ijk_crash| 行）",
+                "仅当故障 PC 落在 ijk 三件原生库内才记录，ART 判空等系统信号交还原处理器，不影响正常报错与大 Java 崩溃采集",
+                "v3.1.9-beta 已确认 ijkmediadatasource 协议恢复（不再 Protocol not found）；bvc2 档进入解码阶段后原生崩溃，本版用于拿到崩溃调用链以精确定位",
+                "本版为本地实验 beta，正式通道仍为 v3.1.1，签名一致可覆盖安装，数据保留",
+            ),
+        ),
+        AppRelease(
+            versionName = "3.1.9-beta",
+            date = "2026-12-25",
+            headline = "修复内置 FFmpeg 7.1 缺少 ijkmediadatasource 等 ijk 自研协议，导致所有 IJK 播放立刻报 -10000 的问题",
+            notes = listOf(
+                "FFmpeg 7.1 侧把 ijkmediadatasource/ijkio/ijklongurl/ijktcphook/ijkhttphook/ijksegment 六个 ijk 自研协议补进协议表（同时补 ijklas/ijklivehook 解复用器），原生日志不再出现「ijkmediadatasource: Protocol not found」",
+                "修复 v3.1.5-beta 起新原生库导致的全部 IJK 软解播放失败（含 1080p 硬扛与 bvc2 档）；bvc2 内置软解仍默认开启，解码失败会自动回退原 1080p 策略",
+                "保留 3.1.8-beta 的 bvc2 失败整体回退与原生日志抓取；本版为本地实验 beta，正式通道仍为 v3.1.1，签名一致可覆盖安装，数据保留",
+            ),
+        ),
+        AppRelease(
+            versionName = "3.1.8-beta",
+            date = "2026-12-25",
+            headline = "修复 bvc2 失败回退时被 avcOnly 拦死、重复弹「没有可用的 AVC/H.264 清晰度」",
+            notes = listOf(
+                "bvc2 解码失败（报错/首帧超时/无解码器）统一处理：本进程停用 bvc2 选流、本集 bvc2 档全部排除、强制关闭 avcOnly，并直接重选非 bvc2 档（如 1080p bytevc1 硬扛）",
+                "修复黑屏回退第二段在 arm64 上切 Media3 + 强制 avcOnly 导致只剩 1080 HEVC 的集被整体拒绝、只能看到报错的问题；有内置 FFmpeg 软解时始终保留 IJK 软解兜底",
+                "不再把设置里的 bvc2 开关改写成关闭（原实现失败一次会静默关掉整个进程的 bvc2 且与设置页显示不一致）；重启应用或重新打开开关可再次尝试 bvc2",
+                "失败时自动转存原生 logcat（含首帧超时场景，3 秒节流），复现后到「设置 → 导出诊断日志」发回；本版为本地实验 beta，正式通道仍为 v3.1.1，签名一致可覆盖安装",
+            ),
+        ),
+        AppRelease(
+            versionName = "3.1.7-beta",
+            date = "2026-12-25",
+            headline = "诊断版：bvc2 播放失败时收集原生错误日志，并自动回退 1080 硬扛流程",
+            notes = listOf(
+                "IJK 报错时把本进程 logcat 里 IJKMEDIA/FFmpeg 的原生错误行（如 av_read_frame error、解码器初始化失败原因）写入诊断日志，便于定位 bvc2 软解失败根因",
+                "bvc2 档播放失败时：本集 bvc2 档标记失败并在当前会话停用，自动回到 1080p（硬扛）知情流程，不再停在 ijk error 提示",
+                "复现失败后到「设置 → 导出诊断日志」发回即可；本版为本地实验 beta，正式通道仍为 v3.1.1，签名一致可覆盖安装",
+            ),
+        ),
+        AppRelease(
+            versionName = "3.1.6-beta",
+            date = "2026-12-25",
+            headline = "修复强制 AVC 会话下 bvc2 低清档被误拒、提示没有可用清晰度的问题",
+            notes = listOf(
+                "脆弱 SoC 默认只放行 AVC 的会话里，内置 bvc2 软解可用时将 ≤720p 的 bvc2 档作为可播兜底（AVC 仍优先），不再弹出「没有可用的 AVC/H.264 清晰度」",
+                "选到 bvc2 档后关闭 avcOnly 限制并强制走内置 IJK 软解；解码失败时同集 bvc2 档整体排除，回退原 1080p 可播档",
+                "含 v3.1.5-beta 的 FFmpeg 7.1 + bvc2 解码与 bv2C 配置盒支持；本版为本地实验 beta，正式通道仍为 v3.1.1，签名一致可覆盖安装，数据保留",
+            ),
+        ),
+        AppRelease(
+            versionName = "3.1.5-beta",
+            date = "2026-12-25",
+            headline = "实验版：内置 bytevc2（VVC）软解，低清档不再被迫 1080p 硬扛",
+            notes = listOf(
+                "打包升级：ijkplayer 原生库换为 FFmpeg 7.1 + bvc2 解码补丁，内置 bvc2（VVC）软解，arm64 设备可直接播放 360/480/540/720 低清档",
+                "播到低清档为 bytevc2 的剧集时自动选低清档并走内置软解，不再被迫硬扛 1080p；解码异常时自动回退原策略",
+                "设置页「bytevc2 低清软解（内置）」默认开启，最高 720p，可手动关闭；32 位设备仍按原策略",
+                "本版为本地实验 beta，正式更新通道仍指向 v3.1.1，与历史版本签名一致，可直接覆盖安装，数据保留",
+            ),
+        ),
+        AppRelease(
+            versionName = "3.1.4-beta",
+            date = "2026-12-25",
+            headline = "实验版：尝试多组设备等级/平台参数，争取上游改发 AVC/HEVC 低清档，免除 1080 硬扛",
+            notes = listOf(
+                "播到仅 1080 可播（低清档全为 bytevc2）的剧集时，后台用 8 组官方真实出现过的 device_level / video_platform / use_os_player 参数各请求一次，把每组低清档编码写入诊断日志（脱敏，不含 URL 与令牌）",
+                "用于判定方案 B 能否让上游改发可播的 AVC/HEVC 低清档；不改变正常播放行为，每进程只跑一次，导出诊断日志发给开发者即可确认结论",
+                "含 v3.1.2-beta 重看进度修复与 v3.1.3-beta 的 bytevc2 容器探针；本版为本地实验 beta，正式更新通道仍指向 v3.1.1，与历史版本签名一致，可直接覆盖安装，数据保留",
+            ),
+        ),
+        AppRelease(
+            versionName = "3.1.3-beta",
+            date = "2026-12-25",
+            headline = "验证版：抓取 bytevc2 低清档容器首包，判定开源 VVC 解码器能否替代",
+            notes = listOf(
+                "播到仅 1080 可播（硬扛）的剧集时，后台一次性抓取被丢弃的 bytevc2 低清档首包 64KB，分析容器封装（ftyp / bvc2 / bv2C 等），结论写入诊断日志，不含 URL 与令牌",
+                "含 v3.1.2-beta 的重看已看完剧集进度修复；可在「设置 → 导出诊断日志」把日志发给开发者确认后续方案",
+                "本版为本地验证 beta，正式更新通道仍指向 v3.1.1；与历史版本签名一致，可直接覆盖安装，数据保留",
+            ),
+        ),
+        AppRelease(
+            versionName = "3.1.2-beta",
+            date = "2026-12-25",
+            headline = "修复重看已看完剧集时进度被云端旧记录覆盖、无法保存的问题",
+            notes = listOf(
+                "重看已看完的剧时，新进度集数低于云端旧记录，云端回写本地改为以最近一次写入时间为准，不再把进度顶回原来看完的集数",
+                "首次登录选择「用云端数据」及跨设备按最远集数合并的策略保持不变，仅保护本机重看的新进度",
+                "本版为 beta，正式更新通道仍指向 v3.1.1；与历史版本签名一致，可直接覆盖安装，数据保留",
+            ),
+        ),
+        AppRelease(
             versionName = "3.1.1",
             date = "2026-12-25",
             headline = "历史版本列表只保留可下载版本：已下架版本不再展示，也不再提供回退",

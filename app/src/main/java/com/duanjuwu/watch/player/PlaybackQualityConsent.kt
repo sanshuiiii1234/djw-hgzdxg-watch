@@ -1,5 +1,7 @@
 package com.duanjuwu.watch.player
 
+import com.duanjuwu.watch.upstream.ByteVc2Support
+import com.duanjuwu.watch.upstream.CodecLabels
 import com.duanjuwu.watch.upstream.Rendition
 import com.duanjuwu.watch.upstream.StreamFailover
 
@@ -30,7 +32,9 @@ internal class PlaybackQualityConsent {
             excluded: Set<String>,
         ): Int? = renditions.asSequence()
             .filter {
-                it.quality > cap && it.quality <= MAX_FALLBACK_QUALITY &&
+                // 本会话已停用 bvc2（解码失败）时不再把它算作“最低可播高档”
+                (!CodecLabels.isBvc2(it.codec) || ByteVc2Support.isSelectable()) &&
+                    it.quality > cap && it.quality <= MAX_FALLBACK_QUALITY &&
                     it.url.isNotBlank() && (!avcOnly || it.isAvc) &&
                     StreamFailover.key(it) !in excluded
             }

@@ -3,6 +3,8 @@ package com.duanjuwu.watch.player
 import android.content.Context
 import android.graphics.SurfaceTexture
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.view.Surface
 import android.view.TextureView
 import com.duanjuwu.watch.BuildConfig
@@ -38,6 +40,15 @@ class IjkPlayerEngine(
     private var surface: Surface? = null
     private var remote: RemoteVideo? = null
     private val released = AtomicBoolean(false)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var prepared = false
+    private var prepareTimeoutMs = PREPARE_TIMEOUT_MS
+    private val prepareTimeout = Runnable {
+        if (released.get() || prepared) return@Runnable
+        PlayerDiagLog.w("ijk prepare timeout ${prepareTimeoutMs}ms, dump native log")
+        Thread({ NativeLogDump.dumpIjk("prepare_timeout") }, "hg-nativelog").start()
+        listener.onError(-10001, 0, "ijk prepare timeout ${prepareTimeoutMs}ms")
+    }
     private var firstFrameNotified = false
     private var videoWidth = 0
     private var videoHeight = 0
@@ -54,6 +65,7 @@ class IjkPlayerEngine(
     ) {
         release()
         released.set(false)
+        prepared = false
         firstFrameNotified = false
         videoWidth = 0
         videoHeight = 0
@@ -65,6 +77,9 @@ class IjkPlayerEngine(
         player = ijk
         applyOptions(ijk, softDecode, lightSoftLoad)
         ijk.setOnPreparedListener {
+            prepared = true
+            everPrepared = true
+            mainHandler.removeCallbacks(prepareTimeout)
             if (released.get()) return@setOnPreparedListener
             if (positionMs > 0) ijk.seekTo(positionMs)
             ijk.setSpeed(speed.coerceIn(0.5f, 2.5f))
@@ -87,6 +102,9 @@ class IjkPlayerEngine(
         }
         ijk.setOnCompletionListener { listener.onCompletion() }
         ijk.setOnErrorListener { _, what, extra ->
+            // 先异步抓本进程 logcat 的原生错误行写入诊断日志，便于定位 FFmpeg 层原因
+            Thread({ NativeLogDump.dumpIjk("what=$what extra=$extra") }, "hg-nativelog")
+                .start()
             listener.onError(what, extra, "ijk error what=$what extra=$extra")
             true
         }
@@ -113,6 +131,12 @@ class IjkPlayerEngine(
                 "codec=${stream.codec.ifBlank { "?" }} q=${stream.quality}",
         )
         ijk.prepareAsync()
+        // onPrepared 迟迟不来（native 卡在探测/解码器初始化）时不能无限转圈：
+        // 抓原生日志并按错误走回退，避免静默卡死。
+        // 冷启动首个会话要首次加载 so / 解密头 / 初始化解码器，实测可超过 10 秒；
+        // 首个窗口放宽，避免误杀正在正常初始化的会话（重试反而更慢）。
+        prepareTimeoutMs = if (everPrepared) PREPARE_TIMEOUT_MS else FIRST_PREPARE_TIMEOUT_MS
+        mainHandler.postDelayed(prepareTimeout, prepareTimeoutMs)
     }
 
     fun setAspect(mode: VideoResizeMode, transform: VideoAspectHelper.Transform) {
@@ -185,6 +209,7 @@ class IjkPlayerEngine(
 
     fun release() {
         released.set(true)
+        mainHandler.removeCallbacks(prepareTimeout)
         // Cancel outstanding HTTP reads before native player teardown waits for the reader.
         remote?.close()
         remote = null
@@ -227,6 +252,10 @@ class IjkPlayerEngine(
     }
 
     companion object {
+        private const val PREPARE_TIMEOUT_MS = 12_000L
+        private const val FIRST_PREPARE_TIMEOUT_MS = 25_000L
+        @Volatile
+        private var everPrepared = false
         private val libsLoaded = AtomicBoolean(false)
 
         fun ensureLibs() {
@@ -282,6 +311,10 @@ class IjkPlayerEngine(
                 player.setOption(IjkMediaPlayer.OPT_CATEGORY_PLAYER, "framedrop", 4)
                 player.setOption(IjkMediaPlayer.OPT_CATEGORY_CODEC, "skip_loop_filter", 48)
             }
+            // MP4 的 moov 已带完整流参数，无需再靠读包探测：find_stream_info 会对
+            // 加密流逐块 Java 解密 + 解析，在手表上要 3~10 秒才回调 onPrepared。
+            // 关掉后 prepare 只读索引即完成，首帧由解码线程直接出。
+            player.setOption(IjkMediaPlayer.OPT_CATEGORY_PLAYER, "find_stream_info", 0)
             player.setOption(IjkMediaPlayer.OPT_CATEGORY_FORMAT, "analyzeduration", 100)
             player.setOption(IjkMediaPlayer.OPT_CATEGORY_FORMAT, "dns_cache_clear", 1)
             player.setOption(IjkMediaPlayer.OPT_CATEGORY_FORMAT, "fflags", "flush_packets")

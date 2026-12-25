@@ -485,6 +485,62 @@ internal object MobilePlayback {
         }
     }
 
+    /**
+     * 方案 B 参数实验专用：用指定 biz_param 组合请求一次主线路，返回原始档位诊断。
+     * 与正式取流共用同一套 query / 签名 / gzip / 解析链路，只替换 biz_param 字段，
+     * 不参与正常选流，不做 followup，不写入诊断日志（由调用方脱敏后记录）。
+     */
+    internal fun probeBizParams(
+        variant: BizParamProbe.Variant,
+        id: String,
+        device: Map<String, String>,
+        http: OkHttpClient,
+        signer: MobilePlaybackSigner,
+        now: Long,
+        routeDeadline: Long,
+        registerCookies: Map<String, String>,
+    ): List<LadderEntryDiag> {
+        val query = playbackQuery(device, now)
+        val path = if (variant.preload) {
+            "/novel/player/multi_video_model/preload/v1"
+        } else {
+            "/novel/player/multi_video_model/v1"
+        }
+        val url = "https://${preloadHost()}$path"
+            .toHttpUrl().newBuilder().apply { query.forEach { (k, v) -> addQueryParameter(k, v) } }.build()
+        val os = if (variant.useOsPlayer) "true" else "false"
+        val scene = if (variant.preload) ",\"dr_scene\":\"preload\"" else ""
+        val payload = JSONObject(
+            """{"biz_param":{"detail_page_version":0,"device_level":${variant.deviceLevel},"disable_digg_stat":false,"disable_video_relate_book":false,"need_all_video_definition":true,"need_mp4_align":false,"use_os_player":$os,"use_server_dns":false,"video_platform":${variant.videoPlatform}},"mixed_video_id_map":{"1004":["$id"]}$scene}""",
+        )
+        val output = ByteArrayOutputStream()
+        GZIPOutputStream(output).use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+        val bytes = output.toByteArray()
+        val request = Request.Builder().url(url)
+            .header("User-Agent", PLAYBACK_UA)
+            .header("Accept", "application/json")
+            .header("Content-Encoding", "gzip")
+            .header(
+                "x-ss-stub",
+                MessageDigest.getInstance("MD5").digest(bytes).joinToString("") { "%02X".format(it) },
+            )
+            .attachRegisterSession(sanitizeRegisterCookies(registerCookies))
+        val signed = signer.sign(url.toString(), bytes, query)
+        request.url(signed.url)
+        signed.headers.forEach { (k, v) -> request.header(k, v) }
+        RequestScope.ensureActive()
+        request.post(bytes.toRequestBody("application/json; charset=utf-8".toMediaType()))
+        val transport = playTransport(http)
+        return RequestScope.execute(transport.newCall(request.build()), routeDeadline) { response ->
+            val data = modelData(response, "bizprobe", preloadHost())
+            val model = directModel(data) ?: run {
+                val entries = data.optJSONObject("1004") ?: data
+                PlaybackModels.requireModel(entries, entries.optJSONObject(id))
+            }
+            PlaybackModels.parseLadder(model).diag
+        }
+    }
+
     private fun directModel(data: JSONObject): JSONObject? = when (val value = data.opt("video_model")) {
         is JSONObject -> value
         is String -> runCatching { JSONObject(value) }.getOrNull()

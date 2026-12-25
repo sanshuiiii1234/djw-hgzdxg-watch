@@ -2,7 +2,7 @@
 
 > **这是两个 WorkBuddy 共享的唯一权威资料源。** 任何资料/方案/数据的变更，都必须 commit + push 到 `main`，对方 pull 后生效。**禁止把改动只留在本地**（详见 `HANDOFF.md` 的同步铁律）。
 >
-> 最后整理：2026-12-25 · 最新正式版 v3.1.1（versionCode 182）：历史版本列表只保留仍可下载版本（已下架版本不再展示与回退），功能同 v3.1.0 · 此前正式版 v3.1.0（versionCode 181：播放页新增「定时停止」——可自选时长 5~240 分钟或集数 1~30 集，任一先到即自动暂停并保存进度，倒计时胶囊随控件显隐，面板与控件通透玻璃适配）· 此前正式版 v3.0.0（versionCode 178：Agent 智能推荐上线、偏好实时 3:1 混排、Agent 页通透玻璃、启动首帧与胶囊圆角修复）· 此前正式版 v2.30.0（汇总 v2.29.0-beta~v2.29.7-beta：新剧预约、平板全屏播放与转场修复、更新镜像 gh-proxy.org、启动失败诊断页与偏好损坏自愈、修复 OPPO Watch 2 等非 Wear OS 手表启动崩溃）· 整理方：A 端
+> 最后整理：2026-12-25 · 最新正式版 v3.1.1（versionCode 182，正式通道）；**本地实验线 v3.1.17-beta（versionCode 198，内置 bytevc2 软解）尚未发布到 GitHub，代码已推 main**。v3.1.1 说明：：历史版本列表只保留仍可下载版本（已下架版本不再展示与回退），功能同 v3.1.0 · 此前正式版 v3.1.0（versionCode 181：播放页新增「定时停止」——可自选时长 5~240 分钟或集数 1~30 集，任一先到即自动暂停并保存进度，倒计时胶囊随控件显隐，面板与控件通透玻璃适配）· 此前正式版 v3.0.0（versionCode 178：Agent 智能推荐上线、偏好实时 3:1 混排、Agent 页通透玻璃、启动首帧与胶囊圆角修复）· 此前正式版 v2.30.0（汇总 v2.29.0-beta~v2.29.7-beta：新剧预约、平板全屏播放与转场修复、更新镜像 gh-proxy.org、启动失败诊断页与偏好损坏自愈、修复 OPPO Watch 2 等非 Wear OS 手表启动崩溃）· 整理方：A 端
 
 ---
 
@@ -16,6 +16,7 @@
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.duanjuwu.watch`（2026-12-14 由 `com.hongguo.watch` 迁移，`namespace` 与 `applicationId` 已统一） |
 | 当前版本 | 正式版 **v3.1.1 / versionCode 182（Release 496911429，prerelease=false，`releases/latest` 指向它）**（应用内历史版本与 GitHub Releases 对齐：只展示仍可下载的正式版与里程碑版本，已下架版本不再展示也不再提供回退；GitHub 已同步清理 89 个已下架标签，仅留 29 个可下载版本标签）；此前正式版 **v3.1.0 / versionCode 181（Release 496902282，prerelease=false）**（播放页新增「定时停止」：自选时长或集数，到点自动暂停/播完当前集即停、保存进度并提示；倒计时胶囊随控件层显隐；面板与新增控件通透玻璃适配）；此前正式版 **v3.0.0 / versionCode 178（Release 495976826，prerelease=false）**（汇总 v2.31.0-beta~v2.38.3-beta：Agent 智能推荐——Agnes 内置通道（平台中转，Key 不落客户端）开箱即用、智谱/腾讯混元/OpenRouter/SiliconFlow/ModelScope/DeepSeek 等免费预设与「使用自己的 API」、按用户输入偏好深度分析与推荐、首页与刷剧实时召回并按 3 部感兴趣 : 1 部默认推荐混排、运行状态/测试连接/推荐理由/最近推荐 10 部可见可核验、方案与 Key 绑定、画像文本审核修改保留；Agent 页简洁化并全玻璃化；通透 UI 修复——启动首帧同步玻璃风格消除黄色实心/圆角先方后圆、玻璃胶囊自动继承原生圆角、修复 SDK 28 `GradientDrawable.getCornerRadii` 启动崩溃）；此前预发布 v2.38.3-beta/177（启动崩溃修复）、v2.38.2-beta/176（胶囊圆角继承+首帧预热）、v2.38.1-beta/175（Agent 页通透全覆盖）、v2.38.0-beta/174（实时偏好召回+3:1混排+玻璃修复）、v2.37.0-beta/173（用户偏好深度分析）、v2.36.2-beta/172（画像修改保留）、v2.36.1-beta/171（通透底栏修复）、v2.36.0-beta/170（方案绑定与画像审核）、v2.35.0-beta/169（Agent 可见可核验）、v2.34.0-beta/168（多免费预设与自定义 API）、v2.33.0-beta/167（内置通道开箱即用）、v2.32.x-beta（中转方案与清理硬编码）、v2.31.x-beta（Agnes 接入）；此前正式版 **v2.30.0 / 161**（汇总 v2.29.0-beta~v2.29.7-beta：新剧预约、平板播放全屏与转场修复、gh-proxy.org 镜像、启动失败诊断页与偏好损坏自愈、非 Wear OS 手表启动崩溃修复）；此前正式版 v2.28.0 / 151、v2.27.0 / 139、v2.26.0 / 131、v2.25.1 / 124、v2.25.0 / 123、v2.24.1 / 114、v2.24.0 / 113、v2.23.0 / 112、v2.12.0 / 56 |
+| 本地实验线 | **v3.1.17-beta / versionCode 198**（2026-12-25，`main` 最新代码，含 bytevc2 内置软解；未发布 Release，正式通道仍 v3.1.1；见第 10 节） |
 | 上游项目 | `jiabenguiyin/hongguo-watch`（原作者 张の梦想，GPL-3.0）；独立化计划见 `docs/independence/README.md` |
 | 短剧屋更新群 | QQ 1139828358（本分支安装包只在此 + GitHub Releases 发布） |
 | 上游交流群 | QQ 1130845653（原作者维护，与短剧屋无关） |
@@ -303,13 +304,14 @@
 - **开源**：GPL-3.0，保留上游署名与第三方许可（`third_party/`）。
 - **非官方**：与红果短剧官方无隶属/授权；上游接口可能变化，不保证片源永久可用。
 - **不提供**后台连播/保活；跨季连播仅在同标题+连续季号+唯一可播候选时执行，只预取元数据不预取视频流。
-- **bytevc2**：红魔 11 Pro+ 等无系统 VVC 解码器的机型无法开启（见 2.3）。
+- **bytevc2**：v3.1.5-beta 起改为**内置 FFmpeg 7.1 + bvc2 软解**（C2 方案），arm64 可用时默认开；bvc2 解码失败仅当次进程停用，并越级到最低非 bvc2 档兜底（详见第 10 节）。非 arm64 仍无解。
 
 ## 7. 待办 / 已知问题
 
 - [x] `README.md` 的「2.10.4 起已移除应用内检查更新」过时文案已修正为在线更新说明（B 端 2026-12-13）。
 - [x] `dist/SHA256SUMS.txt` 已同步（本地临时目录，不入库；以 Release 资产与本文 SHA-256 为准）。
 - [ ] 两个 WorkBuddy 的具体功能开发任务待用户分派。
+- [ ] **bvc2 软解待解（A 端 2026-12-25）**：某剧 480p bytevc2 等 10 秒无首帧（已出 video size、无解码帧），需 3.1.17 过滤后的 `ijk|` 原生日志定因；暂时自动越级 1080p 软解播放。修通后把实验线转正式版替换 v3.1.1。
 
 ---
 
@@ -324,3 +326,26 @@ bash scripts/sync-check.sh
 ```
 
 自动核对：工作区干净 · 本地=远端 main · 版本三处一致（gradle/AppReleases/Release tag）· `PROJECT.md`/`HANDOFF.md` 远端可访问 · 署名正确 · token 未落盘。**退出码 0 才算同步完成。**
+
+---
+
+## 10. bytevc2（VVC 变体）内置软解（C2 方案，2026-12-25）
+
+**背景**：部分剧集服务端只给 bytevc2（bvc2，字节私有 VVC 变体）低清档 + bytevc1（HEVC）1080p 高档；手表无系统 VVC 解码器，原策略只能走「1080p（硬扛）」。v3.1.4-beta 的 B 参数实验（8 组业务参数全部失败/被上游拒绝，`lowNonBvc2=0`）确认无法让服务端下发非 bvc2 低清档，用户选择 C2：在 IJK/FFmpeg 7.1 中内置 bvc2 软解。若最终不可行再退回 D（硬扛降温）。
+
+**原生侧**（重建步骤见 `scripts/native-bvc2/README.md`，脚本/补丁均在该目录）：
+- FFmpeg 7.1（ShikinChen `ff7.1--ijk0.8.8`）+ bvc2 补丁（`apply_bvc2.py`，源自 librempeg / wxyzh/ffmpeg-bvc2）；`mov.c` 不把 `bv2C` 当 extradata，参数集关键帧内带内读取。
+- IJK 三件 so 重链：`libijkffmpeg.so`（whole-archive 全部 FFmpeg 静态库，含 `ff_bvc2_decoder`/`ff_vvc_parser`/`ff_hevc_parser`，**不含** `*_mediacodec`）、`libijksdl.so`、`libijkplayer.so`；`ijkcrash.c` 原生崩溃记录器（写 `files/ijk_crash.txt`）。
+- 关键坑（都踩过）：BVC2 枚举必须放视频编码末尾；`codec_desc.c` 描述符必须按枚举升序（否则二分查找返回 NULL 崩在 `ff_decode_preinit`）；禁用 `hevc_mediacodec` 会连带关掉 `hevc_parser`，必须显式 `--enable-parser=hevc`；`ff_ffplay.c` 原来无视 `mediacodec=0` 强制选 `*_mediacodec`，已改为仅在显式开启时生效；FFmpeg 7.1 缺 ijk 自研协议（`protocols.c`/`allformats.c` 补回）。
+
+**应用侧**：
+- `upstream/ByteVc2Support.kt`：用户开关默认开，仅 `arm64-v8a` 且内置软解可用时生效；`blockForSession()` 只停用当前进程，不改设置页。
+- `upstream/CodecLabels.kt`、`PlaybackModels.kt`：bvc2 标签归一 `bytevc2`，解析保留档位。
+- `upstream/StreamFailover.kt`、`data/AppSourceClient.kt`：`avcOnly` 下放行内置软解 bvc2（AVC/HEVC 优先），`selectFromLadder` 对 bvc2 走 IJK 软解。
+- `ui/PlayerActivity.kt`：选到 bvc2 强制 IJK + 软解；失败/首帧超时（bvc2 10s、1080p 软解 8s、其余 3.5s）统一走 `prepareBvc2Fallback`：标记本集失败档 → 会话停用 bvc2 → 若上限内无非 bvc2 档，自动越级到最低非 bvc2 档（如 1080p bytevc1），不弹确认、不报无片源。
+- `player/IjkPlayerEngine.kt`：`find_stream_info=0`（MP4 moov 已含参数，省掉逐样本 Java 解密探测，prepare 从 3~10s 降到毫秒级）；prepare 看门狗（首会话 25s、之后 12s），超时抓原生日志并回退。
+- 诊断：`player/NativeLogDump.kt` 抓本进程 `ijk|` logcat，过滤 `FFP_MSG_*` 等刷屏、相邻去重、优先 error/decode/vvc 行；`PlayerDiagLog` 启动时并入 `ijk_crash|` 行。
+
+**版本演进（实验线，均未发 Release）**：v3.1.5-beta C2 首版 → 3.1.6 avcOnly 误拒 → 3.1.7 诊断+回退 → 3.1.8 回退被 avcOnly 拦死 → 3.1.9 补回 ijk 协议（修复全部 -10000）→ 3.1.10 崩溃记录器 → 3.1.11 描述符空指针 → 3.1.12 去 bv2C/禁 mediacodec → 3.1.13 补回 hevc parser + 修解码器误选 + prepare 看门狗 → 3.1.14 关 find_stream_info（bvc2 首次实测 1.1~1.6s 出帧）→ 3.1.15 冷启动首个 prepare 放宽 25s → 3.1.16 bvc2 首帧 10s + 越级兜底 → **3.1.17 1080p 首帧 8s + 诊断过滤**。
+
+**已验证 / 未解**：480p bvc2 软解在首部剧 1.5s 出帧；另一部剧 480p bvc2 10s 无首帧（onPrepared 已完成、有 video size、无解码帧），待 3.1.17 过滤后的原生日志定因；该剧当前自动越级 1080p bytevc1 软解（632ms）可看。

@@ -84,8 +84,9 @@ internal class LocalLibrary(private val database: AppDatabase) {
      * library without creating self-sync journal entries. This keeps the
      * library view and the Redfruit account view on the same rows.
      *
-     * A normal merge unions favorites and chooses progress by episode first,
-     * then timestamp and position. [replaceLocal] is used only for the
+     * A normal merge unions favorites and keeps the most recently written
+     * local progress over an older, higher-episode cloud row so that rewatching
+     * a finished series can save progress. [replaceLocal] is used only for the
      * explicit "use cloud data" choice during the first account login.
      */
     suspend fun mergeOfficialCloud(
@@ -106,6 +107,7 @@ internal class LocalLibrary(private val database: AppDatabase) {
             local = officialLocalHistory,
             remote = officialRemoteHistory,
             replaceLocal = replaceLocal,
+            preferLatestWrite = !replaceLocal,
         )
         val remoteHistoryIds = officialRemoteHistory.mapTo(mutableSetOf()) { it.seriesId }
         if (replaceLocal) {

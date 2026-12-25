@@ -78,8 +78,8 @@ class SettingsStore(private val context: Context) {
      */
     private val metasecExperimentalKey = booleanPreferencesKey("metasec_experimental")
     /**
-     * 实验性：保留上游 bytevc2（H.266/VVC 变体）档位。
-     * 仅在设备真的注册了 bytevc2 解码器时生效，且强制 ≤720p；默认关。
+     * 保留上游 bytevc2（H.266/VVC 变体）低清档，走内置 FFmpeg bvc2 软解。
+     * 仅内置软解可用的 arm64-v8a 生效，且强制 ≤720p；默认开，失败时回退其它档。
      */
     private val byteVc2EnabledKey = booleanPreferencesKey("bytevc2_enabled")
     /** 息屏/退后台续听；默认关（省电）。 */
@@ -222,9 +222,9 @@ class SettingsStore(private val context: Context) {
     val metasecExperimental: Flow<Boolean> = context.dataStore.data.map {
         it[metasecExperimentalKey] ?: false
     }
-    /** 实验性 bytevc2 档位；默认关。 */
+    /** bytevc2 低清档内置软解；默认开（仅 arm64 且内置解码器可用时生效）。 */
     val byteVc2Enabled: Flow<Boolean> = context.dataStore.data.map {
-        it[byteVc2EnabledKey] ?: false
+        it[byteVc2EnabledKey] ?: com.duanjuwu.watch.upstream.ByteVc2Support.DEFAULT_USER_ENABLED
     }
     /** 显示弹幕；关则不拉不绘。低配性能优化：默认关（原版默认开）。 */
     val danmakuEnabled: Flow<Boolean> = context.dataStore.data.map {
@@ -431,7 +431,7 @@ class SettingsStore(private val context: Context) {
             playbackProxyUrl = normalizeProxyUrl(p[playbackProxyUrlKey].orEmpty()),
             playbackProxyToken = p[playbackProxyTokenKey].orEmpty().trim(),
             metasecExperimental = p[metasecExperimentalKey] ?: false,
-            byteVc2Enabled = p[byteVc2EnabledKey] ?: false,
+            byteVc2Enabled = p[byteVc2EnabledKey] ?: com.duanjuwu.watch.upstream.ByteVc2Support.DEFAULT_USER_ENABLED,
             danmakuEnabled = p[danmakuEnabledKey] ?: false,
             danmakuArea = DanmakuArea.fromPreference(p[danmakuAreaKey]),
             danmakuOpacity = normalizeDanmakuOpacity(p[danmakuOpacityKey] ?: 0.85f),

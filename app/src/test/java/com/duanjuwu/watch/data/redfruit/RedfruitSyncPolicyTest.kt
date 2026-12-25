@@ -44,6 +44,43 @@ class RedfruitSyncPolicyTest {
     }
 
     @Test
+    fun rewatchingFinishedSeriesKeepsNewerLowerEpisodeWhenMergingCloudBack() {
+        val rewatched = history("series", updatedAt = 900, episodeNumber = 115)
+        val finishedCloud = history("series", updatedAt = 100, episodeNumber = 218)
+
+        // 合并回本地时以最近写入为准，避免重看进度被云端旧的高集数覆盖
+        assertEquals(
+            115,
+            RedfruitSyncPolicy.mergedHistory(
+                local = listOf(rewatched),
+                remote = listOf(finishedCloud),
+                preferLatestWrite = true,
+            ).single().episodeNumber,
+        )
+        // 首次登录选择「用云端数据」时仍完全以云端为准
+        assertEquals(
+            218,
+            RedfruitSyncPolicy.mergedHistory(
+                local = listOf(rewatched),
+                remote = listOf(finishedCloud),
+                replaceLocal = true,
+            ).single().episodeNumber,
+        )
+        // 默认（跨设备取最远集数）与上传判定不变，避免向云端回写低集数
+        assertEquals(
+            218,
+            RedfruitSyncPolicy.mergedHistory(listOf(rewatched), listOf(finishedCloud))
+                .single().episodeNumber,
+        )
+        assertEquals(
+            emptyList<String>(),
+            RedfruitSyncPolicy.progressToUpload(listOf(rewatched), listOf(finishedCloud))
+                .map { it.seriesId },
+        )
+        assertTrue(RedfruitSyncPolicy.confirmsAtLeastAsNew(rewatched, finishedCloud))
+    }
+
+    @Test
     fun duplicateCloudRowsAreReducedByEpisodeBeforeTimestamp() {
         val olderEpisode = history("series", updatedAt = 200, episodeNumber = 300)
         val furthestEpisode = history("series", updatedAt = 100, episodeNumber = 350)

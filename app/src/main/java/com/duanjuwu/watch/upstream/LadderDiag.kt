@@ -21,6 +21,8 @@ data class LadderEntryDiag(
     val hasUrl: Boolean,
     val accepted: Boolean,
     val filterReason: String,
+    /** 仅用于一次性 bytevc2 容器抓包探针；绝不写入诊断日志文本。 */
+    val probeUrl: String? = null,
 ) {
     fun toLogLine(): String {
         val res = when {

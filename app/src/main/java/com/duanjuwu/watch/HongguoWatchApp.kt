@@ -92,7 +92,7 @@ class HongguoWatchApp : Application(), ImageLoaderFactory {
                 MetaSecPlayback.setExperimentalEnabled(container.settings.metasecExperimental.first())
             }
         }
-        // bytevc2 档位：默认关；只有设备真有解码器时才会生效（见 ByteVc2Support）
+        // bytevc2 档位：默认开；内置 bvc2 软解（arm64）放行 ≤720p 低清档（见 ByteVc2Support）
         appScope.launch(Dispatchers.IO) {
             runCatching {
                 com.duanjuwu.watch.upstream.ByteVc2Support.setUserEnabled(

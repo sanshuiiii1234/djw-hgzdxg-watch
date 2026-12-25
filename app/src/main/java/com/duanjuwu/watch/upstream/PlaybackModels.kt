@@ -153,7 +153,11 @@ internal object PlaybackModels {
             .firstOrNull { it.isNotBlank() }
             .orEmpty()
             .lowercase()
+        val codecBlobForLabel = listOf(codecType, videoMetaCodec, gearDesKey)
+            .joinToString(" ")
+            .lowercase()
         val label = when {
+            CodecLabels.isBvc2(codecBlobForLabel) -> "bytevc2"
             CodecLabels.isAvc(labelHint) -> CodecLabels.normalize(labelHint).ifBlank { "h264" }
                 .let { if (it == "avc") "h264" else it }
             CodecLabels.isHevc(labelHint) -> CodecLabels.normalize(labelHint).ifBlank { "bytevc1" }
@@ -161,7 +165,7 @@ internal object PlaybackModels {
         }
         val isAvc = CodecLabels.isAvc(label)
         val isHevc = CodecLabels.isHevc(label)
-        fun drop(reason: String, hasUrl: Boolean = false) = ParsedEntry(
+        fun drop(reason: String, hasUrl: Boolean = false, probeUrl: String? = null) = ParsedEntry(
             rendition = null,
             diag = LadderEntryDiag(
                 index = index,
@@ -179,31 +183,12 @@ internal object PlaybackModels {
                 hasUrl = hasUrl,
                 accepted = false,
                 filterReason = reason,
+                probeUrl = probeUrl,
             ),
         )
 
         return try {
-            val codecBlob = listOf(codecType, gearDesKey, videoMetaCodec)
-                .joinToString(" ")
-                .lowercase()
-            if (codecBlob.contains("bytevc2") ||
-                Regex("(^|[^a-z0-9])bvc2([^a-z0-9]|$)").containsMatchIn(codecBlob)
-            ) {
-                // 默认丢弃：本机无 bytevc2 解码器时保留只会黑屏。
-                // 开关打开且设备真的有解码器时保留，但只放行 ≤720p。
-                if (!ByteVc2Support.shouldKeep(quality)) {
-                    return drop("unsupported_bytevc2")
-                }
-            }
             val seed = model.str("key_seed").takeIf { it.isNotEmpty() }?.let(::decode64)
-            val encryption = entry.optJSONObject("encrypt_info")
-            val key = encryption?.str("spade_a").orEmpty().ifEmpty { entry.str("spade_a") }
-                .takeIf { it.isNotEmpty() }?.let(MediaCrypto::deriveKey)
-            if (encryption != null && key == null &&
-                encryption.opt("encrypt") !in listOf(false, 0, "0", "false")
-            ) {
-                return drop("encrypt_key_missing")
-            }
             fun resolveUrl(value: String): String? =
                 runCatching {
                     val raw = cleanUrl(value)
@@ -216,6 +201,28 @@ internal object PlaybackModels {
                         )
                     }
                 }.getOrNull()
+            val codecBlob = listOf(codecType, gearDesKey, videoMetaCodec)
+                .joinToString(" ")
+                .lowercase()
+            if (codecBlob.contains("bytevc2") ||
+                Regex("(^|[^a-z0-9])bvc2([^a-z0-9]|$)").containsMatchIn(codecBlob)
+            ) {
+                // 默认丢弃：本机无 bytevc2 解码器时保留只会黑屏。
+                // 开关打开且设备真的有解码器时保留，但只放行 ≤720p。
+                if (!ByteVc2Support.shouldKeep(quality)) {
+                    val probeUrl = listOf("main_url", "play_url", "backup_url_1", "backup_url_2")
+                        .firstNotNullOfOrNull { resolveUrl(entry.str(it)) }
+                    return drop("unsupported_bytevc2", probeUrl = probeUrl)
+                }
+            }
+            val encryption = entry.optJSONObject("encrypt_info")
+            val key = encryption?.str("spade_a").orEmpty().ifEmpty { entry.str("spade_a") }
+                .takeIf { it.isNotEmpty() }?.let(MediaCrypto::deriveKey)
+            if (encryption != null && key == null &&
+                encryption.opt("encrypt") !in listOf(false, 0, "0", "false")
+            ) {
+                return drop("encrypt_key_missing")
+            }
             val backups = buildList {
                 add(entry.str("backup_url_1"))
                 add(entry.str("backup_url_2"))

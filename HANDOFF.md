@@ -59,6 +59,9 @@ git push mine main
 
 ## 三、当前状态
 
+- **本轮（A 端 2026-12-25 20:55，bvc2 内置软解 C2 方案，实验线 v3.1.17-beta / 198，未发 Release）**：代码已推 `mine/main`。FFmpeg 7.1 + bvc2 补丁重编，IJK 三件 so 重链（`ijkplayer-java/src/main/jniLibs/arm64-v8a/`），应用侧默认开 bvc2 软解、失败越级兜底、`find_stream_info=0`、prepare/首帧看门狗、原生日志抓取过滤。**已完成并实测**：480p bytevc2 某剧 1.5s 出首帧；bytevc1 1080p 恢复软解。**未解**：另一部剧低清全 bvc2、480p 等 10s 无首帧（有 video size 无解码帧），当前自动越级 1080p bytevc1 播放；待用户用 3.1.17 复现后导出过滤日志定位。**正式通道仍 v3.1.1**，实验 APK 只在本地产出（`/workspace/短剧屋-v3.1.17-beta-诊断过滤与1080超时放宽.apk`，15,587,471 B），未上传 Release。
+- **原生重建入口**：`scripts/native-bvc2/`（README 有完整步骤；`apply_bvc2.py`、`build_ffmpeg_arm64.sh`、`CMakeLists.txt`、`ijk.patch`、`ijkcrash.c`）。改动原生后必须同步替换工程里的三个 so 并核对 APK 内 sha256。
+- **上一轮（A 端 2026-12-25 12:10，v3.1.1 / 182 正式版）**：历史版本列表只保留仍可下载版本（已下架版本不再展示与回退），功能同 v3.1.0；GitHub Release 496911429，`releases/latest` 指向它。
 - **最后提交**：A 端「feat(diag): 新增启动崩溃自诊断，定位个别设备冷启动闪退；发布 v2.29.3-beta」（本轮提交，见五·C 日志）
 - **本轮改动（A 端 2026-12-19 18:10，已发预发布 v2.29.3-beta / 156）**：群友反馈 2.28 能装但点图标闪退，个别设备、无日志。静态核对 2.27.0→2.28.0 启动路径全部新增同步初始化无确定性 bug，判断为特定设备本地状态/ROM 兼容，需堆栈定位；已建议群友先卸载重装。新增 `StartupCrashLog`：Application.onCreate 最早期装全局 UncaughtExceptionHandler，崩溃同步落盘异常类/堆栈/版本/机型到 `filesDir/startup_crash.txt`（保留原 handler 行为）；`PlayerDiagLog` 灌回历史后并入崩溃事件供上传、`buildReport` 增完整崩溃段供导出。新增 `StartupCrashLogTest`(3)。729 单测全过（8 skipped，0 失败）、APK 18,425,879 B、SHA `2d6ebf59…e5440bd`；发 beta（prerelease=true，latest 仍 v2.28.0），交付 `/workspace/短剧屋-v2.29.3-beta-启动崩溃自诊断.apk`；代码+文档推 `mine/main`。
 - **本轮改动（A 端 2026-12-19 12:50，已发预发布 v2.29.2-beta / 155）**：用户实测反馈：① 分段条容器玻璃风格下仍实心黑底（`bg_mine_seg_bar` #141416）；② 点分段项选中块变纯黄（`highlightTabs` 用 `bg_history_filter_confirm`=accent，且 `setBackgroundResource` 冲掉基类异步玻璃）。修复：`ReservationsActivity.highlightTabs()` 按 `PersonalGlassMode.glassEnabled` 双态——玻璃用新增 `bg_segment_bar_glass`（#26FFFFFF+白描边）+ 选中 `bg_top_tab_active_glass`+未选中 `bg_top_tab_idle`+`GlassForeground.frostedColor` 白字；非玻璃维持黑底+金黄；覆写 `onGlassApplied()` 且 `onResume()` 重放，解决异步玻璃/前景白化覆盖。726 单测全过（8 skipped，0 失败）、APK 18,424,895 B、SHA `7365fa31…c5830c`；发 beta（prerelease=true，latest 仍 v2.28.0），交付 `/workspace/短剧屋-v2.29.2-beta-预约页分段条玻璃修复.apk`；代码+文档推 `mine/main`。
@@ -105,6 +108,19 @@ git push mine main
 
 | 版本 | 内容 |
 |---|---|
+| v3.1.17-beta | 1080p 软解首帧超时放宽到 8s；诊断抓取过滤 `FFP_MSG_*` 等消息刷屏，优先保留 error/decode/vvc 行（本轮 A 端，未发 Release） |
+| v3.1.16-beta | bvc2 首帧 10s；低清全 bvc2 时回退越级到最低非 bvc2 档（1080p bytevc1 兜底）；本集最低可播排除已停用 bvc2（本轮 A 端） |
+| v3.1.15-beta | 冷启动首个 prepare 超时放宽 25s（之后 12s），首集不再被看门狗误杀重试（本轮 A 端） |
+| v3.1.14-beta | IJK 关闭 `find_stream_info`，修复 prepare 卡 3~10 秒；bvc2 软解首帧 1.1~1.6s 实测可用（本轮 A 端） |
+| v3.1.13-beta | 补回被连带关闭的 hevc_parser；IJK 软解不再误选 hevc_mediacodec；prepare 10s 看门狗（本轮 A 端） |
+| v3.1.12-beta | 取消 `bv2C` 当 extradata（修 Invalid NAL unit size）；不编 mediacodec 解码器（本轮 A 端） |
+| v3.1.11-beta | 修复 bvc2 描述符乱序致 `codec_descriptor=NULL` 空指针崩溃（ff_decode_preinit）（本轮 A 端） |
+| v3.1.10-beta | 新增原生崩溃现场记录器 `ijkcrash.c`（本轮 A 端） |
+| v3.1.9-beta | 补回 FFmpeg 7.1 缺失的 ijk 自研协议（Protocol not found 致全部 -10000），恢复 1080 路径（本轮 A 端） |
+| v3.1.8-beta | 修复回退被 avcOnly 拦死；改为保持 IJK 软解重选非 bvc2 档（本轮 A 端） |
+| v3.1.7-beta | bvc2 失败诊断 + 回退（本轮 A 端） |
+| v3.1.6-beta | 修复 avcOnly 下 bvc2 被误拒（本轮 A 端） |
+| v3.1.5-beta | C2 首版：内置 FFmpeg 7.1 + bvc2 软解，arm64 默认放行 bvc2（本轮 A 端） |
 | v2.21.2-beta | **检查更新下载提速**：多条线路并发竞速（先读到第一块数据者中选、其余立刻取消），中选线路失败再用剩余线路重赛；连接超时 6s / 读超时 12s；不再卡在「线路 1/4」等满 60 秒（本轮 A 端） |
 | v2.21.1-beta | **修复照片背景不显示**：照片改铺 `android.R.id.content` 内容容器层（转场位移的就是它）、页面根布局临时置透明、`mineContent` 去掉不透明底；原背景 WeakHashMap 保存可还原（本轮 A 端） |
 | v2.21.0-beta | **个性化外观**：设置→显示与交互新增「个性化」，选照片压缩存私有目录替代纯黑背景，全 App 15 页从基类统一注入；有照片时全局文字转玻璃质感描边字（可关）；液态玻璃扩为全局覆盖、实时流光独立开关（本轮 A 端） |
@@ -151,6 +167,7 @@ git push mine main
 
 ## 五、待办 / 关注点
 
+- [ ] **bvc2 软解待解（A 端 2026-12-25）**：某剧 480p bytevc2 等 10s 无首帧（onPrepared/视频尺寸正常、无解码帧），需用户用 v3.1.17 复现后导出日志（`ijk|` 行已过滤刷屏）定因；当前自动越级 1080p bytevc1 软解播放。修通后把实验线（v3.1.17-beta）转正式版替换 v3.1.1，并同步 GitHub Release 与 `AppReleases.kt`。详见 `PROJECT.md` 第 10 节。
 - [ ] **待下次更新一起发（A 端 2026-12-18，两项）**：本轮只改代码、**不推进版本、不发版**；下次发版时随 AppReleases 更新说明一起带上并递增版本号覆盖安装。编译均已通过。
   1. 风格选项名称「透明玻璃」改成「**通透**」：已改 `app/src/main/res/values/strings.xml` 的 `visual_style_glass` = `通透`（个性化外观页风格切换按钮文字；这是唯一用户可见的「透明玻璃」文案，`visual_style_glass_hint` 与代码注释/历史更新日志中的「透明玻璃」是描述性文字与历史记录，未改）。
   2. 「退出后保留后台」开关从「字体与亮度」子页挪到主设置页「**存储与缓存**」分组做独立开关：三个 `activity_settings.xml` 变体在 wifiOnlySwitch 后加 `keepAliveSwitch`（图标 `ic_pause`）；`activity_display_settings.xml` 删除该开关块；`DisplaySettingsActivity` 移除 keepAlive 的初始化覆盖/监听/onSaveInstanceState/refreshControls 赋值，reset 时保留 `keepAlive = current.keepAlive`；`SettingsActivity` 新增绑定读写 `WatchDisplaySettings.keepAlive`（MainActivity 退出时实时读取，保存即生效，无需同步额外运行时变量）。数据字段 `WatchDisplaySettings.keepAlive` 保留不变。
@@ -304,6 +321,8 @@ git push mine main
 - **A 端 / 2026-12-18 15:05** / 发 beta `v2.27.2-beta`（versionCode 141，Release 487511805，prerelease=true，latest 仍 v2.27.0）：用户「我是 cd56max」+ 截图「画面异常，正在切换兼容解码…」→ 确认 CD56 Max 是 W527 但 Build 不含 w527，2.27.1-beta 把它落 MID 硬解失败。新增 `PlaybackTier.SOFT`（W527 家族 `w527 / cd56 / cd55`）：默认软解、**不开 `skip_frame=8` 激进丢帧**（仅普通 framedrop=4）、首帧超时 4s；HIGH 暂空，MID/FRAGILE 不变。701 单测全过（7 skipped，0 失败）、`assembleRelease` 成功、签名 33:B2:1E…0D:17:60 一致、APK 18,384,283 B、SHA `d208813f…eb96`；上传 APK+SHA256SUMS 后删除坏 beta 487495921 及 tag `v2.27.1-beta`，远端资产 digest 一致、latest 未变；交付 `/workspace/短剧屋-v2.27.2-beta-CD56Max修复.apk`。交棒 B 端真机验证：CD56 Max 装后默认（解码自动）走 IJK 软解不再弹异常提示、480p 保持、播放帧率比旧版软解顺（无 skip_frame 激进丢帧）；其他机型升级后正常
 
 - **A 端 / 2026-12-18 15:50** / 发 beta `v2.27.3-beta`（versionCode 142，Release 487551961，prerelease=true，latest 仍 v2.27.0）：用户「你给我几个方案」→ 选「方案三 · 独立风格」，要求复刻 DSH 肥鱼 1.15.26 的模糊效果。实现「雾面」第三档外观：① `ui/BackdropBlur.kt`（缩略图 160px 内 3 遍盒式模糊，`radiusFor` 等效 12dp，`backdropKeyOf` 三态缓存 key）+ `PersonalBackgroundLayer` 雾面预渲染与 scrim；② `LiquidGlassDrawable.drawFrostedStatic` 磨砂材质（灰白半透底/顶部乳雾/左上径向高光/竖向渐变描边），`drawLiquidStatic` 保持通透 v2.26.0 原样；③ `isStyleStale()` + `styleAtCreate` 处理通透↔雾面切换重绘；④ 个性化页第三枚 chip「雾面」+ hint + 预模糊预览；⑤ 带上待发的存储项图标（清空历史/缓存）。新增 `BackdropBlurTest` 6 条；全量 707 单测通过（7 skipped，0 失败）；APK 18,387,735 B、SHA `31dd88fb…f7e96`；签名指纹一致；交付 `/workspace/短剧屋-v2.27.3-beta-雾面外观.apk`；代码+文档已推 `mine/main`。
+
+- **A 端 / 2026-12-25 20:55** / bvc2 内置软解 C2 上线（实验线 v3.1.17-beta / 198，未发 Release）：FFmpeg 7.1 + bvc2 补丁 + 重链 ijk 三件 so（arm64）；应用侧 bvc2 默认开、失败越级兜底、`find_stream_info=0`、prepare/首帧超时按编码放宽、原生日志过滤；新增 `scripts/native-bvc2/` 全套重建脚本与补丁、`NativeLogDump.kt`、`ijkcrash.c`；`PROJECT.md` 加第 10 节；最新 APK `/workspace/短剧屋-v3.1.17-beta-诊断过滤与1080超时放宽.apk`（15,587,471 B），单测通过。
 
 ## 五·D、工作前后同步确认（用户要求：每次工作前先同步，完成后再次同步）
 
