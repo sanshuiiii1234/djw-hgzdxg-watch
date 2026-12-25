@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "3.1.20-beta",
+            date = "2026-12-26",
+            headline = "整合 W527 的 Librempeg ByteVC2 软解（独立解码+渲染）与 403 换签名重试、切集自动越级",
+            notes = listOf(
+                "ByteVC2 新路线（来自 W527 测试线）：64 位 ARM 且 ≤720p 时优先用 Librempeg 独立解码（libhg_bvc2.so）+ Media3 渲染，在线与带编码记录的缓存都支持；失败/首帧超时回退其它编码；Librempeg 不可用（如非 64 位或库加载失败）时仍走主线 IJK 内置 bvc2 软解",
+                "保留 3.1.19 修复：401/403/429 先重新取流换签名重试（最多 2 次）再试备用 CDN；切集后 bvc2 停用且低清全 bvc2 时自动越级最低非 bvc2 档",
+                "日志新增 process64 / libhg_bvc2 / video decoder=librempeg-bytevc2 / ByteVC2 rendered fps，便于在 W527 上核对实际解码器与帧率",
+                "本版为本地实验 beta，正式通道仍为 v3.1.1，签名一致可覆盖安装，数据保留",
+            ),
+        ),
+        AppRelease(
             versionName = "3.1.19-beta",
             date = "2026-12-26",
             headline = "修复 HTTP 403 直接判死（改为换签名重试）与切集后 bvc2 停用导致「没有可用的片源」",
@@ -34,6 +45,16 @@ object AppReleases {
                 "修复：401/403/429 先重新走一遍取流换新签名 URL 再试（最多 2 次、间隔 350/700ms），仍失败再试同档备用 CDN，最后才报错；提示文案改为「视频服务器拒绝访问（HTTP x）」",
                 "修复切集死局：本会话 bvc2 解码失败被停用后，切到下一集时低清档仍全是 bvc2，选流直接报「没有可用的 ≤480p/540p 片源（低清档编码不支持，已拒绝越级软解）」；现检测到 bvc2 会话停用且低清全 bvc2 时自动越级到最低非 bvc2 档（1080p bytevc1 软解），不弹确认、不受此前拒绝影响",
                 "本版为本地实验 beta，正式通道仍为 v3.1.1，签名一致可覆盖安装，数据保留",
+            ),
+        ),
+        AppRelease(
+            versionName = "3.1.18-beta",
+            date = "2026-12-26",
+            headline = "W527 测试版，低清 ByteVC2 接入 Librempeg 软解",
+            notes = listOf(
+                "64 位 ARM 进程播放 720p 及以下 ByteVC2 时优先用 Librempeg，在线和带编码记录的缓存都支持。播放器界面和其它编码沿用原有方案。",
+                "首帧超时或解码失败时，在线播放仍会尝试其它编码。日志新增进程位宽、实际解码器和画面帧率，便于排查 480p 黑屏。",
+                "设置中的「透明玻璃」已改名为「通透」，「退出后保留后台」已移入「存储与缓存」。",
             ),
         ),
         AppRelease(

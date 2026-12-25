@@ -59,6 +59,8 @@ git push mine main
 
 ## 三、当前状态
 
+- **本轮（A 端 2026-12-26 03:40，v3.1.20-beta / versionCode 201，本地实验线，未发 Release）**：合并外部 Agent 的 W527 Librempeg bvc2 管线（源提交 38e4eea，基线 a1ba1e1，收到完整源码 zip 后作为 `w527-merge` 分支合入）到 3.1.19 之上。新增 `libhg_bvc2.so`（FFmpeg 7.1.4 裁剪 VVC + JNI `ByteVc2Native`）、`Bvc2ExtractorsFactory`（MP4 索引把 bytevc2 采样条目伪装 m1v 给 Media3，8MiB 上限）、`ByteVc2VideoRenderer`（Media3 `DecoderVideoRenderer`，2 解码线程/4 进 4 出，YUV→Surface）、`cpp/bytevc2_jni.cpp`、`scripts/build-bytevc2-android.sh`、`third_party/LIBREMPEG-BVC2-NOTICE.md`；路由器：64 位 ARM + lib 可装载 + ≤720p 时 ByteVC2 优先 Librempeg，失败/首帧超时回退其它编码，IJK 内置 bvc2 与 403 重试/越级保留。冲突仅 build.gradle、AppReleases、PlayerActivity companion、两份文档，均已解；单测与 release 构建结果见下方同步日志。
+- **本轮（A 端 2026-12-26 03:15，v3.1.19-beta / versionCode 200，本地实验线，未发 Release）**：① 修复 HTTP 403 直接判死（`trySourceRefreshRetry` 换签名重试最多 2 次）；② 切集后 bvc2 会话停用 + 低清全 bvc2 → 自动越级最低非 bvc2 档。APK `/workspace/短剧屋-v3.1.19-beta-403重试与切集越级修复.apk`。
 - **本轮（A 端 2026-12-26 03:15，v3.1.19-beta / versionCode 200，本地实验线，未发 Release）**：① 修复 HTTP 403 直接判死——`isExplicitMediaRejection`（401/403/429）改为先 `trySourceRefreshRetry` 重走取流换新签名 URL（最多 2 次、350/700ms），再同档备用 CDN，最后才报错，提示文案改「视频服务器拒绝访问（HTTP x）」；② 修复切集后 bvc2 会话停用 + 低清全 bvc2 → `没有可用的 ≤480p/540p 片源`：选流检测到 `bvc2Blocked` 时 `selectFromLadder(allowAboveCap=false)` 自动越级到最低非 bvc2 档（1080p bytevc1 软解），不弹确认、不受此前拒绝影响；③ 单元测试通过、assembleRelease（跳过 lintVital，UastFacade lint 环境报错）成功；APK `/workspace/短剧屋-v3.1.19-beta-403重试与切集越级修复.apk`（18,588,591 B）。
 - **并行线（外部 Agent，2026-12-26 收到 APK，无源码）**：`短剧屋-v3.1.18-beta-W527解码器测试.apk`（versionCode 199，同签名）新增独立 bvc2 管线 `libhg_bvc2.so`（FFmpeg 7.1.4 裁剪 VVC 解码，JNI `com.hongguo.watch.player.ByteVc2Native`）+ Java MP4 解封装 + YUV→Surface 渲染；仅 64 位 ARM、≤720p、不解加密（`Encrypted ByteVC2 is not supported`），且不含 3.1.18/3.1.19 的 403/越级修复。待对方提交源码后再合并（见 PROJECT.md §10·B）。**安装顺序注意**：先装 199 的 W527 包再装 200 的本版可升级；反之装过 200 后降级装 199 会被拒。
 - **本轮（A 端 2026-12-25 20:55，bvc2 内置软解 C2 方案，实验线 v3.1.17-beta / 198，未发 Release）**：代码已推 `mine/main`。FFmpeg 7.1 + bvc2 补丁重编，IJK 三件 so 重链（`ijkplayer-java/src/main/jniLibs/arm64-v8a/`），应用侧默认开 bvc2 软解、失败越级兜底、`find_stream_info=0`、prepare/首帧看门狗、原生日志抓取过滤。**已完成并实测**：480p bytevc2 某剧 1.5s 出首帧；bytevc1 1080p 恢复软解。**未解**：另一部剧低清全 bvc2、480p 等 10s 无首帧（有 video size 无解码帧），当前自动越级 1080p bytevc1 播放；待用户用 3.1.17 复现后导出过滤日志定位。**正式通道仍 v3.1.1**，实验 APK 只在本地产出（`/workspace/短剧屋-v3.1.17-beta-诊断过滤与1080超时放宽.apk`，15,587,471 B），未上传 Release。
@@ -110,7 +112,9 @@ git push mine main
 
 | 版本 | 内容 |
 |---|---|
+| v3.1.20-beta | 合并 W527 Librempeg/Media3 独立 bvc2 管线（64 位 ARM、≤720p、明文/缓存）与主线 IJK 内置 bvc2、403 换签名重试、切集越级（本轮 A 端，未发 Release） |
 | v3.1.19-beta | 401/403/429 换签名重取流重试（最多 2 次）再备用 CDN；切集后 bvc2 已停用 + 低清全 bvc2 自动越级最低非 bvc2 档（本轮 A 端，未发 Release） |
+| v3.1.18-beta | W527 测试版：ByteVC2 接入 Librempeg 软解（外部 Agent，versionCode 199，未推远端、未发 Release） |
 | v3.1.17-beta | 1080p 软解首帧超时放宽到 8s；诊断抓取过滤 `FFP_MSG_*` 等消息刷屏，优先保留 error/decode/vvc 行（本轮 A 端，未发 Release） |
 | v3.1.16-beta | bvc2 首帧 10s；低清全 bvc2 时回退越级到最低非 bvc2 档（1080p bytevc1 兜底）；本集最低可播排除已停用 bvc2（本轮 A 端） |
 | v3.1.15-beta | 冷启动首个 prepare 超时放宽 25s（之后 12s），首集不再被看门狗误杀重试（本轮 A 端） |

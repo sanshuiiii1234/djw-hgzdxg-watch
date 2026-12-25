@@ -76,6 +76,32 @@ class StreamFailoverTest {
     }
 
     @Test
+    fun byteVc2ChecksBothDeclaredAndDecodedDimensions() {
+        assertTrue(ByteVc2Support.supportsSize(836, 480))
+        assertTrue(ByteVc2Support.supportsSize(720, 1282))
+        assertFalse(ByteVc2Support.supportsSize(1080, 1440))
+        assertFalse(ByteVc2Support.supportsSize(1441, 480))
+        assertFalse(ByteVc2Support.supportsSize(0, 720))
+        assertNull(StreamFailover.pick(listOf(r(1080, "bytevc2")), 1080, emptySet()))
+    }
+
+    @Test
+    fun rechecksCachedByteVc2RungsAfterSettingsChange() {
+        val bvc2 = r(480, "bvc2")
+        val ladder = listOf(bvc2, r(1080, "bytevc1"))
+        try {
+            ByteVc2Support.setUserEnabled(false)
+            assertNull(StreamFailover.pick(ladder, 480, emptySet(), allowAboveCap = false))
+            assertTrue(StreamFailover.pick(ladder, 1080, emptySet())!!.isHevc)
+            ByteVc2Support.setUserEnabled(true)
+            assertEquals(bvc2, StreamFailover.pick(ladder, 480, emptySet()))
+            assertFalse(StreamFailover.shouldPreferIjkSoft(bvc2))
+        } finally {
+            ByteVc2Support.setUserEnabled(true)
+        }
+    }
+
+    @Test
     fun blockedBvc2IsSkippedSoHardCarryHevcIsPicked() {
         val ladder = listOf(
             r(480, "bytevc2"),

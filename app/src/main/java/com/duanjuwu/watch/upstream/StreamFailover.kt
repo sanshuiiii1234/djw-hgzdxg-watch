@@ -44,17 +44,16 @@ object StreamFailover {
         allowAboveCap: Boolean = true,
     ): Rendition? {
         if (renditions.isEmpty()) return null
-        val hasFailedBvc2 = ByteVc2Support.isBlockedForSession()
         val pool = renditions.filter { rendition ->
             key(rendition) !in excludeKeys &&
                 // 本进程 bvc2 已播失败：所有 bvc2 档不再参与选流（重启/重开开关恢复）
-                !(hasFailedBvc2 && CodecLabels.isBvc2(rendition.codec))
+                (!CodecLabels.isBvc2(rendition.codec) || ByteVc2Support.allowsRung(rendition.quality))
         }
         if (pool.isEmpty()) return null
         // avcOnly 会话：内置 bvc2 软解可用时，把 ≤720p 的 bvc2 档纳入可播集合（AVC 仍优先）。
         val relaxedAvcOnly = avcOnly &&
             ByteVc2Support.isSelectable() &&
-            ByteVc2Support.needsIjkSoftDecode() &&
+            ByteVc2Support.hasBuiltinSoftDecoder() &&
             pool.any { CodecLabels.isBvc2(it.codec) }
         val effectivePool = if (relaxedAvcOnly) {
             pool.filter { it.isAvc || CodecLabels.isBvc2(it.codec) }
@@ -86,9 +85,9 @@ object StreamFailover {
         allowAboveCap = allowAboveCap,
     ) != null
 
-    /** 下一档为 HEVC/bytevc1 或 bytevc2（VVC）时，优先走 IJK 软解更安全。 */
+    /** HEVC/bytevc1 回退优先走 IJK，ByteVC2 由播放器单独路由。 */
     fun shouldPreferIjkSoft(next: Rendition): Boolean =
-        next.isHevc || CodecLabels.isBvc2(next.codec)
+        next.isHevc
 
     fun describe(rendition: Rendition): String {
         val q = if (rendition.quality > 0) "${rendition.quality}p" else "auto"

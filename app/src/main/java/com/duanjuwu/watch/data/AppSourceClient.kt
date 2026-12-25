@@ -1033,7 +1033,7 @@ class AppSourceClient(
         // avcOnly 会话允许内置 bvc2 软解档作为兜底
         val bvc2SoftFallback = com.duanjuwu.watch.upstream.CodecLabels.isBvc2(selected.codec) &&
             com.duanjuwu.watch.upstream.ByteVc2Support.isSelectable() &&
-            com.duanjuwu.watch.upstream.ByteVc2Support.needsIjkSoftDecode()
+            com.duanjuwu.watch.upstream.ByteVc2Support.hasBuiltinSoftDecoder()
         if (avcOnly && !selected.isAvc && !bvc2SoftFallback) {
             PlayerDiagLog.e(
                 "avcOnly 选流异常：codec=${selected.codec.ifBlank { "?" }} q=${selected.quality}",

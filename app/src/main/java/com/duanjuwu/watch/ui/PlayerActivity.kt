@@ -40,8 +40,10 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.datasource.DefaultDataSource
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.HttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -87,6 +89,8 @@ import com.duanjuwu.watch.data.model.RelatedWork
 import com.duanjuwu.watch.data.model.SeriesSource
 import com.duanjuwu.watch.data.model.StreamInfo
 import com.duanjuwu.watch.databinding.ActivityPlayerBinding
+import com.duanjuwu.watch.player.Bvc2ExtractorsFactory
+import com.duanjuwu.watch.player.ByteVc2RenderersFactory
 import com.duanjuwu.watch.player.DanmakuArea
 import com.duanjuwu.watch.player.DanmakuClock
 import com.duanjuwu.watch.player.DanmakuLayout
@@ -325,6 +329,8 @@ class PlayerActivity : WatchDisplayActivity() {
     private var forceAvcOnly = false
     private var videoFrameRendered = false
     private var firstFrameWatchJob: Job? = null
+    private var bvc2PrepareWatch: Job? = null
+    private var retryCachedBvc2WithIjk = false
     /** 0=未回退；1=切 IJK 软解；2=Media3 仅软解/AVC。 */
     private var blackScreenRecoveryStage = 0
     /** 当前集阶梯缓存（失败切流复用，避免每次重拉）。 */
@@ -561,6 +567,11 @@ class PlayerActivity : WatchDisplayActivity() {
             powerController.setContinueEnabled(screenOffContinue)
             resetDecodePolicyForDevice()
             PlayerDiagLog.clearSession()
+            PlayerDiagLog.i(
+                "bvc2 abi=${android.os.Build.SUPPORTED_ABIS.firstOrNull()} " +
+                    "process64=${android.os.Process.is64Bit()} enabled=${ByteVc2Support.isUserEnabled()} " +
+                    "blocked=${ByteVc2Support.isBlockedForSession()} libhg_bvc2=${ByteVc2Support.hasLibrempeg()}",
+            )
             PlayerDiagLog.i(
                 "kernel=$activeKernel soft=$softDecodePreferred mode=$videoCodecMode " +
                     "avcOnly=$forceAvcOnly fragileSoc=${WatchDecodePolicy.isFragileSoc()} " +
@@ -2829,6 +2840,7 @@ class PlayerActivity : WatchDisplayActivity() {
             currentQuality = SettingsStore.normalizeQuality(height)
             // 用户改清晰度：尊重新上限，清空本集失败档（不永久写入更低档）
             episodeInformedMaxQuality = null
+            if (CodecLabels.isBvc2(activeStreamInfo?.codec.orEmpty())) resetDecodePolicyForDevice()
             resetStreamFailoverSession()
             refreshQualityUi()
             closeSheets()
@@ -3100,6 +3112,7 @@ class PlayerActivity : WatchDisplayActivity() {
     }
 
     private fun resetStreamFailoverSession() {
+        retryCachedBvc2WithIjk = false
         ladderRenditions = emptyList()
         ladderOfferedQualities = emptyList()
         ladderEpisodeId = null
@@ -3179,6 +3192,15 @@ class PlayerActivity : WatchDisplayActivity() {
         blackScreenRecoveryStage = 0
     }
 
+    /** Only a ByteVC2 stream can override the configured kernel here. */
+    private fun configureByteVc2(codec: String, cached: Boolean) {
+        if (!CodecLabels.isBvc2(codec) || !ByteVc2Support.hasBuiltinSoftDecoder()) return
+        val useNative = ByteVc2Support.hasLibrempeg() && !(cached && retryCachedBvc2WithIjk)
+        activeKernel = if (useNative) PlayerKernel.MEDIA3 else PlayerKernel.IJK
+        softDecodePreferred = true
+        PlayerDiagLog.i("bvc2 route=${if (useNative) "librempeg-bytevc2" else "ijk-ffmpeg-soft"} cache=$cached")
+    }
+
     private fun loadCurrent() {
         val episodeId = episodeIds.getOrNull(episodeIndex) ?: return
         val episodeNumber = episodeNumbers.getOrNull(episodeIndex) ?: (episodeIndex + 1)
@@ -3196,6 +3218,7 @@ class PlayerActivity : WatchDisplayActivity() {
 
         // 取消上一次取流，避免快速切集时旧结果覆盖当前集
         playJob?.cancel()
+        bvc2PrepareWatch?.cancel()
         firstFrameWatchJob?.cancel()
         val token = ++playGeneration
         playJob = lifecycleScope.launch {
@@ -3205,10 +3228,17 @@ class PlayerActivity : WatchDisplayActivity() {
             }.getOrNull()
             if (cachedFile != null) {
                 if (token != playGeneration) return@launch
-                PlayerDiagLog.i("play from cache")
-                setPlayingFromCache(true)
-                playCachedFile(cachedFile, startPositionMs, token)
-                return@launch
+                val entry = videoCache.findReady(requestedSeriesId, episodeId)
+                val codec = entry?.codec.orEmpty()
+                // Do not reopen a failed cached file when reselecting an online stream.
+                if (!CodecLabels.isBvc2(codec) || offlineOnly ||
+                    ByteVc2Support.shouldKeep(CacheQualityLabel.heightOrZero(entry?.quality.orEmpty()))
+                ) {
+                    PlayerDiagLog.i("play from cache codec=${codec.ifBlank { "?" }}")
+                    setPlayingFromCache(true)
+                    playCachedFile(cachedFile, codec, startPositionMs, token)
+                    return@launch
+                }
             }
 
             if (offlineOnly) {
@@ -3279,18 +3309,7 @@ class PlayerActivity : WatchDisplayActivity() {
                         "本机仅支持 AVC，当前源为 ${stream.codec.ifBlank { "HEVC" }}",
                     )
                 }
-                // bytevc2（VVC）只有内置 FFmpeg bvc2 软解能播：无条件切 IJK 软解
-                if (
-                    CodecLabels.isBvc2(stream.codec) &&
-                    com.duanjuwu.watch.upstream.ByteVc2Support.needsIjkSoftDecode()
-                ) {
-                    activeKernel = PlayerKernel.IJK
-                    softDecodePreferred = true
-                    forceAvcOnly = false
-                    PlayerDiagLog.i(
-                        "bvc2_soft force ijk soft decode codec=${stream.codec} q=${stream.quality}",
-                    )
-                }
+                configureByteVc2(stream.codec, cached = false)
                 // 下一档为 HEVC 时优先 IJK 软解（手表更安全）
                 if (
                     CodecLabels.isHevc(stream.codec) &&
@@ -3547,22 +3566,24 @@ class PlayerActivity : WatchDisplayActivity() {
 
     /** 本地解密文件：IJK / Media3 均走 file URI，不再经过 RemoteVideo。 */
     @OptIn(UnstableApi::class)
-    private suspend fun playCachedFile(file: File, positionMs: Long, token: Int) {
+    private suspend fun playCachedFile(file: File, codec: String, positionMs: Long, token: Int) {
         if (!playerForeground || token != playGeneration) return
         val local = StreamInfo(
             url = file.toURI().toString(),
             quality = getString(R.string.cache_ready),
             isPreview = false,
             decryptionKey = null,
-            codec = "",
+            codec = codec,
         )
         releasePlayer(save = false)
+        configureByteVc2(codec, cached = true)
+        activeStreamInfo = local
         refreshQualityUi()
         videoFrameRendered = false
         firstFrameWatchJob?.cancel()
         binding.playerNotice.visibility = View.GONE
         PlayerDiagLog.markPlayStart(
-            codec = "cache",
+            codec = codec.ifBlank { "cache" },
             quality = local.quality,
             mode = "kernel=$activeKernel soft=$softDecodePreferred local=1",
         )
@@ -3647,9 +3668,8 @@ class PlayerActivity : WatchDisplayActivity() {
                                 trySameQualityBackup = false,
                             )
                         ) return
-                        // attempts 已用尽：状态已清理，直接重载走非 bvc2 档
-                        startPositionMs = activePosition().coerceAtLeast(0L)
-                        loadCurrent()
+                        binding.retryButton.visibility = View.VISIBLE
+                        setLoadingIndicator(visible = false, immediate = true)
                         return
                     }
                     val ioFailure = what == IMediaPlayer.MEDIA_ERROR_IO ||
@@ -3738,7 +3758,11 @@ class PlayerActivity : WatchDisplayActivity() {
         val loadControl = DefaultLoadControl.Builder()
             .setBufferDurationsMs(1_500, 8_000, 1_000, 1_500)
             .build()
-        val renderersFactory = WatchDecodePolicy.renderersFactory(this, videoCodecMode)
+        val librempeg = CodecLabels.isBvc2(stream.codec) && ByteVc2Support.hasLibrempeg()
+        val renderersFactory = if (librempeg) ByteVc2RenderersFactory(this, videoCodecMode)
+            else WatchDecodePolicy.renderersFactory(this, videoCodecMode)
+        fun byteVc2Source(factory: androidx.media3.datasource.DataSource.Factory) =
+            ProgressiveMediaSource.Factory(factory, Bvc2ExtractorsFactory())
 
         val localFile = stream.url.startsWith("file:", ignoreCase = true)
         val exo = if (stream.decryptionKey != null || stream.isCdnBackup) {
@@ -3749,14 +3773,20 @@ class PlayerActivity : WatchDisplayActivity() {
             }
             remoteVideo = remote
             ExoPlayer.Builder(this, renderersFactory)
-                .setMediaSourceFactory(ProgressiveMediaSource.Factory { VideoDataSource(remote) })
+                .setMediaSourceFactory(
+                    if (librempeg) byteVc2Source { VideoDataSource(remote) }
+                    else ProgressiveMediaSource.Factory { VideoDataSource(remote) },
+                )
                 .setLoadControl(loadControl)
                 .build()
         } else if (localFile) {
             // 本地缓存：DefaultDataSource 可读 file://，勿走仅 HTTP 的 DataSource
             if (!playerForeground || token != playGeneration) return
             ExoPlayer.Builder(this, renderersFactory)
-                .setMediaSourceFactory(DefaultMediaSourceFactory(this))
+                .setMediaSourceFactory(
+                    if (librempeg) byteVc2Source(DefaultDataSource.Factory(this))
+                    else DefaultMediaSourceFactory(this),
+                )
                 .setLoadControl(loadControl)
                 .build()
         } else {
@@ -3772,7 +3802,9 @@ class PlayerActivity : WatchDisplayActivity() {
                     },
                 )
             ExoPlayer.Builder(this, renderersFactory)
-                .setMediaSourceFactory(DefaultMediaSourceFactory(factory))
+                .setMediaSourceFactory(
+                    if (librempeg) byteVc2Source(factory) else DefaultMediaSourceFactory(factory),
+                )
                 .setLoadControl(loadControl)
                 .build()
         }
@@ -3790,7 +3822,13 @@ class PlayerActivity : WatchDisplayActivity() {
                 initializedTimestampMs: Long,
                 initializationDurationMs: Long,
             ) {
+                if (player !== exo || token != playGeneration) return
                 PlayerDiagLog.markVideoDecoder(decoderName)
+                // Media3 can remain BUFFERING while it waits for the first video frame.
+                if (librempeg) {
+                    bvc2PrepareWatch?.cancel()
+                    scheduleFirstFrameWatch(token, stream)
+                }
             }
 
             override fun onAudioDecoderInitialized(
@@ -3799,13 +3837,19 @@ class PlayerActivity : WatchDisplayActivity() {
                 initializedTimestampMs: Long,
                 initializationDurationMs: Long,
             ) {
-                PlayerDiagLog.markAudioDecoder(decoderName)
+                if (player === exo && token == playGeneration) PlayerDiagLog.markAudioDecoder(decoderName)
             }
         })
 
         exo.addListener(object : Player.Listener {
+            override fun onTracksChanged(tracks: Tracks) {
+                if (!librempeg || player !== exo || token != playGeneration) return
+                val video = tracks.groups.filter { it.type == androidx.media3.common.C.TRACK_TYPE_VIDEO }
+                PlayerDiagLog.i("bvc2 video tracks=${video.size} selected=${video.any { it.isSelected }}")
+            }
+
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (player !== exo) return
+                if (player !== exo || token != playGeneration && playJob?.isActive == true) return
                 updatePlayPause()
                 when (playbackState) {
                     Player.STATE_BUFFERING -> {
@@ -3820,9 +3864,14 @@ class PlayerActivity : WatchDisplayActivity() {
                 }
                 if (playbackState == Player.STATE_READY && !locked) scheduleHideControls()
                 if (playbackState == Player.STATE_READY) {
+                    if (librempeg) bvc2PrepareWatch?.cancel()
                     scheduleFirstFrameWatch(token, stream)
                 }
                 if (playbackState == Player.STATE_ENDED) {
+                    if (librempeg && !videoFrameRendered) {
+                        failByteVc2Start(stream, positionMs, "ended_without_frame")
+                        return
+                    }
                     onEpisodeCompleted()
                 }
             }
@@ -3841,6 +3890,11 @@ class PlayerActivity : WatchDisplayActivity() {
             }
 
             override fun onRenderedFirstFrame() {
+                if (player !== exo || token != playGeneration && playJob?.isActive == true) return
+                if (librempeg) {
+                    bvc2PrepareWatch?.cancel()
+                    bvc2PreparedOnce = true
+                }
                 videoFrameRendered = true
                 hideSwipeCover()
                 hideFrameCover()
@@ -3870,6 +3924,10 @@ class PlayerActivity : WatchDisplayActivity() {
 
             override fun onPlayerError(error: PlaybackException) {
                 if (player !== exo || (token != playGeneration && playJob?.isActive == true)) return
+                if (librempeg) {
+                    bvc2PrepareWatch?.cancel()
+                    firstFrameWatchJob?.cancel()
+                }
                 val status = mediaHttpStatus(error)
                 PlayerDiagLog.e(
                     "player error code=${error.errorCode} status=$status cause=${error.cause?.javaClass?.simpleName}",
@@ -3904,6 +3962,18 @@ class PlayerActivity : WatchDisplayActivity() {
         binding.playerView.player = exo
         player = exo
         exo.setMediaItem(MediaItem.fromUri(stream.url))
+        if (librempeg) {
+            val timeout = if (bvc2PreparedOnce) 12_000L else 25_000L
+            bvc2PrepareWatch = lifecycleScope.launch {
+                delay(timeout)
+                if (player === exo && token == playGeneration && playerForeground &&
+                    exo.playWhenReady && !videoFrameRendered
+                ) {
+                    PlayerDiagLog.w("bvc2 prepare timeout ${timeout}ms")
+                    failByteVc2Start(stream, positionMs, "prepare_timeout")
+                }
+            }
+        }
         exo.prepare()
         if (positionMs > 0) exo.seekTo(positionMs)
         exo.setPlaybackSpeed(currentSpeed)
@@ -3919,6 +3989,16 @@ class PlayerActivity : WatchDisplayActivity() {
      * 另：视频解码器名为空（仅音频起来）时尽快拒绝并回退。
      * 硬解「成功」但不吐帧时 Media3 不会走 decoder fallback。
      */
+    private fun failByteVc2Start(stream: StreamInfo, positionMs: Long, reason: String) {
+        bvc2PrepareWatch?.cancel()
+        firstFrameWatchJob?.cancel()
+        if (!tryPlaybackFailover(stream, positionMs, reason)) {
+            setLoadingIndicator(visible = false, immediate = true)
+            binding.retryButton.visibility = View.VISIBLE
+            Toast.makeText(this, R.string.player_no_picture, Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun scheduleFirstFrameWatch(token: Int, stream: StreamInfo) {
         if (videoFrameRendered || playbackFailoverAttempts >= StreamFailover.MAX_ATTEMPTS) return
         if (firstFrameWatchJob?.isActive == true) return
@@ -3937,7 +4017,7 @@ class PlayerActivity : WatchDisplayActivity() {
             if (token != playGeneration || !playerForeground) return@launch
             if (videoFrameRendered) return@launch
             val early = player
-            if (early != null &&
+            if (!CodecLabels.isBvc2(stream.codec) && early != null &&
                 early.playbackState == Player.STATE_READY &&
                 PlayerDiagLog.lastVideoDecoder.isBlank()
             ) {
@@ -4034,8 +4114,8 @@ class PlayerActivity : WatchDisplayActivity() {
      * - arm64 上保持 IJK 软解（内置 FFmpeg 含 H.264/HEVC 软解，是硬扛路径的载体）。
      */
     private fun prepareBvc2Fallback(stream: StreamInfo, reason: String) {
-        com.duanjuwu.watch.upstream.ByteVc2Support.blockForSession()
-        NativeLogDump.dumpIjk("bvc2_$reason")
+        ByteVc2Support.blockForSession()
+        if (activeKernel == PlayerKernel.IJK) NativeLogDump.dumpIjk("bvc2_$reason")
         ladderRenditions.filter { CodecLabels.isBvc2(it.codec) }
             .forEach { failedStreamKeys.add(StreamFailover.key(it)) }
         if (stream.url.isNotBlank()) {
@@ -4098,8 +4178,20 @@ class PlayerActivity : WatchDisplayActivity() {
             return false
         }
         val wasBvc2 = CodecLabels.isBvc2(stream.codec)
-        if (wasBvc2) prepareBvc2Fallback(stream, reason)
         if (trySameQualityBackup && tryCdnBackup(stream, positionMs, reason)) return true
+        if (wasBvc2 && playingFromCache && offlineOnly) {
+            // No online fallback for an explicit offline request. Try the old decoder once.
+            if (activeKernel != PlayerKernel.MEDIA3 || retryCachedBvc2WithIjk ||
+                !ByteVc2Support.hasBuiltinSoftDecoder()
+            ) return false
+            retryCachedBvc2WithIjk = true
+            startPositionMs = positionMs.coerceAtLeast(0L)
+            PlayerDiagLog.w("bvc2[$reason] offline retry with IJK")
+            releasePlayer(save = false)
+            loadCurrent()
+            return true
+        }
+        if (wasBvc2) prepareBvc2Fallback(stream, reason)
         if (playbackFailoverAttempts >= StreamFailover.MAX_ATTEMPTS) {
             PlayerDiagLog.w("failover cap reached ($playbackFailoverAttempts) reason=$reason")
             return false
@@ -4112,6 +4204,7 @@ class PlayerActivity : WatchDisplayActivity() {
                 "failover[$reason] bvc2 → reselect non-bvc2 rung attempt=$playbackFailoverAttempts " +
                     "kernel=$activeKernel soft=$softDecodePreferred avcOnly=$forceAvcOnly",
             )
+            releasePlayer(save = false)
             loadCurrent()
             return true
         }
@@ -6203,6 +6296,7 @@ class PlayerActivity : WatchDisplayActivity() {
         cancelGesture()
         progressJob?.cancel()
         danmakuDrawJob?.cancel()
+        bvc2PrepareWatch?.cancel()
         firstFrameWatchJob?.cancel()
         stallWatchJob?.cancel()
         if (save) saveProgress(force = true)
@@ -6316,6 +6410,7 @@ class PlayerActivity : WatchDisplayActivity() {
     companion object {
         private const val MAX_SOURCE_REFRESH_RETRIES = 2
         private const val SOURCE_REFRESH_DELAY_MS = 350L
+        private var bvc2PreparedOnce = false
         private const val BVC2_FIRST_FRAME_TIMEOUT_MS = 10_000L
         private const val HEAVY_SOFT_FIRST_FRAME_TIMEOUT_MS = 8_000L
         private const val WHEEL_LOG_TAG = "HgwWheelScroll"
