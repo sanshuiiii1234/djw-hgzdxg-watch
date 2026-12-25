@@ -111,6 +111,7 @@ import com.duanjuwu.watch.player.VideoDataSource
 import com.duanjuwu.watch.player.VideoResizeMode
 import com.duanjuwu.watch.player.WatchDecodePolicy
 import com.duanjuwu.watch.upstream.DanmakuItem
+import com.duanjuwu.watch.upstream.ByteVc2Support
 import com.duanjuwu.watch.upstream.CodecLabels
 import com.duanjuwu.watch.upstream.EmptyPlaybackResponseException
 import com.duanjuwu.watch.upstream.EpisodeCommentImage
@@ -335,6 +336,8 @@ class PlayerActivity : WatchDisplayActivity() {
     /** 切流 + 解码策略切换合计次数。 */
     private var playbackFailoverAttempts = 0
     private var cdnBackupAttempts = 0
+    /** 401/403/429 明确拒绝后：重新取流换签名 URL 的已用次数。 */
+    private var sourceRefreshRetries = 0
     private var activeStreamKey: String? = null
     private var activeStreamInfo: StreamInfo? = null
     private var stallWatchJob: Job? = null
@@ -3103,6 +3106,7 @@ class PlayerActivity : WatchDisplayActivity() {
         failedStreamKeys.clear()
         playbackFailoverAttempts = 0
         cdnBackupAttempts = 0
+        sourceRefreshRetries = 0
         activeStreamKey = null
         activeStreamInfo = null
         decodedVideoQuality = 0
@@ -3357,7 +3361,8 @@ class PlayerActivity : WatchDisplayActivity() {
                             recoveryTarget,
                             startPositionMs,
                             reason = "fetch_or_select_failed",
-                            trySameQualityBackup = recoverableStream != null && isMediaReadFailure(e),
+                            trySameQualityBackup = recoverableStream != null &&
+                                (isMediaReadFailure(e) || isExplicitMediaRejection(status)),
                             httpStatus = status,
                         )
                     ) {
@@ -3404,6 +3409,30 @@ class PlayerActivity : WatchDisplayActivity() {
                 excluded = failedStreamKeys,
             ) ?: throw failure
             if (!playerForeground || token != playGeneration) throw CancellationException()
+            // 本会话 bvc2 已因解码失败被停用、低清档又全是 bvc2 时：直接越级到最低非 bvc2 档，
+            // 不弹确认、也不受用户此前对越级的拒绝影响（例如切到下一集时再次卡死）。
+            val bvc2Blocked = failure.renditions.any { CodecLabels.isBvc2(it.codec) } &&
+                !ByteVc2Support.isSelectable()
+            if (bvc2Blocked) {
+                val selection = repo.selectFromLadder(
+                    renditions = failure.renditions,
+                    maxHeight = target,
+                    preferAvc = true,
+                    avcOnly = forceAvcOnly,
+                    excludeKeys = failedStreamKeys,
+                    allowAboveCap = false,
+                    offeredQualities = failure.offeredQualities,
+                )
+                val quality = CacheQualityLabel.heightOrZero(selection.stream.quality)
+                if (quality !in 1..target) throw failure
+                episodeInformedMaxQuality = target
+                binding.retryButton.visibility = View.GONE
+                setLoadingIndicator(visible = true, immediate = true)
+                PlayerDiagLog.w(
+                    "bvc2 blocked auto escalate cap=${effectiveMax}p→${target}p actual=${quality}p",
+                )
+                return selection
+            }
             val consent = settings.playbackQualityConsent
             val allowed = consent.choice(seriesId) ?: confirmSeriesHighQuality(target).also {
                 if (!playerForeground || token != playGeneration) throw CancellationException()
@@ -4061,7 +4090,13 @@ class PlayerActivity : WatchDisplayActivity() {
         httpStatus: Int? = null,
     ): Boolean {
         val rejection = remoteVideo?.upstreamRejection()?.statusCode ?: httpStatus
-        if (isExplicitMediaRejection(rejection)) return false
+        if (isExplicitMediaRejection(rejection)) {
+            // 401/403/429 多为 CDN 签名过期/边缘节点拒绝，重试往往就好；先重新取流换签名再试，
+            // 不直接判死。次数用尽后再试同档备用 CDN，仍失败才报错。
+            if (trySourceRefreshRetry(reason, rejection ?: 0, positionMs)) return true
+            if (trySameQualityBackup && tryCdnBackup(stream, positionMs, reason)) return true
+            return false
+        }
         val wasBvc2 = CodecLabels.isBvc2(stream.codec)
         if (wasBvc2) prepareBvc2Fallback(stream, reason)
         if (trySameQualityBackup && tryCdnBackup(stream, positionMs, reason)) return true
@@ -4145,6 +4180,24 @@ class PlayerActivity : WatchDisplayActivity() {
         }
 
         return tryDecodeRecovery(stream, positionMs, reason)
+    }
+
+    /** 明确拒绝（401/403/429）先重新走取流拿新签名 URL，最多重试 [MAX_SOURCE_REFRESH_RETRIES] 次。 */
+    private fun trySourceRefreshRetry(reason: String, code: Int, positionMs: Long): Boolean {
+        if (sourceRefreshRetries >= MAX_SOURCE_REFRESH_RETRIES) return false
+        sourceRefreshRetries++
+        PlayerDiagLog.w(
+            "source refresh retry ${sourceRefreshRetries}/${MAX_SOURCE_REFRESH_RETRIES} " +
+                "status=$code reason=$reason; refetch stream url",
+        )
+        startPositionMs = positionMs.coerceAtLeast(0L)
+        gestureHandler.postDelayed(
+            {
+                if (!isFinishing && !isDestroyed) loadCurrent()
+            },
+            SOURCE_REFRESH_DELAY_MS * sourceRefreshRetries,
+        )
+        return true
     }
 
     private fun tryCdnBackup(stream: StreamInfo, positionMs: Long, reason: String): Boolean {
@@ -6261,6 +6314,8 @@ class PlayerActivity : WatchDisplayActivity() {
     }
 
     companion object {
+        private const val MAX_SOURCE_REFRESH_RETRIES = 2
+        private const val SOURCE_REFRESH_DELAY_MS = 350L
         private const val BVC2_FIRST_FRAME_TIMEOUT_MS = 10_000L
         private const val HEAVY_SOFT_FIRST_FRAME_TIMEOUT_MS = 8_000L
         private const val WHEEL_LOG_TAG = "HgwWheelScroll"

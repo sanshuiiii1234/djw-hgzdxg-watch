@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "3.1.19-beta",
+            date = "2026-12-26",
+            headline = "修复 HTTP 403 直接判死（改为换签名重试）与切集后 bvc2 停用导致「没有可用的片源」",
+            notes = listOf(
+                "3.1.18-beta 日志：夜间两次起播在取流后首个 Range 请求被 CDN 返回 403（session start 后 0.2s 即失败），因 403 被当作“明确拒绝”直接终止，弹「视频服务器不支持分段读取（HTTP 403）」，手动再点一次又能播",
+                "修复：401/403/429 先重新走一遍取流换新签名 URL 再试（最多 2 次、间隔 350/700ms），仍失败再试同档备用 CDN，最后才报错；提示文案改为「视频服务器拒绝访问（HTTP x）」",
+                "修复切集死局：本会话 bvc2 解码失败被停用后，切到下一集时低清档仍全是 bvc2，选流直接报「没有可用的 ≤480p/540p 片源（低清档编码不支持，已拒绝越级软解）」；现检测到 bvc2 会话停用且低清全 bvc2 时自动越级到最低非 bvc2 档（1080p bytevc1 软解），不弹确认、不受此前拒绝影响",
+                "本版为本地实验 beta，正式通道仍为 v3.1.1，签名一致可覆盖安装，数据保留",
+            ),
+        ),
+        AppRelease(
             versionName = "3.1.17-beta",
             date = "2026-12-25",
             headline = "越级兜底已生效（该集 1080p 632ms 出帧）；1080p 软解首帧放宽到 8 秒，诊断抓取过滤消息刷屏",

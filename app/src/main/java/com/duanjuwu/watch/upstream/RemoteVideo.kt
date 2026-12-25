@@ -14,7 +14,12 @@ import okhttp3.Request
 import okhttp3.Response
 
 internal class MediaRangeHttpException(val statusCode: Int) :
-    IOException("视频服务器不支持分段读取（HTTP $statusCode）")
+    IOException(
+        when (statusCode) {
+            401, 403, 429 -> "视频服务器拒绝访问（HTTP $statusCode）"
+            else -> "视频服务器不支持分段读取（HTTP $statusCode）"
+        },
+    )
 
 internal class MediaRangeFormatException :
     IOException("视频分段响应异常")
