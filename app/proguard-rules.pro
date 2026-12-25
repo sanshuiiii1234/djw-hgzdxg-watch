@@ -21,6 +21,9 @@
     public static java.lang.Object b(int, int, long, java.lang.String, java.lang.Object);
 }
 
+# libhg_bvc2.so exports Java_com_hongguo_watch_player_ByteVc2Native_*.
+-keep class com.hongguo.watch.player.ByteVc2Native { *; }
+
 # IJK JNI / reflection entry points (consumer-rules also apply)
 -keep class tv.danmaku.ijk.media.player.** { *; }
 -keep class tv.danmaku.ijk.media.player.misc.** { *; }

@@ -2,7 +2,7 @@
 
 > **这是两个 WorkBuddy 共享的唯一权威资料源。** 任何资料/方案/数据的变更，都必须 commit + push 到 `main`，对方 pull 后生效。**禁止把改动只留在本地**（详见 `HANDOFF.md` 的同步铁律）。
 >
-> 最后整理：2026-12-25 · 最新正式版 v3.1.1（versionCode 182，正式通道）；**本地实验线 v3.1.17-beta（versionCode 198，内置 bytevc2 软解）尚未发布到 GitHub，代码已推 main**。v3.1.1 说明：：历史版本列表只保留仍可下载版本（已下架版本不再展示与回退），功能同 v3.1.0 · 此前正式版 v3.1.0（versionCode 181：播放页新增「定时停止」——可自选时长 5~240 分钟或集数 1~30 集，任一先到即自动暂停并保存进度，倒计时胶囊随控件显隐，面板与控件通透玻璃适配）· 此前正式版 v3.0.0（versionCode 178：Agent 智能推荐上线、偏好实时 3:1 混排、Agent 页通透玻璃、启动首帧与胶囊圆角修复）· 此前正式版 v2.30.0（汇总 v2.29.0-beta~v2.29.7-beta：新剧预约、平板全屏播放与转场修复、更新镜像 gh-proxy.org、启动失败诊断页与偏好损坏自愈、修复 OPPO Watch 2 等非 Wear OS 手表启动崩溃）· 整理方：A 端
+> 最后整理：2026-12-26 · 最新正式版 v3.1.1（versionCode 182，正式通道）；**本地实验线 v3.1.18-beta（versionCode 199，W527 测试 Librempeg ByteVC2），未发 Release**。v3.1.1 的历史版本列表只保留仍可下载版本（已下架版本不再展示与回退），功能同 v3.1.0 · 此前正式版 v3.1.0（versionCode 181：播放页新增「定时停止」——可自选时长 5~240 分钟或集数 1~30 集，任一先到即自动暂停并保存进度，倒计时胶囊随控件显隐，面板与控件通透玻璃适配）· 此前正式版 v3.0.0（versionCode 178：Agent 智能推荐上线、偏好实时 3:1 混排、Agent 页通透玻璃、启动首帧与胶囊圆角修复）· 此前正式版 v2.30.0（汇总 v2.29.0-beta~v2.29.7-beta：新剧预约、平板全屏播放与转场修复、更新镜像 gh-proxy.org、启动失败诊断页与偏好损坏自愈、修复 OPPO Watch 2 等非 Wear OS 手表启动崩溃）· 整理方：A 端
 
 ---
 
@@ -16,7 +16,7 @@
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.duanjuwu.watch`（2026-12-14 由 `com.hongguo.watch` 迁移，`namespace` 与 `applicationId` 已统一） |
 | 当前版本 | 正式版 **v3.1.1 / versionCode 182（Release 496911429，prerelease=false，`releases/latest` 指向它）**（应用内历史版本与 GitHub Releases 对齐：只展示仍可下载的正式版与里程碑版本，已下架版本不再展示也不再提供回退；GitHub 已同步清理 89 个已下架标签，仅留 29 个可下载版本标签）；此前正式版 **v3.1.0 / versionCode 181（Release 496902282，prerelease=false）**（播放页新增「定时停止」：自选时长或集数，到点自动暂停/播完当前集即停、保存进度并提示；倒计时胶囊随控件层显隐；面板与新增控件通透玻璃适配）；此前正式版 **v3.0.0 / versionCode 178（Release 495976826，prerelease=false）**（汇总 v2.31.0-beta~v2.38.3-beta：Agent 智能推荐——Agnes 内置通道（平台中转，Key 不落客户端）开箱即用、智谱/腾讯混元/OpenRouter/SiliconFlow/ModelScope/DeepSeek 等免费预设与「使用自己的 API」、按用户输入偏好深度分析与推荐、首页与刷剧实时召回并按 3 部感兴趣 : 1 部默认推荐混排、运行状态/测试连接/推荐理由/最近推荐 10 部可见可核验、方案与 Key 绑定、画像文本审核修改保留；Agent 页简洁化并全玻璃化；通透 UI 修复——启动首帧同步玻璃风格消除黄色实心/圆角先方后圆、玻璃胶囊自动继承原生圆角、修复 SDK 28 `GradientDrawable.getCornerRadii` 启动崩溃）；此前预发布 v2.38.3-beta/177（启动崩溃修复）、v2.38.2-beta/176（胶囊圆角继承+首帧预热）、v2.38.1-beta/175（Agent 页通透全覆盖）、v2.38.0-beta/174（实时偏好召回+3:1混排+玻璃修复）、v2.37.0-beta/173（用户偏好深度分析）、v2.36.2-beta/172（画像修改保留）、v2.36.1-beta/171（通透底栏修复）、v2.36.0-beta/170（方案绑定与画像审核）、v2.35.0-beta/169（Agent 可见可核验）、v2.34.0-beta/168（多免费预设与自定义 API）、v2.33.0-beta/167（内置通道开箱即用）、v2.32.x-beta（中转方案与清理硬编码）、v2.31.x-beta（Agnes 接入）；此前正式版 **v2.30.0 / 161**（汇总 v2.29.0-beta~v2.29.7-beta：新剧预约、平板播放全屏与转场修复、gh-proxy.org 镜像、启动失败诊断页与偏好损坏自愈、非 Wear OS 手表启动崩溃修复）；此前正式版 v2.28.0 / 151、v2.27.0 / 139、v2.26.0 / 131、v2.25.1 / 124、v2.25.0 / 123、v2.24.1 / 114、v2.24.0 / 113、v2.23.0 / 112、v2.12.0 / 56 |
-| 本地实验线 | **v3.1.17-beta / versionCode 198**（2026-12-25，`main` 最新代码，含 bytevc2 内置软解；未发布 Release，正式通道仍 v3.1.1；见第 10 节） |
+| 本地实验线 | **v3.1.18-beta / versionCode 199**（2026-12-26，W527 测试独立 Librempeg 软解，未发 Release。正式通道仍为 v3.1.1，见第 10 节） |
 | 上游项目 | `jiabenguiyin/hongguo-watch`（原作者 张の梦想，GPL-3.0）；独立化计划见 `docs/independence/README.md` |
 | 短剧屋更新群 | QQ 1139828358（本分支安装包只在此 + GitHub Releases 发布） |
 | 上游交流群 | QQ 1130845653（原作者维护，与短剧屋无关） |
@@ -311,7 +311,7 @@
 - [x] `README.md` 的「2.10.4 起已移除应用内检查更新」过时文案已修正为在线更新说明（B 端 2026-12-13）。
 - [x] `dist/SHA256SUMS.txt` 已同步（本地临时目录，不入库；以 Release 资产与本文 SHA-256 为准）。
 - [ ] 两个 WorkBuddy 的具体功能开发任务待用户分派。
-- [ ] **bvc2 软解待解（A 端 2026-12-25）**：某剧 480p bytevc2 等 10 秒无首帧（已出 video size、无解码帧），需 3.1.17 过滤后的 `ijk|` 原生日志定因；暂时自动越级 1080p 软解播放。修通后把实验线转正式版替换 v3.1.1。
+- [ ] **W527 实测待办（2026-12-26）**　用 v3.1.18-beta 重测旧版 480p ByteVC2 超时的同一集。记录实际解码器、首帧、帧率、拖动与回退结果。
 
 ---
 
@@ -338,7 +338,7 @@ bash scripts/sync-check.sh
 - IJK 三件 so 重链：`libijkffmpeg.so`（whole-archive 全部 FFmpeg 静态库，含 `ff_bvc2_decoder`/`ff_vvc_parser`/`ff_hevc_parser`，**不含** `*_mediacodec`）、`libijksdl.so`、`libijkplayer.so`；`ijkcrash.c` 原生崩溃记录器（写 `files/ijk_crash.txt`）。
 - 关键坑（都踩过）：BVC2 枚举必须放视频编码末尾；`codec_desc.c` 描述符必须按枚举升序（否则二分查找返回 NULL 崩在 `ff_decode_preinit`）；禁用 `hevc_mediacodec` 会连带关掉 `hevc_parser`，必须显式 `--enable-parser=hevc`；`ff_ffplay.c` 原来无视 `mediacodec=0` 强制选 `*_mediacodec`，已改为仅在显式开启时生效；FFmpeg 7.1 缺 ijk 自研协议（`protocols.c`/`allformats.c` 补回）。
 
-**应用侧**：
+**v3.1.17-beta 及以前的应用侧实现**
 - `upstream/ByteVc2Support.kt`：用户开关默认开，仅 `arm64-v8a` 且内置软解可用时生效；`blockForSession()` 只停用当前进程，不改设置页。
 - `upstream/CodecLabels.kt`、`PlaybackModels.kt`：bvc2 标签归一 `bytevc2`，解析保留档位。
 - `upstream/StreamFailover.kt`、`data/AppSourceClient.kt`：`avcOnly` 下放行内置软解 bvc2（AVC/HEVC 优先），`selectFromLadder` 对 bvc2 走 IJK 软解。
@@ -348,4 +348,14 @@ bash scripts/sync-check.sh
 
 **版本演进（实验线，均未发 Release）**：v3.1.5-beta C2 首版 → 3.1.6 avcOnly 误拒 → 3.1.7 诊断+回退 → 3.1.8 回退被 avcOnly 拦死 → 3.1.9 补回 ijk 协议（修复全部 -10000）→ 3.1.10 崩溃记录器 → 3.1.11 描述符空指针 → 3.1.12 去 bv2C/禁 mediacodec → 3.1.13 补回 hevc parser + 修解码器误选 + prepare 看门狗 → 3.1.14 关 find_stream_info（bvc2 首次实测 1.1~1.6s 出帧）→ 3.1.15 冷启动首个 prepare 放宽 25s → 3.1.16 bvc2 首帧 10s + 越级兜底 → **3.1.17 1080p 首帧 8s + 诊断过滤**。
 
-**已验证 / 未解**：480p bvc2 软解在首部剧 1.5s 出帧；另一部剧 480p bvc2 10s 无首帧（onPrepared 已完成、有 video size、无解码帧），待 3.1.17 过滤后的原生日志定因；该剧当前自动越级 1080p bytevc1 软解（632ms）可看。
+**旧版实测记录**　480p bvc2 软解在首部剧 1.5s 出帧；另一部剧 480p bvc2 10s 无首帧（onPrepared 已完成、有 video size、无解码帧），待 3.1.17 过滤后的原生日志定因；该剧当前自动越级 1080p bytevc1 软解（632ms）可看。
+
+### v3.1.18-beta / 199 · W527 测试，2026-12-26
+
+- 本地测试包 `短剧屋-v3.1.18-beta-W527解码器测试.apk`，16,934,920 字节，SHA-256 `b07d11cc07ece7b596e7d3764495f01269bbbf8d139503bb747bbdfa9143ffbe`。包名 `com.duanjuwu.watch`，v2 签名证书 SHA-256 `33b21e34d819882bc077d90fff825d0a59f7d7c5c2fee42b0fdb8665730d1760`。未发布，未在 W527 或问题片源上实测。
+- `:app:assembleRelease` 通过，已核对 APK 对齐、双架构 IJK 库、arm64 解码库字节和 R8 后 12 个 JNI 方法。`:app:testDebugUnitTest` 共 797 项，789 通过，8 个在线探测跳过。容器默认回环地址反查慢，两个本地 MockWebServer 用例超时。仅在测试 JVM 设置 `jdk.net.hosts.file` 指向含 `127.0.0.1 localhost` 与 `::1 localhost` 的本机映射，并启用 `java.net.preferIPv4Stack=true` 后复测通过。无需改手机网络或应用配置。
+- 基线 `a1ba1e1`。仅移植 [hongguo-watch PR #140](https://github.com/jiabenguiyin/hongguo-watch/pull/140) 中的 arm64 解码库、JNI、MP4 提取器、渲染器及测试。来源、许可证和 SHA-256 见 `third_party/LIBREMPEG-BVC2-NOTICE.md`。可用 `scripts/build-bytevc2-android.sh` 和 Android NDK 重编。保留预编译库要求的 JNI 类名及 R8 规则，应用包名和签名沿用短剧屋。
+- 新路径只接管 ByteVC2。`ByteVc2Support` 检查实际进程位宽，只有 arm64 进程成功加载 `libhg_bvc2.so` 才使用 Librempeg。旧 IJK 库和 ABI 保留。选流沿用用户开关、720p 上限和设备策略，解码时再查短边 ≤720、长边 ≤1440。HEVC、AVC 沿用原路径。
+- 复用现有 Media3 1.4.1 和播放器界面。在线、备用源和已标注编码的缓存使用同一提取器。只在 fast-start MP4 头部索引（上限 8 MiB）中临时替换视频采样条目类型，保留音频、视频样本、时间戳和原文件。异步解码器使用两个线程、四个输入和四个输出缓冲，拖动时归还未送入队列的缓冲。
+- Media3 准备超时首轮 25 秒、出帧后 12 秒。视频解码器初始化或 READY 后等首帧 10 秒，避免长时间停在 BUFFERING。在线解码失败会在本进程停用 ByteVC2，回退其它编码，必要时沿用最低可播高档越级。重启进程或重开设置开关可复测。明确请求离线播放时只在本地用 IJK 重试一次。
+- W527 验证时冷启动，先测有问题的 836×480 那集。日志应出现 `process64=true`、`libhg_bvc2=true`、`video decoder=librempeg-bytevc2` 和 `first frame after ... decoder=librempeg-bytevc2`。观察 `ByteVC2 rendered fps` 和 `dropped`，连续拖动再切集。若只在 1080p bytevc1 出画，记录为回退成功，480p 问题仍待解决。旧版数据不能替代本版实测。

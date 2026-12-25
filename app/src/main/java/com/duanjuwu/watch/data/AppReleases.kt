@@ -26,6 +26,16 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "3.1.18-beta",
+            date = "2026-12-26",
+            headline = "W527 测试版，低清 ByteVC2 接入 Librempeg 软解",
+            notes = listOf(
+                "64 位 ARM 进程播放 720p 及以下 ByteVC2 时优先用 Librempeg，在线和带编码记录的缓存都支持。播放器界面和其它编码沿用原有方案。",
+                "首帧超时或解码失败时，在线播放仍会尝试其它编码。日志新增进程位宽、实际解码器和画面帧率，便于排查 480p 黑屏。",
+                "设置中的「透明玻璃」已改名为「通透」，「退出后保留后台」已移入「存储与缓存」。",
+            ),
+        ),
+        AppRelease(
             versionName = "3.1.17-beta",
             date = "2026-12-25",
             headline = "越级兜底已生效（该集 1080p 632ms 出帧）；1080p 软解首帧放宽到 8 秒，诊断抓取过滤消息刷屏",

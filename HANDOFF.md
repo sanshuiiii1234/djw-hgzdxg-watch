@@ -59,7 +59,8 @@ git push mine main
 
 ## 三、当前状态
 
-- **本轮（A 端 2026-12-25 20:55，bvc2 内置软解 C2 方案，实验线 v3.1.17-beta / 198，未发 Release）**：代码已推 `mine/main`。FFmpeg 7.1 + bvc2 补丁重编，IJK 三件 so 重链（`ijkplayer-java/src/main/jniLibs/arm64-v8a/`），应用侧默认开 bvc2 软解、失败越级兜底、`find_stream_info=0`、prepare/首帧看门狗、原生日志抓取过滤。**已完成并实测**：480p bytevc2 某剧 1.5s 出首帧；bytevc1 1080p 恢复软解。**未解**：另一部剧低清全 bvc2、480p 等 10s 无首帧（有 video size 无解码帧），当前自动越级 1080p bytevc1 播放；待用户用 3.1.17 复现后导出过滤日志定位。**正式通道仍 v3.1.1**，实验 APK 只在本地产出（`/workspace/短剧屋-v3.1.17-beta-诊断过滤与1080超时放宽.apk`，15,587,471 B），未上传 Release。
+- **C 端 2026-12-26 · v3.1.18-beta / 199，W527 本地测试**　arm64 ByteVC2 优先走独立 Librempeg + Media3，原 IJK 库、其它编码和在线越级兜底保留。详见 `PROJECT.md` 第 10 节。正式通道仍为 v3.1.1，未发 Release。
+- **上轮（A 端 2026-12-25 20:55，bvc2 内置软解 C2 方案，实验线 v3.1.17-beta / 198，未发 Release）**：代码已推 `mine/main`。FFmpeg 7.1 + bvc2 补丁重编，IJK 三件 so 重链（`ijkplayer-java/src/main/jniLibs/arm64-v8a/`），应用侧默认开 bvc2 软解、失败越级兜底、`find_stream_info=0`、prepare/首帧看门狗、原生日志抓取过滤。**已完成并实测**：480p bytevc2 某剧 1.5s 出首帧；bytevc1 1080p 恢复软解。**未解**：另一部剧低清全 bvc2、480p 等 10s 无首帧（有 video size 无解码帧），当前自动越级 1080p bytevc1 播放；待用户用 3.1.17 复现后导出过滤日志定位。**正式通道仍 v3.1.1**，实验 APK 只在本地产出（`/workspace/短剧屋-v3.1.17-beta-诊断过滤与1080超时放宽.apk`，15,587,471 B），未上传 Release。
 - **原生重建入口**：`scripts/native-bvc2/`（README 有完整步骤；`apply_bvc2.py`、`build_ffmpeg_arm64.sh`、`CMakeLists.txt`、`ijk.patch`、`ijkcrash.c`）。改动原生后必须同步替换工程里的三个 so 并核对 APK 内 sha256。
 - **上一轮（A 端 2026-12-25 12:10，v3.1.1 / 182 正式版）**：历史版本列表只保留仍可下载版本（已下架版本不再展示与回退），功能同 v3.1.0；GitHub Release 496911429，`releases/latest` 指向它。
 - **最后提交**：A 端「feat(diag): 新增启动崩溃自诊断，定位个别设备冷启动闪退；发布 v2.29.3-beta」（本轮提交，见五·C 日志）
@@ -108,6 +109,7 @@ git push mine main
 
 | 版本 | 内容 |
 |---|---|
+| v3.1.18-beta | W527 测试独立 Librempeg ByteVC2 软解，在线和缓存适配，记录位宽、首帧和帧率 |
 | v3.1.17-beta | 1080p 软解首帧超时放宽到 8s；诊断抓取过滤 `FFP_MSG_*` 等消息刷屏，优先保留 error/decode/vvc 行（本轮 A 端，未发 Release） |
 | v3.1.16-beta | bvc2 首帧 10s；低清全 bvc2 时回退越级到最低非 bvc2 档（1080p bytevc1 兜底）；本集最低可播排除已停用 bvc2（本轮 A 端） |
 | v3.1.15-beta | 冷启动首个 prepare 超时放宽 25s（之后 12s），首集不再被看门狗误杀重试（本轮 A 端） |
@@ -167,11 +169,10 @@ git push mine main
 
 ## 五、待办 / 关注点
 
-- [ ] **bvc2 软解待解（A 端 2026-12-25）**：某剧 480p bytevc2 等 10s 无首帧（onPrepared/视频尺寸正常、无解码帧），需用户用 v3.1.17 复现后导出日志（`ijk|` 行已过滤刷屏）定因；当前自动越级 1080p bytevc1 软解播放。修通后把实验线（v3.1.17-beta）转正式版替换 v3.1.1，并同步 GitHub Release 与 `AppReleases.kt`。详见 `PROJECT.md` 第 10 节。
-- [ ] **待下次更新一起发（A 端 2026-12-18，两项）**：本轮只改代码、**不推进版本、不发版**；下次发版时随 AppReleases 更新说明一起带上并递增版本号覆盖安装。编译均已通过。
+- [ ] **W527 真机复测**　先用 v3.1.18-beta 重测旧版 480p 10 秒无帧的同一集，对照实际解码器、首帧、帧率及是否越级，再测正常集、拖动、切集、离线缓存和 HEVC。暂不发布。
+- [x] **此前待带入的两项说明**　已在 v3.1.18-beta 的 `AppReleases.kt` 登记。
   1. 风格选项名称「透明玻璃」改成「**通透**」：已改 `app/src/main/res/values/strings.xml` 的 `visual_style_glass` = `通透`（个性化外观页风格切换按钮文字；这是唯一用户可见的「透明玻璃」文案，`visual_style_glass_hint` 与代码注释/历史更新日志中的「透明玻璃」是描述性文字与历史记录，未改）。
   2. 「退出后保留后台」开关从「字体与亮度」子页挪到主设置页「**存储与缓存**」分组做独立开关：三个 `activity_settings.xml` 变体在 wifiOnlySwitch 后加 `keepAliveSwitch`（图标 `ic_pause`）；`activity_display_settings.xml` 删除该开关块；`DisplaySettingsActivity` 移除 keepAlive 的初始化覆盖/监听/onSaveInstanceState/refreshControls 赋值，reset 时保留 `keepAlive = current.keepAlive`；`SettingsActivity` 新增绑定读写 `WatchDisplaySettings.keepAlive`（MainActivity 退出时实时读取，保存即生效，无需同步额外运行时变量）。数据字段 `WatchDisplaySettings.keepAlive` 保留不变。
-  - 下次发版更新说明可写：「风格名称『透明玻璃』更名为『通透』；『退出后保留后台』开关移入『存储与缓存』分组」。
 - [x] 配置推送凭证（PAT 需 `Contents: Read and write`；推 workflows 时还需 `Workflows: Read and write`）——A 端已通过 PAT 配置完成，读写正常
 - [ ] 另一位 WorkBuddy 接手时，先在此登记「正在处理的事项」，避免两人改同一文件
 - [x] ~~待用户确认本次协作的具体开发任务~~ —— 用户已给：修上次出问题的 App 图标，出 beta 版并测试（A 端 2026-12-13 完成）
@@ -228,6 +229,10 @@ git push mine main
 **【交棒】A 端 2026-12-16 09:05**：✅ 站内通知弹窗 UI 适配完成并发布正式版 `v2.24.1`（versionCode 114，Release 484104205）。改动：`NoticePresenter` 三类弹窗全部改走 `WatchAlertDialogs.builder(activity)` + `WatchAlertDialogs.show(activity, dialog)`——玻璃风格下 window 透明、decor 挂玻璃、文字/按钮白化（金黄→白）、列表行对比度修正，原生风格保持深色实底；函数签名 `Context`→`Activity`，MainActivity 调用处同步改具名参数。notice.json 换新 id（`2026-12-16-v2.24.1-dialog-ui-fix`）并更新文案到 2.24.1，让升级用户能看到修复后弹窗。627 单测全过、签名 33:B2:1E…0D:17:60 一致、APK 18,527,745 B、SHA `3ee73a43…bcaaea`。交棒给 B 端：真机复核玻璃/原生两种风格下冷启动通知弹窗、站内消息列表、公告详情三类弹窗的观感与按钮颜色。
 
 **【交棒】A 端 2026-12-16 09:40**：✅ 转场修复完成，发布 beta `v2.24.2-beta`（versionCode 115，Release 484133886）。改动：Manifest 给 DetailActivity、PlayerActivity 补 `android:theme=@style/Theme.HongguoWatch.Settings`（半透明），让 PageAnim 整页横向滑入能透出下层旧页、有转场层次；新增 `PageAnimTest` 5 条单测锁定「哪些页面该做动画」的约定（首页/开屏不做、详情页/播放页/设置系做、账号同步走 SCALE）。632 单测全过、签名 33:B2:1E…0D:17:60 一致、APK 18,528,021 B、SHA `a8084098…c19b1`。**先发 beta 供真机验证**：prerelease=true，`releases/latest` 仍指 v2.24.1 正式版，不影响正式更新通道。交棒给 B 端：真机从首页进详情页/播放页，确认能看到整页横向滑入（而不是黑底闪一下），并确认视频播放/封面在半透明主题下无异常。
+
+**【接手】C 端 2026-12-26 01:39**　读到 A 端 `a1ba1e1`，开工前同步校验退出码 0。为 W527 接入上游独立 Librempeg ByteVC2 解码器，准备本地测试包，等待问题剧集实测。
+
+**【交棒】C 端 2026-12-26**　v3.1.18-beta / 199 已在本地构建并验签。请在 W527 上先测旧版 836×480 无首帧的那集，保留首帧与帧率日志。若再次测试，请先重开低清软解开关。当前环境无 GitHub 写入凭据，已准备基于 `a1ba1e1` 的二进制补丁供有权限的协作者导入。未发布 Release。
 
 ## 五·C、资料同步日志（每次更新必登记）
 
@@ -324,10 +329,14 @@ git push mine main
 
 - **A 端 / 2026-12-25 20:55** / bvc2 内置软解 C2 上线（实验线 v3.1.17-beta / 198，未发 Release）：FFmpeg 7.1 + bvc2 补丁 + 重链 ijk 三件 so（arm64）；应用侧 bvc2 默认开、失败越级兜底、`find_stream_info=0`、prepare/首帧超时按编码放宽、原生日志过滤；新增 `scripts/native-bvc2/` 全套重建脚本与补丁、`NativeLogDump.kt`、`ijkcrash.c`；`PROJECT.md` 加第 10 节；最新 APK `/workspace/短剧屋-v3.1.17-beta-诊断过滤与1080超时放宽.apk`（15,587,471 B），单测通过。
 
+- **C 端 / 2026-12-26** / 基于 `a1ba1e1` 接入 [hongguo-watch PR #140](https://github.com/jiabenguiyin/hongguo-watch/pull/140) 的 Librempeg ByteVC2 解码器。v3.1.18-beta / 199 沿用短剧屋签名，双架构 IJK 库保持原样。应用单测 789 项通过、8 个在线探测跳过。测试用本机回环地址映射及 APK 校验值见 `PROJECT.md` 第 10 节。待 W527 验证，目前只在本地提交并附带 Git 补丁。
+
 ## 五·D、工作前后同步确认（用户要求：每次工作前先同步，完成后再次同步）
 
 | 端 | 时间 | 阶段 | sync-check 结果 | 说明 |
 |---|---|---|---|---|
+| C | 2026-12-26 02:25 | 工作后 | 退出码 1，FAIL=1，WARN=1 | `fetch mine` 成功，远端仍为 `a1ba1e1`，本地领先 1 个提交。推送预检缺少 GitHub 凭据，尚未同步。实验包未发布，正式通道保留 v3.1.1。 |
+| C | 2026-12-26 01:36 | 工作前 | 退出码 0，WARN=2 | 本地与 `mine/main` 均为 `a1ba1e1`，本次 fetch 超时，已另用 API 复核。正式通道与实验版不同 |
 | A | 02:22 | 工作后 | ✅ 退出码0 WARN=0 | 确认起点已同步，本地=远端 a48cab4 |
 | B | 02:16–02:21 | 工作前/后 | ✅ | B 端建 PROJECT.md 与校验脚本，已确认读到 A 端登记 |
 | A | 02:24 | 工作前 | ✅ 退出码0 WARN=0 | 图标修复开工，起点 3b1e17c 无分叉 |
