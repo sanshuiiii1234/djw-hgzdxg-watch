@@ -25,7 +25,18 @@ data class AppRelease(
 
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
-                AppRelease(
+        AppRelease(
+            versionName = "3.1.2-beta",
+            date = "2026-12-27",
+            headline = "小圆屏首页适配：恢复可点击、可滑动的内容区",
+            notes = listOf(
+                "小圆屏首页隐藏重复的品牌栏和常驻搜索框，搜索入口并入顶部推荐 / 榜单 / 分类导航，减少纵向占用",
+                "紧凑模式下压缩顶部导航、分类芯片与底栏高度，避免列表被挤成 0 高；内容列表重新可点击、可滑动",
+                "搜索页在小圆屏上保留输入框和结果区，搜索热度芯片让位给结果列表",
+                "本版基于正式版 v3.1.1 单独适配圆屏，不包含 W527 编码器 beta 线改动；测试版尚未发布 Release",
+            ),
+        ),
+        AppRelease(
             versionName = "3.1.1",
             date = "2026-12-25",
             headline = "历史版本列表只保留可下载版本：已下架版本不再展示，也不再提供回退",

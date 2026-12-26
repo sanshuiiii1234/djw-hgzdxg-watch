@@ -3,6 +3,8 @@
 > 两个 WorkBuddy 在同一 `main` 分支轮流接手开发。每次接手**先读本文件**，结束前**更新本文件**。
 >
 > 📚 **项目全部资料/数据/方案的权威共享文档见 [`PROJECT.md`](PROJECT.md)**——功能方案、版本数据、源码地图、发布数据、已知问题都在那里。**任何改动以 `PROJECT.md` 为准，并随每次更新同步推送。**
+>
+> **当前任务分支（2026-12-27）**：`fix/round-screen-v311`，从正式版 `v3.1.1`（`bfeb250`）分出，`v3.1.2-beta / 183`，只做小圆屏首页适配；不改 `main` 上的 W527 编码器 beta 线（`v3.1.20-beta / 201`）。改动说明见 `docs/round-screen-home.md`，合并时以更高版本号重新收口。
 
 ## 零、资料同步铁律（每次更新必做）
 
@@ -216,6 +218,7 @@ git push mine main
 
 > 格式：`端 / 时间 / 同步了什么 / 提交 SHA`
 
+- **圆屏适配分支 / 2026-12-27**：用户反馈圆屏手表首页仅顶部标签可点、内容区无法点击/滑动。根因：`layout-round/activity_main.xml` 顶部品牌栏+搜索框+首页导航+分类芯片+50dp 底栏在约 233dp 圆屏上挤满高度，`seriesList` 的 `weight=1` 可视高度为 0。新增 `RoundHomeLayoutPolicy`/`WatchUi.useCompactRoundHome`，小圆屏首页（≤320dp）隐藏品牌栏与常驻搜索框、搜索并入顶部导航（推荐/榜单/分类/搜索），压缩顶栏 26dp、分类芯片 26dp、搜索框 34dp、底栏 38dp；搜索页保留输入框与结果列表、隐藏热度芯片；非圆屏/大圆屏/原 beta 编码器线不变。版本升 `v3.1.2-beta / 183`（基于 `v3.1.1` 独立分支 `fix/round-screen-v311`，未合 `main`、未发 Release）。新增 `RoundHomeLayoutPolicyTest`（全量 780 项单测：772 通过、8 跳过、0 失败；`assembleRelease` 成功；APK 18,448,187 字节，SHA-256 `a55d274be5efafbe30ae8ee5a8e93ebcf8e751f89ff150be7ef80dfa3a7a3b3e`；不含 W527 实验库），交付 `短剧屋-v3.1.2-beta-圆屏首页适配.apk`。详见 `docs/round-screen-home.md`。
 - **B 端 / 2026-12-14 09:55** / 发 `v2.19.9-beta`（versionCode 80，Release 480986884）：修 2.19.8 的「设置恢复后不即时生效」——`SettingsActivity` 原来自建 `SwipeTasteStore(this)`，`learn()` 只更新自己实例的 `cached` 并写盘，而 `AppContainer.swipeTaste`（主页缓存卡过滤、播放器 `swipeCards` 过滤都用它）内存里仍是旧 `hidden`，必须重启才刷新。改为两处都走 `container.swipeTaste`，与 `MainActivity`/`PlayerActivity` 共用同一实例。576 用例全过，`assembleRelease` 成功、签名 33:B2:1E…0D:17:60，SHA-256 `4e897b28…8cb91f`；直连/镜像均 200、18,474,525 B 一致，`releases/latest` 仍 v2.12.0 /`cb0d64c`
 - **B 端 / 2026-12-14 09:40** / 发 `v2.19.8-beta`（versionCode 79，Release 480984642）：用户反馈「黑名单没看见 / 热度标识不见了」。① 设置 → 刷剧新增 `swipeHiddenSeriesButton`（`swipeHiddenSeriesStatus` 显示「N 部/无」），弹窗按标题列出已屏蔽剧，点一部 `SwipeTasteStore.unhide()` 解除拉黑并把 `hidden_entries` 里记录的权重取反加回题材分，剩多个连续弹；② 新增 `HiddenSeries`/`SwipeHidden`（`id\u0001标题\u0001权重`），`learn(..., title)` 在 hidden 变化时维护 `hidden_entries`，旧 `hidden_ids` 无标题兜底；③ 修热度——`swipeHeatText` 改为 `heatText → formatCollectCount(collectCount) → 「热度」` 三级兜底，`swipeHeatBox` 恒 VISIBLE，不再空一部少一格；④ 三套 settings 布局同步加行（id 集合 50 一致），新增 3 条 SwipeHidden 编解码单测，576 用例全过；`assembleRelease` 成功、签名 33:B2:1E…0D:17:60，SHA-256 `5819996e…99356e`；直连/镜像均 200、18,474,153 B 一致，`releases/latest` 仍 v2.12.0 /`deb9189`
 - **B 端 / 2026-12-14 09:20** / 发 `v2.19.7-beta`（versionCode 78，Release 480974519）：「不感兴趣」补撤销。① 布局新增 `swipeUndoBar`（`bg_swipe_undo` + 内嵌「撤销」`swipeUndoAction`，elevation 32dp），`SWIPE_UNDO_MS=5s` 自动收起；② `undoSwipeDislike()` 解除 `hidden`、用 `swipeUndoWeight` 反向抵消题材分、把卡片 `add(at, card)` 插回原位置，插入点在当前部之前才顺延 `swipeIndex`，不打断正在播的下一部；③ 换频道 / 换一批 / `setSwipeChromeVisible(false)` 都 `hideSwipeUndo()`；④ `dislikeSwipeSeries()` 去掉 `liked=false/digged=false`，拉黑不再误清收藏；⑤ 新增 SwipeTaste 2 条单测（撤销回补分数并重现、无权重时只解除拉黑），573 用例全过；`assembleRelease` 成功、签名 33:B2:1E…0D:17:60，SHA-256 `f514ab6f…c93a977`；直连/镜像均 200、18,471,877 B 一致，`releases/latest` 仍 v2.12.0 /`57ec489`
