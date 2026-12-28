@@ -82,6 +82,31 @@ class Mp4DurationReaderTest {
         assertEquals(C.TIME_UNSET, Mp4DurationReader.durationUs(byteArrayOf(1, 2, 3, 4)))
     }
 
+    @Test
+    fun toleratesTrailingTruncatedMdatInRangePrefix() {
+        // Real HTTP Range probes stop at 1 MB, mid-`mdat`. The truncated final box must not
+        // hide the `moov` that appeared earlier in the same buffer.
+        val full = plainMp4(mvhdDuration = 1000, mdhdDuration = 0)
+        val mdatStart = String(full, Charsets.ISO_8859_1).indexOf("mdat")
+        assertTrue(mdatStart > 0)
+        val truncatedPrefix = full.copyOf(mdatStart + 32)
+        val info = Mp4DurationReader.inspect(truncatedPrefix)
+        assertEquals(33_333L, info.durationUs)
+        assertEquals("mvhd", info.source)
+    }
+
+    @Test
+    fun recoversMoovFromTailRangeStartingMidBox() {
+        val moov = atom("moov", atom("mvhd", ByteArray(100).also {
+            int32(1000).copyInto(it, 12)
+            int32(90_000).copyInto(it, 16)
+        }))
+        val tail = ByteArray(4096) + moov // starts with mdat payload, not a box header
+        val info = Mp4DurationReader.inspect(tail)
+        assertEquals(90_000_000L, info.durationUs)
+        assertEquals("mvhd", info.source)
+    }
+
     private fun plainMp4(mvhdDuration: Int, mdhdDuration: Int): ByteArray {
         val stsd = atom("stsd", ByteArray(4) + int32(1) + atom("bvc2", ByteArray(78)))
         val stts = atom("stts", ByteArray(4) + int32(1) + int32(1) + int32(1000))

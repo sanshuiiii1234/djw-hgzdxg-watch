@@ -26,6 +26,16 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "3.2.3",
+            date = "2026-12-29",
+            headline = "修复 v3.2.2 时长探测在 Range 前缀被截断时解析失败的问题",
+            notes = listOf(
+                "v3.2.2 的 moov 探测在 HTTP Range 只读前 1MB 时，末尾被截断的 mdat 会让整个 box 序列解析失败（日志显示 duration probe miss source=none），导致探测结果始终为空",
+                "改为容忍末尾截断 box，并支持从任意偏移扫描定位 moov/sidx；fast-start 前缀与尾部 Range 两种布局都能读出真实时长",
+                "新增 2 项回归单测覆盖截断前缀与尾部偏移场景，其余能力（小圆屏首页、ByteVC2 双线软解、401/403/429 重试）保持不变；签名一致可覆盖安装",
+            ),
+        ),
+        AppRelease(
             versionName = "3.2.2",
             date = "2026-12-29",
             headline = "彻底修复低清档进度条无总时长、拖动无效：两条解码管线统一从 moov 补算时长",

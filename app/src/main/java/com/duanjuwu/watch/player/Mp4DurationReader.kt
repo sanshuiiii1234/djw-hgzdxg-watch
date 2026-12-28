@@ -30,14 +30,19 @@ internal object Mp4DurationReader {
     fun durationUs(data: ByteArray): Long = inspect(data).durationUs
 
     fun inspect(data: ByteArray): Mp4DurationInfo {
-        val root = children(data, 0, data.size) ?: return Mp4DurationInfo(C.TIME_UNSET, "none")
-        val moov = root.firstOrNull { it.type == "moov" }
-            ?: if (data.size >= 12 && fourcc(data, 4) == "moov") {
-                Mp4Box(0, 8, data.size, "moov", 8)
-            } else {
-                return Mp4DurationInfo(C.TIME_UNSET, "no-moov", boxes = root.joinToString(",") { it.type })
-            }
-        val moovChildren = children(data, moov.body, moov.end)
+        // Bounded Range reads usually end in the middle of an `mdat` box, so the last top-level
+        // box is intentionally truncated. `children` tolerates that trailing box; a full scan
+        // failure here means the buffer really isn't ISO-BMFF.
+        val root = children(data, 0, data.size)
+        val moov = root?.firstOrNull { it.type == "moov" }
+            ?: findBox(data, "moov")
+            ?: return Mp4DurationInfo(
+                C.TIME_UNSET,
+                "no-moov",
+                boxes = root?.joinToString(",") { it.type }.orEmpty(),
+            )
+        val moovEnd = minOf(moov.end, data.size)
+        val moovChildren = children(data, moov.body, moovEnd)
             ?: return Mp4DurationInfo(C.TIME_UNSET, "broken-moov")
         val boxNames = moovChildren.joinToString(",") { it.type }
         val mvhd = moovChildren.firstOrNull { it.type == "mvhd" }
@@ -70,7 +75,7 @@ internal object Mp4DurationReader {
         }
 
         // Segment index: sum of segment durations in sidx timescale.
-        val sidx = root.firstOrNull { it.type == "sidx" }
+        val sidx = root?.firstOrNull { it.type == "sidx" } ?: findBox(data, "sidx")
         val sidxDuration = sidx?.let { sidxDurationTicks(data, it) }
         if (sidxDuration != null && sidxDuration.second > 0L) {
             return Mp4DurationInfo(
@@ -181,11 +186,50 @@ internal object Mp4DurationReader {
         var cursor = start
         while (cursor < end) {
             if (result.size >= MAX_CHILD_BOXES) return null
-            val box = box(data, cursor, end) ?: return null
+            // Stop at a truncated trailing box instead of discarding the whole buffer: Range
+            // probes deliberately cut off at 1 MB, usually mid-`mdat`.
+            val box = box(data, cursor, end) ?: break
             result += box
             cursor = box.end
         }
-        return result
+        return result.ifEmpty { null }
+    }
+
+    /**
+     * Locates a top-level box by its fourcc even when the buffer starts mid-file (tail Range
+     * read) or an earlier box is truncated. Validates the declared size header before trusting it.
+     */
+    private fun findBox(data: ByteArray, type: String): Mp4Box? {
+        val marker = type.toByteArray(Charsets.US_ASCII)
+        val limit = data.size - 8
+        var pos = 4
+        while (pos <= limit) {
+            if (data[pos] == marker[0] && data[pos + 1] == marker[1] &&
+                data[pos + 2] == marker[2] && data[pos + 3] == marker[3]
+            ) {
+                val size32 = readU32(data, pos - 4, data.size) ?: return null
+                val headerSize = when (size32) {
+                    0L -> 8
+                    1L -> 16
+                    else -> 8
+                }
+                if (pos - 4 + headerSize > data.size) return null
+                if (size32 in 8..(data.size - pos + 4L)) {
+                    val end = (pos - 4 + size32).toInt()
+                    if (end > pos + 4) return Mp4Box(pos - 4, pos + 4, end, type, headerSize)
+                }
+                // size=0 extends to the end of the file; size=1 uses a 64-bit largesize.
+                if (size32 == 0L) return Mp4Box(pos - 4, pos + 4, data.size, type, 8)
+                if (size32 == 1L) {
+                    val large = readI64(data, pos - 4 + 8, data.size) ?: return null
+                    if (large in 16..(data.size - pos + 4L)) {
+                        return Mp4Box(pos - 4, pos + 12, (pos - 4 + large).toInt(), type, 16)
+                    }
+                }
+            }
+            pos++
+        }
+        return null
     }
 
     private fun box(data: ByteArray, start: Int, limit: Int): Mp4Box? {
