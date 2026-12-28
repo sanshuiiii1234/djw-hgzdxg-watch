@@ -60,6 +60,10 @@ object WatchUi {
     fun useRoundLayout(context: Context): Boolean =
         WatchDisplaySettings.load(context).useRoundLayout(isRoundScreen(context))
 
+    /** 小圆屏首页是否需要紧凑排版（避免顶栏和底栏把列表压成 0 高）。 */
+    fun useCompactRoundHome(context: Context): Boolean =
+        RoundHomeLayoutPolicy.isCompactRound(useRoundLayout(context), heightDp(context))
+
     /**
      * 普通方屏但大圆角（如 CD12 Max / 华强北方表）：四角仍会裁切 chrome，
      * 不能只靠「圆屏适配」开关。

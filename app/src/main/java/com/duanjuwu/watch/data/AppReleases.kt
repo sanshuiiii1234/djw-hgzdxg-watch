@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "3.2.0",
+            date = "2026-12-28",
+            headline = "正式版：融合小圆屏首页适配与 ByteVC2 双线软解，低清可播、圆屏列表可滑动",
+            notes = listOf(
+                "小圆屏首页适配（≤320dp 圆屏）：隐藏重复的品牌栏与常驻搜索框，搜索入口并入顶部导航；压缩顶部导航/分类芯片/底栏高度，恢复内容列表可点击、可滑动，搜索页优先保留输入框与结果区",
+                "ByteVC2 双线软解：64 位 ARM 且 ≤720p 时优先 Librempeg 独立解码（libhg_bvc2.so）+ Media3 渲染，失败或不可用时回退主线 IJK 内置 bvc2 软解；保留 W527/低配设备低清档可播",
+                "保留取流稳定性修复：401/403/429 先重新取流换签名重试（最多 2 次）再试备用 CDN；切集后 bvc2 停用且低清全 bvc2 时自动越级最低非 bvc2 档，不再弹「没有可用的片源」",
+                "正式版，签名与历史版本一致可覆盖安装、数据保留；更新推荐所有设备升级（含小圆屏手表与 W527/CD56 Max 等低配设备）",
+            ),
+        ),
+        AppRelease(
             versionName = "3.1.20-beta",
             date = "2026-12-26",
             headline = "整合 W527 的 Librempeg ByteVC2 软解（独立解码+渲染）与 403 换签名重试、切集自动越级",

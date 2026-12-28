@@ -572,6 +572,8 @@ class MainActivity : WatchDisplayActivity() {
         if (WatchDisplaySettings.load(this) != lastDisplaySettings) {
             applyWatchChrome()
             if (mode == Mode.HOME) {
+                applyHomeChrome()
+                highlightHomeNav()
                 if (homeNav == HomeNav.SEARCH) renderSearchChips() else renderSubChips()
             }
         }
@@ -651,12 +653,76 @@ class MainActivity : WatchDisplayActivity() {
             binding.emptyView.paddingBottom,
         )
         if (WatchUi.isCompactWatch(this)) {
-            val h = WatchUi.dp(this, 40f)
+            val compactRound = WatchUi.useCompactRoundHome(this)
+            val h = WatchUi.dp(this, if (compactRound) 34f else 40f)
             binding.searchInput.layoutParams = binding.searchInput.layoutParams.apply { height = h }
             binding.searchButton.layoutParams = binding.searchButton.layoutParams.apply { height = h }
+            binding.searchButton.minWidth = WatchUi.dp(this, if (compactRound) 42f else 52f)
+            binding.searchButton.setPadding(
+                WatchUi.dp(this, if (compactRound) 6f else 10f),
+                0,
+                WatchUi.dp(this, if (compactRound) 6f else 10f),
+                0,
+            )
+            binding.searchButton.setTextSize(
+                TypedValue.COMPLEX_UNIT_SP,
+                if (compactRound) 10f else
+                    resources.getDimension(R.dimen.watch_meta) / resources.displayMetrics.scaledDensity,
+            )
+            (binding.searchRow.layoutParams as? android.widget.LinearLayout.LayoutParams)?.let {
+                it.topMargin = WatchUi.dp(this, if (compactRound) 2f else 6f)
+                binding.searchRow.layoutParams = it
+            }
             binding.searchInput.requestLayout()
             binding.searchButton.requestLayout()
         }
+        applyCompactRoundChrome()
+    }
+
+    /**
+     * 小圆屏首页紧凑尺寸：
+     * - 顶部导航 26dp、分类芯片 26dp、搜索栏 34dp；
+     * - 底部导航从圆屏 50dp 降到 38dp，腾出列表可视高度。
+     * 非小圆屏恢复 XML 原始尺寸，避免首页/设置页切换时留下上一次的尺寸。
+     */
+    private fun applyCompactRoundChrome() {
+        if (!WatchUi.useRoundLayout(this)) return
+        val compact = WatchUi.useCompactRoundHome(this)
+        binding.tabBar.layoutParams = binding.tabBar.layoutParams.apply {
+            height = WatchUi.dp(this@MainActivity, if (compact) 38f else 50f)
+        }
+        listOf(binding.tabHome, binding.tabSwipe, binding.tabSettings, binding.tabSetup).forEach {
+            it.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 9f else 10f)
+            it.compoundDrawablePadding = WatchUi.dp(this, if (compact) 0f else 1f)
+        }
+        listOf(binding.navRecommend, binding.navRank, binding.navCategory, binding.navSearch).forEach {
+            it.setTextSize(TypedValue.COMPLEX_UNIT_SP, if (compact) 10f else 12f)
+            it.minHeight = if (compact) WatchUi.dp(this, 26f) else
+                resources.getDimensionPixelSize(R.dimen.watch_chip_min_h)
+            val padH = WatchUi.dp(this, if (compact) 4f else 12f)
+            val padV = WatchUi.dp(this, if (compact) 2f else 6f)
+            it.setPadding(padH, padV, padH, padV)
+            val lp = it.layoutParams as? android.widget.LinearLayout.LayoutParams
+            if (lp != null) {
+                lp.marginStart = when {
+                    compact -> 0
+                    it === binding.navRecommend -> 0
+                    else -> WatchUi.dp(this, 4f)
+                }
+                it.layoutParams = lp
+            }
+        }
+        (binding.homeNavScroll.layoutParams as? android.widget.LinearLayout.LayoutParams)?.let {
+            it.topMargin = WatchUi.dp(this, if (compact) 2f else 6f)
+            binding.homeNavScroll.layoutParams = it
+        }
+        (binding.categoryScroll.layoutParams as? android.widget.LinearLayout.LayoutParams)?.let {
+            it.topMargin = WatchUi.dp(this, if (compact) 2f else 4f)
+            binding.categoryScroll.layoutParams = it
+        }
+        binding.tabBar.requestLayout()
+        binding.homeNavScroll.requestLayout()
+        binding.categoryScroll.requestLayout()
     }
 
     /**
@@ -1016,21 +1082,29 @@ class MainActivity : WatchDisplayActivity() {
 
     private fun applyHomeChrome() {
         val home = mode == Mode.HOME
+        val compactRound = home && WatchUi.useCompactRoundHome(this)
         binding.mineContent.visibility = View.GONE
         binding.swipeRefresh.visibility = View.VISIBLE
         binding.homeNavScroll.visibility =
             if (HomeNavPolicy.showHomeNavChrome(home)) View.VISIBLE else View.GONE
-        binding.brandRow.visibility = View.VISIBLE
+        binding.brandRow.visibility =
+            if (RoundHomeLayoutPolicy.showBrandRow(compactRound)) View.VISIBLE else View.GONE
         binding.librarySegmentRow.visibility = View.GONE
         binding.favoritesFilterRow.visibility = View.GONE
         binding.searchRow.visibility =
-            if (home && HomeNavPolicy.showSearchRow(homeNav)) View.VISIBLE else View.GONE
-        binding.categoryScroll.visibility =
-            if (home && (HomeNavPolicy.showSubChips(homeNav) || homeNav == HomeNav.SEARCH)) {
+            if (home && RoundHomeLayoutPolicy.showSearchRow(compactRound, homeNav)) {
                 View.VISIBLE
             } else {
                 View.GONE
             }
+        binding.categoryScroll.visibility =
+            if (home && RoundHomeLayoutPolicy.showCategoryChips(compactRound, homeNav)) {
+                View.VISIBLE
+            } else {
+                View.GONE
+            }
+        binding.navSearch.visibility =
+            if (RoundHomeLayoutPolicy.showTopSearchTab(compactRound)) View.VISIBLE else View.GONE
         binding.pageSubtitle.visibility = View.GONE
         if (home && homeNav == HomeNav.SEARCH) {
             renderSearchChips()
@@ -1970,14 +2044,16 @@ class MainActivity : WatchDisplayActivity() {
         }
         binding.categoryScroll.visibility = View.VISIBLE
         val compact = WatchUi.isCompactWatch(this)
+        val compactRound = WatchUi.useCompactRoundHome(this)
         val round = WatchUi.useRoundLayout(this)
-        val endPad = if (round) WatchUi.dp(this, 10f) else WatchUi.dp(this, 2f)
+        val endPad = if (compactRound) WatchUi.dp(this, 6f) else if (round) WatchUi.dp(this, 10f) else WatchUi.dp(this, 2f)
         binding.categoryScroll.setPadding(endPad, 0, endPad, 0)
-        val padH = if (compact) WatchUi.dp(this, 8f) else resources.getDimensionPixelSize(R.dimen.watch_chip_pad_h)
-        val padV = if (compact) WatchUi.dp(this, 5f) else resources.getDimensionPixelSize(R.dimen.watch_chip_pad_v)
-        val gap = WatchUi.dp(this, if (compact) 3f else 4f)
+        val padH = if (compactRound) WatchUi.dp(this, 7f) else if (compact) WatchUi.dp(this, 8f) else resources.getDimensionPixelSize(R.dimen.watch_chip_pad_h)
+        val padV = if (compactRound) WatchUi.dp(this, 2f) else if (compact) WatchUi.dp(this, 5f) else resources.getDimensionPixelSize(R.dimen.watch_chip_pad_v)
+        val gap = WatchUi.dp(this, if (compactRound) 2f else if (compact) 3f else 4f)
         val textSp = if (compact) 10f else 11f
-        val chipMinH = resources.getDimensionPixelSize(R.dimen.watch_chip_min_h)
+        val chipMinH = if (compactRound) WatchUi.dp(this, 26f) else
+            resources.getDimensionPixelSize(R.dimen.watch_chip_min_h)
         categoryChipViews = visibleChipCategories.map { cat ->
             TextView(this).apply {
                 text = cat.label
@@ -2191,13 +2267,16 @@ class MainActivity : WatchDisplayActivity() {
             SEARCH_CHIP_COSTUME to getString(R.string.chip_costume),
         )
         binding.categoryRow.removeAllViews()
-        binding.categoryScroll.visibility = View.VISIBLE
+        val compactRound = WatchUi.useCompactRoundHome(this)
+        // 小圆屏搜索页优先保留输入框和结果列表的可视高度，搜索热度/品类芯片不展示。
+        binding.categoryScroll.visibility = if (compactRound) View.GONE else View.VISIBLE
         val compact = WatchUi.isCompactWatch(this)
-        val padH = if (compact) WatchUi.dp(this, 8f) else resources.getDimensionPixelSize(R.dimen.watch_chip_pad_h)
-        val padV = if (compact) WatchUi.dp(this, 5f) else resources.getDimensionPixelSize(R.dimen.watch_chip_pad_v)
-        val gap = WatchUi.dp(this, if (compact) 3f else 4f)
+        val padH = if (compactRound) WatchUi.dp(this, 7f) else if (compact) WatchUi.dp(this, 8f) else resources.getDimensionPixelSize(R.dimen.watch_chip_pad_h)
+        val padV = if (compactRound) WatchUi.dp(this, 2f) else if (compact) WatchUi.dp(this, 5f) else resources.getDimensionPixelSize(R.dimen.watch_chip_pad_v)
+        val gap = WatchUi.dp(this, if (compactRound) 2f else if (compact) 3f else 4f)
         val textSp = if (compact) 10f else 11f
-        val chipMinH = resources.getDimensionPixelSize(R.dimen.watch_chip_min_h)
+        val chipMinH = if (compactRound) WatchUi.dp(this, 26f) else
+            resources.getDimensionPixelSize(R.dimen.watch_chip_min_h)
         chips.forEach { (id, label) ->
             val view = TextView(this).apply {
                 text = label
