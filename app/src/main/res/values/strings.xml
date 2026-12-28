@@ -735,4 +735,6 @@
     <string name="crash_report_copy">复制</string>
     <string name="crash_report_reset">重置偏好</string>
     <string name="crash_report_close">关闭</string>
+    <string name="seek_duration_pending">正在确认视频时长，请稍候再拖动</string>
+    <string name="seek_duration_unavailable">该片源暂未提供时长信息</string>
 </resources>

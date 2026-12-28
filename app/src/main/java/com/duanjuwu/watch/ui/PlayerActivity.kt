@@ -37,6 +37,7 @@ import androidx.annotation.OptIn
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
@@ -97,6 +98,7 @@ import com.duanjuwu.watch.player.DanmakuLayout
 import com.duanjuwu.watch.player.DanmakuSession
 import com.duanjuwu.watch.player.DecodePath
 import com.duanjuwu.watch.player.IjkPlayerEngine
+import com.duanjuwu.watch.player.Mp4DurationProbe
 import com.duanjuwu.watch.player.NativeLogDump
 import com.duanjuwu.watch.player.PlaybackPowerController
 import com.duanjuwu.watch.player.PlaybackQualityConsent
@@ -135,6 +137,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import tv.danmaku.ijk.media.player.IMediaPlayer
 import java.io.EOFException
@@ -204,6 +207,10 @@ class PlayerActivity : WatchDisplayActivity() {
     private var loadingPhaseOverride: PlayerLoadingPolicy.Phase? = null
     private var loadingProlonged = false
     private var remoteVideo: RemoteVideo? = null
+    /** 独立于播放引擎的 MP4 moov 时长探测结果（ms），引擎 duration 为 0 时兜底。 */
+    private var probedDurationMs = 0L
+    private var durationProbeHintUs = C.TIME_UNSET
+    private var durationProbeJob: Job? = null
     private var userSeeking = false
     private var controlsVisible = true
     private var locked = false
@@ -1092,7 +1099,17 @@ class PlayerActivity : WatchDisplayActivity() {
             override fun onStopTrackingTouch(seekBar: SeekBar?) {
                 val bar = seekBar ?: return
                 val duration = activeDuration().takeIf { it > 0 } ?: 0L
-                if (duration > 0) seekActive(duration * bar.progress / 1000)
+                if (duration > 0) {
+                    seekActive(duration * bar.progress / 1000)
+                } else {
+                    bar.progress = 0
+                    Toast.makeText(
+                        this@PlayerActivity,
+                        if (durationProbeJob?.isActive == true) R.string.seek_duration_pending
+                        else R.string.seek_duration_unavailable,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
                 userSeeking = false
                 saveProgress(force = true)
                 scheduleHideControls()
@@ -3204,6 +3221,10 @@ class PlayerActivity : WatchDisplayActivity() {
 
     private fun loadCurrent() {
         loggedUnknownDuration = false
+        probedDurationMs = 0L
+        durationProbeHintUs = C.TIME_UNSET
+        durationProbeJob?.cancel()
+        durationProbeJob = null
         val episodeId = episodeIds.getOrNull(episodeIndex) ?: return
         val episodeNumber = episodeNumbers.getOrNull(episodeIndex) ?: (episodeIndex + 1)
         val requestedSeriesId = seriesId
@@ -3541,6 +3562,43 @@ class PlayerActivity : WatchDisplayActivity() {
     }
 
     @OptIn(UnstableApi::class)
+    /**
+     * 独立于播放引擎读取 MP4 的 moov 时长。部分上游 480p 片源的 mvhd.duration=0，
+     * 而 IJK（find_stream_info=0）与 Media3 的 Mp4Extractor 都只信 mvhd，
+     * 于是两条路径都会得到 duration=0 → 进度条显示 `--:--` 且拖动被 clamp。
+     * 这里只取前缀（必要时取尾部）1MB，不影响播放流量。
+     */
+    private fun scheduleDurationProbe(stream: StreamInfo, token: Int) {
+        durationProbeJob?.cancel()
+        probedDurationMs = 0L
+        durationProbeHintUs = C.TIME_UNSET
+        val headers = buildMap {
+            stream.userAgent?.takeIf { it.isNotBlank() }?.let { put("User-Agent", it) }
+                ?: put("User-Agent", "HongguoWatch/${BuildConfig.VERSION_NAME}")
+            stream.referer?.takeIf { it.isNotBlank() }?.let { put("Referer", it) }
+        }
+        durationProbeJob = lifecycleScope.launch(Dispatchers.IO) {
+            val info = Mp4DurationProbe.probe(stream.url, headers, mediaHttp)
+            if (!isActive || token != playGeneration || !playerForeground) return@launch
+            val durationUs = info.durationUs
+            if (durationUs <= 0L || durationUs == C.TIME_UNSET) {
+                PlayerDiagLog.i(
+                    "duration probe miss source=${info.source} mvhdTs=${info.mvhdTimescale} " +
+                        "mvhdDur=${info.mvhdDuration} boxes=${info.boxes}",
+                )
+                return@launch
+            }
+            probedDurationMs = durationUs / 1_000L
+            durationProbeHintUs = durationUs
+            PlayerDiagLog.i(
+                "duration probe ok durationUs=$durationUs source=${info.source} " +
+                    "mvhdTs=${info.mvhdTimescale} mvhdDur=${info.mvhdDuration} " +
+                    "mdhdDur=${info.mdhdDuration} sttsTicks=${info.sttsTicks}",
+            )
+            withContext(Dispatchers.Main) { updateSeekUi() }
+        }
+    }
+
     private suspend fun playStream(stream: StreamInfo, positionMs: Long) {
         val token = playGeneration
         if (!playerForeground || token != playGeneration) return
@@ -3553,6 +3611,7 @@ class PlayerActivity : WatchDisplayActivity() {
             activeStreamKey = StreamFailover.key(stream.quality, stream.codec, stream.url)
         }
         refreshQualityUi()
+        scheduleDurationProbe(stream, token)
         if (activeKernel == PlayerKernel.IJK) {
             playWithIjk(stream, positionMs, token)
         } else {
@@ -3581,6 +3640,7 @@ class PlayerActivity : WatchDisplayActivity() {
         configureByteVc2(codec, cached = true)
         activeStreamInfo = local
         refreshQualityUi()
+        scheduleDurationProbe(local, token)
         videoFrameRendered = false
         firstFrameWatchJob?.cancel()
         binding.playerNotice.visibility = View.GONE
@@ -3761,10 +3821,19 @@ class PlayerActivity : WatchDisplayActivity() {
             .setBufferDurationsMs(1_500, 8_000, 1_000, 1_500)
             .build()
         val librempeg = CodecLabels.isBvc2(stream.codec) && ByteVc2Support.hasLibrempeg()
+        // 让 moov 时长探测尽量先于 Media3 的 seekMap 回调，以便必要时补上 duration hint。
+        if (librempeg) {
+            withContext(Dispatchers.IO) {
+                withTimeoutOrNull(PROBE_WAIT_MS) { durationProbeJob?.join() }
+            }
+        }
         val renderersFactory = if (librempeg) ByteVc2RenderersFactory(this, videoCodecMode)
             else WatchDecodePolicy.renderersFactory(this, videoCodecMode)
         fun byteVc2Source(factory: androidx.media3.datasource.DataSource.Factory) =
-            ProgressiveMediaSource.Factory(factory, Bvc2ExtractorsFactory())
+            ProgressiveMediaSource.Factory(
+                factory,
+                Bvc2ExtractorsFactory(durationHintUs = { durationProbeHintUs }),
+            )
 
         val localFile = stream.url.startsWith("file:", ignoreCase = true)
         val exo = if (stream.decryptionKey != null || stream.isCdnBackup) {
@@ -4432,7 +4501,9 @@ class PlayerActivity : WatchDisplayActivity() {
         ijkEngine?.currentPosition() ?: player?.currentPosition?.coerceAtLeast(0L) ?: 0L
 
     private fun activeDuration(): Long =
-        ijkEngine?.duration() ?: player?.duration?.coerceAtLeast(0L) ?: 0L
+        ijkEngine?.duration()?.takeIf { it > 0L }
+            ?: player?.duration?.takeIf { it > 0L && it != C.TIME_UNSET }
+            ?: probedDurationMs
 
     private fun playActive() {
         ijkEngine?.play()
@@ -4456,9 +4527,14 @@ class PlayerActivity : WatchDisplayActivity() {
     }
 
     private fun seekActive(positionMs: Long) {
-        ijkEngine?.seekTo(positionMs)
-        player?.seekTo(positionMs)
-        danmakuClock.reconcile(positionMs.coerceAtLeast(0L), isActivelyPlaying(), currentSpeed)
+        val target = positionMs.coerceAtLeast(0L)
+        PlayerDiagLog.i(
+            "seekActive target=$target nativeDuration=${ijkEngine?.duration() ?: player?.duration ?: 0L} " +
+                "probed=$probedDurationMs engine=${if (ijkEngine != null) "ijk" else "media3"}",
+        )
+        ijkEngine?.seekTo(target)
+        player?.seekTo(target)
+        danmakuClock.reconcile(target, isActivelyPlaying(), currentSpeed)
         binding.danmakuOverlay.setClockPosition(danmakuClock.current())
     }
 
@@ -6218,12 +6294,18 @@ class PlayerActivity : WatchDisplayActivity() {
             binding.miniProgress.secondaryProgress = secondary
             binding.timeTotal.text = formatTime(duration)
         } else {
+            // 时长未知时复位进度条，避免拖动过的 thumb 停在错误位置且永久不回弹
+            binding.seekBar.progress = 0
+            binding.seekBar.secondaryProgress = 0
+            binding.miniProgress.progress = 0
+            binding.miniProgress.secondaryProgress = 0
             binding.timeTotal.text = "--:--"
             if (!loggedUnknownDuration) {
                 loggedUnknownDuration = true
                 PlayerDiagLog.w(
                     "playback duration unknown engine=${if (ijkEngine != null) "ijk" else "media3"} " +
-                        "position=$position",
+                        "position=$position codec=${activeStreamInfo?.codec.orEmpty()} " +
+                        "probe=${if (durationProbeJob?.isActive == true) "pending" else "done"}",
                 )
             }
         }
@@ -6520,6 +6602,9 @@ class PlayerActivity : WatchDisplayActivity() {
         const val EXTRA_DEBUG_OPEN_COMMENTS = "debug_open_comments"
         /** DEBUG：评论加载后自动打开首张附图/贴纸全屏（仅 BuildConfig.DEBUG）。 */
         const val EXTRA_DEBUG_OPEN_COMMENT_IMAGE = "debug_open_comment_image"
+
+        /** Media3 起播前最多等待 moov 时长探测的时间，避免 hint 晚于 seekMap 回调。 */
+        private const val PROBE_WAIT_MS = 250L
 
         private val mediaHttp: OkHttpClient = OkHttpClient.Builder()
             .connectTimeout(8, TimeUnit.SECONDS)

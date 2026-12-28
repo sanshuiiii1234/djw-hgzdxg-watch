@@ -26,6 +26,17 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "3.2.2",
+            date = "2026-12-29",
+            headline = "彻底修复低清档进度条无总时长、拖动无效：两条解码管线统一从 moov 补算时长",
+            notes = listOf(
+                "v3.2.1 只修补了 ByteVC2 的 Media3 提取器；同一部剧的 480p 还可能走 IJK 软解（find_stream_info=0），mvhd 时长为 0 时引擎 duration 仍是 0，进度条依然显示 --:-- 且拖动无效",
+                "新增独立 MP4 moov 时长探测：起播时只读取前 1MB（必要时读尾部）解析 mvhd/mehd/sidx/mdhd/stts，不依赖播放引擎，IJK 与 Media3 两条路径都能拿到权威总时长",
+                "Media3 的 ByteVC2 seekMap 同时支持 moov 解析值与探测提示双兜底；时长未知时进度条复位、不再残留错误滑块，并给出明确提示与诊断日志",
+                "保留 v3.2.1 全部能力：小圆屏首页适配、ByteVC2 双线软解、401/403/429 换签名重试与切集自动越级；签名一致可覆盖安装，数据保留",
+            ),
+        ),
+        AppRelease(
             versionName = "3.2.1",
             date = "2026-12-29",
             headline = "修复播放进度条总时长显示 0:00、拖动跳转无效的问题",
