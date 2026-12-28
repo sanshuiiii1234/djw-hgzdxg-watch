@@ -2,7 +2,7 @@
 
 > **这是两个 WorkBuddy 共享的唯一权威资料源。** 任何资料/方案/数据的变更，都必须 commit + push 到 `main`，对方 pull 后生效。**禁止把改动只留在本地**（详见 `HANDOFF.md` 的同步铁律）。
 >
-> 最后整理：2026-12-29 · **最新正式版 v3.2.1（versionCode 203）**：修复 v3.2.0 在部分 ByteVC2 视频上总时长显示 0:00、进度条拖动无效的问题（moov/stts 补算时长并修补 Media3 seekMap）；已发布 GitHub Release，签名一致可覆盖安装。
+> 最后整理：2026-12-29 · **最新正式版 v3.2.2（versionCode 204）**：彻底修复低清档进度条总时长 `--:--`、拖动无效——新增独立 MP4 moov 时长探测（Range 读取前 1MB，解析 mvhd/mehd/sidx/mdhd/stts），IJK 与 Media3 两条解码管线统一兜底；已发布 GitHub Release，签名一致可覆盖安装。
 
 ---
 
@@ -16,7 +16,7 @@
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.duanjuwu.watch`（2026-12-14 由 `com.hongguo.watch` 迁移，`namespace` 与 `applicationId` 已统一） |
 | 当前版本 | 正式版 **v3.1.1 / versionCode 182（Release 496911429，prerelease=false，`releases/latest` 指向它）**（应用内历史版本与 GitHub Releases 对齐：只展示仍可下载的正式版与里程碑版本，已下架版本不再展示也不再提供回退；GitHub 已同步清理 89 个已下架标签，仅留 29 个可下载版本标签）；此前正式版 **v3.1.0 / versionCode 181（Release 496902282，prerelease=false）**（播放页新增「定时停止」：自选时长或集数，到点自动暂停/播完当前集即停、保存进度并提示；倒计时胶囊随控件层显隐；面板与新增控件通透玻璃适配）；此前正式版 **v3.0.0 / versionCode 178（Release 495976826，prerelease=false）**（汇总 v2.31.0-beta~v2.38.3-beta：Agent 智能推荐——Agnes 内置通道（平台中转，Key 不落客户端）开箱即用、智谱/腾讯混元/OpenRouter/SiliconFlow/ModelScope/DeepSeek 等免费预设与「使用自己的 API」、按用户输入偏好深度分析与推荐、首页与刷剧实时召回并按 3 部感兴趣 : 1 部默认推荐混排、运行状态/测试连接/推荐理由/最近推荐 10 部可见可核验、方案与 Key 绑定、画像文本审核修改保留；Agent 页简洁化并全玻璃化；通透 UI 修复——启动首帧同步玻璃风格消除黄色实心/圆角先方后圆、玻璃胶囊自动继承原生圆角、修复 SDK 28 `GradientDrawable.getCornerRadii` 启动崩溃）；此前预发布 v2.38.3-beta/177（启动崩溃修复）、v2.38.2-beta/176（胶囊圆角继承+首帧预热）、v2.38.1-beta/175（Agent 页通透全覆盖）、v2.38.0-beta/174（实时偏好召回+3:1混排+玻璃修复）、v2.37.0-beta/173（用户偏好深度分析）、v2.36.2-beta/172（画像修改保留）、v2.36.1-beta/171（通透底栏修复）、v2.36.0-beta/170（方案绑定与画像审核）、v2.35.0-beta/169（Agent 可见可核验）、v2.34.0-beta/168（多免费预设与自定义 API）、v2.33.0-beta/167（内置通道开箱即用）、v2.32.x-beta（中转方案与清理硬编码）、v2.31.x-beta（Agnes 接入）；此前正式版 **v2.30.0 / 161**（汇总 v2.29.0-beta~v2.29.7-beta：新剧预约、平板播放全屏与转场修复、gh-proxy.org 镜像、启动失败诊断页与偏好损坏自愈、非 Wear OS 手表启动崩溃修复）；此前正式版 v2.28.0 / 151、v2.27.0 / 139、v2.26.0 / 131、v2.25.1 / 124、v2.25.0 / 123、v2.24.1 / 114、v2.24.0 / 113、v2.23.0 / 112、v2.12.0 / 56 |
-| 当前正式版 | **v3.2.1 / versionCode 203**（2026-12-29，GitHub Release）：修复 ByteVC2 时长/进度条问题；保留小圆屏首页适配 + ByteVC2 双线软解 + 401/403/429 换签名重试 + 切集自动越级；见第 10 节与 `docs/round-screen-home.md` |
+| 当前正式版 | **v3.2.2 / versionCode 204**（2026-12-29，GitHub Release）：两条解码管线统一从 moov 补算时长，彻底修复进度条 `--:--` 与拖动无效；保留小圆屏首页适配 + ByteVC2 双线软解 + 401/403/429 换签名重试 + 切集自动越级；见第 10 节与 `docs/round-screen-home.md` |
 | 上游项目 | `jiabenguiyin/hongguo-watch`（原作者 张の梦想，GPL-3.0）；独立化计划见 `docs/independence/README.md` |
 | 短剧屋更新群 | QQ 1139828358（本分支安装包只在此 + GitHub Releases 发布） |
 | 上游交流群 | QQ 1130845653（原作者维护，与短剧屋无关） |
@@ -371,3 +371,13 @@ bash scripts/sync-check.sh
 - 根因：`updateSeekUi()` 仅在 `activeDuration() > 0` 时刷新进度条与总时长；`Bvc2Mp4Extractor` 直接透传 Media3 `Mp4Extractor` 的 `SeekMap`，而上游 MP4 的 `mvhd.duration` 为 0 时 Media3 timeline 时长为 0，导致 `player.duration=0` 且 seek 被 clamp 到 0。
 - 修复：`Bvc2Mp4Index.readWithDuration()` / `durationUs()` 从 `mvhd`（timescale+duration）求时长，为 0 时回退 `mdhd` 与 `stts` 采样表累加；`Bvc2Mp4Extractor.init()` 的 `seekMap` 回调在时长缺失时用该值包装 `SeekMap`（保留 `isSeekable`/`getSeekPoints`）；`updateSeekUi()` 在时长未知时显示 `--:--` 并输出 `playback duration unknown` 诊断日志。
 - 回归测试：`Bvc2Mp4IndexTest` 新增 2 项（mvhd 为 0 时从 stts 推导、mvhd 正常时优先 mvhd），全量 803 单测 0 失败（8 在线跳过）；APK `dist/hongguo-watch-3.2.1-universal.apk`（16,939,232 B，SHA `2ea15cf0…3f8724`），签名一致。
+
+### 10·E、v3.2.2 正式版：两条管线统一 moov 时长探测（2026-12-29）
+
+- 现象：v3.2.1 安装后部分 480p 视频（如「同檐恨 第 3 集」）右侧总时长仍显示 `--:--`，进度条拖动后滑块停在错误位置且无法跳转。
+- 根因：v3.2.1 只修补了 `Bvc2Mp4Extractor` 的 Media3 `SeekMap`，而同一部剧的低清档还可能走 IJK 软解（`find_stream_info=0`），或 moov 时长字段缺失；两条路径下引擎 `duration` 仍为 0，`updateSeekUi()` 与 `seekActive()` 均被拦。
+- 修复：
+  - 新增 `Mp4DurationReader`：共享 MP4 时长解析（mvhd → mehd → sidx → mdhd → stts），过滤 `0xFFFFFFFF` 占位值；`Bvc2Mp4Index.durationUs` 与其统一，并在索引日志输出 `source/mvhdTs/mvhdDur/mdhdDur/sttsTicks/boxes` 便于定位。
+  - 新增 `Mp4DurationProbe`：起播时按 Range 只读取前 1MB（必要时读尾部）解析 moov，离线缓存走 `probeFile`；与播放引擎解耦，同时覆盖 IJK 与 Media3。
+  - `PlayerActivity` 新增 `probedDurationMs` / `durationProbeHintUs`：`activeDuration()` 在引擎时长为 0 时回退探测值；Media3 起播前最多等待探测 250ms，`Bvc2ExtractorsFactory(durationHintUs)` 用 moov 解析值或探测提示修补 `SeekMap`；时长确实未知时进度条复位、Toast 明确提示并输出 `duration probe miss` / `playback duration unknown` 诊断。
+- 回归测试：`Mp4DurationReaderTest` 新增 7 项（stts 回退、`0xFFFFFFFF` 占位、mehd/sidx、本地文件探测等），全量 810 单测 0 失败（8 在线跳过）；APK `dist/hongguo-watch-3.2.2-universal.apk`（16,944,904 B，SHA `a3a908f0…84e2c2`），签名 `33:B2:1E…0D:17:60` 一致。
