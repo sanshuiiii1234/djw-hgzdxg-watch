@@ -172,6 +172,7 @@ class PlayerActivity : WatchDisplayActivity() {
     private var decodePathPreference: DecodePath = DecodePath.AUTO
     private var softDecodePreferred: Boolean = true
     private var progressJob: Job? = null
+    private var loggedUnknownDuration = false
     private var danmakuDrawJob: Job? = null
     private var playJob: Job? = null
     private var hideControlsJob: Job? = null
@@ -3202,6 +3203,7 @@ class PlayerActivity : WatchDisplayActivity() {
     }
 
     private fun loadCurrent() {
+        loggedUnknownDuration = false
         val episodeId = episodeIds.getOrNull(episodeIndex) ?: return
         val episodeNumber = episodeNumbers.getOrNull(episodeIndex) ?: (episodeIndex + 1)
         val requestedSeriesId = seriesId
@@ -6215,6 +6217,15 @@ class PlayerActivity : WatchDisplayActivity() {
             binding.seekBar.secondaryProgress = secondary
             binding.miniProgress.secondaryProgress = secondary
             binding.timeTotal.text = formatTime(duration)
+        } else {
+            binding.timeTotal.text = "--:--"
+            if (!loggedUnknownDuration) {
+                loggedUnknownDuration = true
+                PlayerDiagLog.w(
+                    "playback duration unknown engine=${if (ijkEngine != null) "ijk" else "media3"} " +
+                        "position=$position",
+                )
+            }
         }
         binding.timeCurrent.text = formatTime(position)
         // IJK 无 isPlaying 回调：进度循环顺带校正播放键，避免偶发不同步

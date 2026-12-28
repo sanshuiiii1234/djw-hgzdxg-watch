@@ -2,7 +2,7 @@
 
 > **这是两个 WorkBuddy 共享的唯一权威资料源。** 任何资料/方案/数据的变更，都必须 commit + push 到 `main`，对方 pull 后生效。**禁止把改动只留在本地**（详见 `HANDOFF.md` 的同步铁律）。
 >
-> 最后整理：2026-12-28 · **最新正式版 v3.2.0（versionCode 202）**：融合小圆屏首页适配（≤320dp 圆屏，来源 v3.1.2-beta 源码）与主线 v3.1.20-beta 的 ByteVC2 双线软解、401/403/429 换签名重试、切集自动越级；已发布 GitHub Release，签名一致可覆盖安装。
+> 最后整理：2026-12-29 · **最新正式版 v3.2.1（versionCode 203）**：修复 v3.2.0 在部分 ByteVC2 视频上总时长显示 0:00、进度条拖动无效的问题（moov/stts 补算时长并修补 Media3 seekMap）；已发布 GitHub Release，签名一致可覆盖安装。
 
 ---
 
@@ -16,7 +16,7 @@
 | 应用包名 | `com.duanjuwu.watch` |
 | 源码包 | `com.duanjuwu.watch`（2026-12-14 由 `com.hongguo.watch` 迁移，`namespace` 与 `applicationId` 已统一） |
 | 当前版本 | 正式版 **v3.1.1 / versionCode 182（Release 496911429，prerelease=false，`releases/latest` 指向它）**（应用内历史版本与 GitHub Releases 对齐：只展示仍可下载的正式版与里程碑版本，已下架版本不再展示也不再提供回退；GitHub 已同步清理 89 个已下架标签，仅留 29 个可下载版本标签）；此前正式版 **v3.1.0 / versionCode 181（Release 496902282，prerelease=false）**（播放页新增「定时停止」：自选时长或集数，到点自动暂停/播完当前集即停、保存进度并提示；倒计时胶囊随控件层显隐；面板与新增控件通透玻璃适配）；此前正式版 **v3.0.0 / versionCode 178（Release 495976826，prerelease=false）**（汇总 v2.31.0-beta~v2.38.3-beta：Agent 智能推荐——Agnes 内置通道（平台中转，Key 不落客户端）开箱即用、智谱/腾讯混元/OpenRouter/SiliconFlow/ModelScope/DeepSeek 等免费预设与「使用自己的 API」、按用户输入偏好深度分析与推荐、首页与刷剧实时召回并按 3 部感兴趣 : 1 部默认推荐混排、运行状态/测试连接/推荐理由/最近推荐 10 部可见可核验、方案与 Key 绑定、画像文本审核修改保留；Agent 页简洁化并全玻璃化；通透 UI 修复——启动首帧同步玻璃风格消除黄色实心/圆角先方后圆、玻璃胶囊自动继承原生圆角、修复 SDK 28 `GradientDrawable.getCornerRadii` 启动崩溃）；此前预发布 v2.38.3-beta/177（启动崩溃修复）、v2.38.2-beta/176（胶囊圆角继承+首帧预热）、v2.38.1-beta/175（Agent 页通透全覆盖）、v2.38.0-beta/174（实时偏好召回+3:1混排+玻璃修复）、v2.37.0-beta/173（用户偏好深度分析）、v2.36.2-beta/172（画像修改保留）、v2.36.1-beta/171（通透底栏修复）、v2.36.0-beta/170（方案绑定与画像审核）、v2.35.0-beta/169（Agent 可见可核验）、v2.34.0-beta/168（多免费预设与自定义 API）、v2.33.0-beta/167（内置通道开箱即用）、v2.32.x-beta（中转方案与清理硬编码）、v2.31.x-beta（Agnes 接入）；此前正式版 **v2.30.0 / 161**（汇总 v2.29.0-beta~v2.29.7-beta：新剧预约、平板播放全屏与转场修复、gh-proxy.org 镜像、启动失败诊断页与偏好损坏自愈、非 Wear OS 手表启动崩溃修复）；此前正式版 v2.28.0 / 151、v2.27.0 / 139、v2.26.0 / 131、v2.25.1 / 124、v2.25.0 / 123、v2.24.1 / 114、v2.24.0 / 113、v2.23.0 / 112、v2.12.0 / 56 |
-| 当前正式版 | **v3.2.0 / versionCode 202**（2026-12-28，GitHub Release）：融合小圆屏首页适配（≤320dp 圆屏）+ Librempeg/Media3 独立 bvc2 管线 + 主线 IJK 内置 bvc2 软解 + 401/403/429 换签名重试 + 切集 bvc2 停用自动越级；见第 10 节与 `docs/round-screen-home.md` |
+| 当前正式版 | **v3.2.1 / versionCode 203**（2026-12-29，GitHub Release）：修复 ByteVC2 时长/进度条问题；保留小圆屏首页适配 + ByteVC2 双线软解 + 401/403/429 换签名重试 + 切集自动越级；见第 10 节与 `docs/round-screen-home.md` |
 | 上游项目 | `jiabenguiyin/hongguo-watch`（原作者 张の梦想，GPL-3.0）；独立化计划见 `docs/independence/README.md` |
 | 短剧屋更新群 | QQ 1139828358（本分支安装包只在此 + GitHub Releases 发布） |
 | 上游交流群 | QQ 1130845653（原作者维护，与短剧屋无关） |
@@ -364,3 +364,10 @@ bash scripts/sync-check.sh
 - 收到外部 Agent 的 `短剧屋-v3.1.2-beta-圆屏首页适配-源码.zip`（基线 `v3.1.1` / `bfeb250`，versionCode 183），相对 v3.1.1 仅新增 `ui/RoundHomeLayoutPolicy.kt`、`RoundHomeLayoutPolicyTest.kt`、`docs/round-screen-home.md`，并修改 `MainActivity.kt`、`WatchUi.kt`、`AppReleases.kt`、`build.gradle.kts` 与两份文档。
 - 主线 `v3.1.20-beta` 的 `MainActivity.kt`/`WatchUi.kt` 与 v3.1.1 逐字节一致，故零冲突并入；新增 `WatchUi.useCompactRoundHome()`（圆屏且高度 ≤320dp 进入紧凑首页），单测 801 项 0 失败（8 项在线探测跳过）。
 - 升 **v3.2.0 / versionCode 202 正式版**，GitHub Release 已发布，APK `dist/hongguo-watch-3.2.0-universal.apk`（16,937,772 B，SHA-256 `5516089a…96f4e`），签名 33:B2:1E…0D:17:60，含 `libhg_bvc2.so` 与 IJK 三件 so。
+
+### 10·D、v3.2.1 正式版：ByteVC2 进度条时长修复（2026-12-29）
+
+- 现象：v3.2.0 播放部分 ByteVC2 视频（如 480p）时右侧总时长恒为 `0:00`，进度条位置与已播时间对不上、拖动 seek 无效。
+- 根因：`updateSeekUi()` 仅在 `activeDuration() > 0` 时刷新进度条与总时长；`Bvc2Mp4Extractor` 直接透传 Media3 `Mp4Extractor` 的 `SeekMap`，而上游 MP4 的 `mvhd.duration` 为 0 时 Media3 timeline 时长为 0，导致 `player.duration=0` 且 seek 被 clamp 到 0。
+- 修复：`Bvc2Mp4Index.readWithDuration()` / `durationUs()` 从 `mvhd`（timescale+duration）求时长，为 0 时回退 `mdhd` 与 `stts` 采样表累加；`Bvc2Mp4Extractor.init()` 的 `seekMap` 回调在时长缺失时用该值包装 `SeekMap`（保留 `isSeekable`/`getSeekPoints`）；`updateSeekUi()` 在时长未知时显示 `--:--` 并输出 `playback duration unknown` 诊断日志。
+- 回归测试：`Bvc2Mp4IndexTest` 新增 2 项（mvhd 为 0 时从 stts 推导、mvhd 正常时优先 mvhd），全量 803 单测 0 失败（8 在线跳过）；APK `dist/hongguo-watch-3.2.1-universal.apk`（16,939,232 B，SHA `2ea15cf0…3f8724`），签名一致。

@@ -26,6 +26,16 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "3.2.1",
+            date = "2026-12-29",
+            headline = "修复播放进度条总时长显示 0:00、拖动跳转无效的问题",
+            notes = listOf(
+                "部分 ByteVC2 视频的 MP4 头部 mvhd 时长为 0，导致播放器拿不到总时长、进度条卡住且无法拖动；现从 moov 采样表（stts/mdhd）补算时长并修补 Media3 seekMap",
+                "保留 v3.2.0 全部功能：小圆屏首页适配、ByteVC2 双线软解、401/403/429 换签名重试与切集自动越级",
+                "时长确实未知时显示 --:-- 并记录诊断日志，便于继续排查；签名一致可覆盖安装，数据保留",
+            ),
+        ),
+        AppRelease(
             versionName = "3.2.0",
             date = "2026-12-28",
             headline = "正式版：融合小圆屏首页适配与 ByteVC2 双线软解，低清可播、圆屏列表可滑动",

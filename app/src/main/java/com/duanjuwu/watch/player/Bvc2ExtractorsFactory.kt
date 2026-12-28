@@ -55,6 +55,7 @@ internal class Bvc2Mp4Extractor : Extractor {
     private var indexed = false
     private var tracks: Map<Int, Bvc2Mp4Track> = emptyMap()
     private var sampleEntryTypeOffsets: IntArray = intArrayOf()
+    private var indexDurationUs: Long = C.TIME_UNSET
     private var lastInput: ExtractorInput? = null
     private var lastWrappedInput: Bvc2PatchingInput? = null
 
@@ -63,8 +64,11 @@ internal class Bvc2Mp4Extractor : Extractor {
         indexed = true
         if (input.position != 0L) return
         bvc2DiagInfo("ByteVC2 extractor index start length=${input.length}")
-        tracks = Bvc2Mp4Index.read(input)
+        val index = Bvc2Mp4Index.readWithDuration(input)
+        tracks = index.first
+        indexDurationUs = index.second
         sampleEntryTypeOffsets = tracks.values.map { it.sampleEntryTypeOffset }.toIntArray()
+        bvc2DiagInfo("ByteVC2 MP4 index durationUs=$indexDurationUs")
         if (tracks.isEmpty()) {
             bvc2DiagWarn(
                 "ByteVC2 MP4 sample entry not found during bounded fast-start index " +
@@ -141,7 +145,25 @@ internal class Bvc2Mp4Extractor : Extractor {
 
                 override fun endTracks() = output.endTracks()
 
-                override fun seekMap(seekMap: SeekMap) = output.seekMap(seekMap)
+                override fun seekMap(seekMap: SeekMap) {
+                    val missingDuration = seekMap.durationUs <= 0L || seekMap.durationUs == C.TIME_UNSET
+                    val effective = if (missingDuration && indexDurationUs > 0L) {
+                        bvc2DiagInfo(
+                            "ByteVC2 MP4 seekMap duration patched from=${seekMap.durationUs} " +
+                                "to=$indexDurationUs",
+                        )
+                        object : SeekMap {
+                            override fun isSeekable(): Boolean = seekMap.isSeekable
+                            override fun getDurationUs(): Long = indexDurationUs
+                            override fun getSeekPoints(timeUs: Long): SeekMap.SeekPoints =
+                                seekMap.getSeekPoints(timeUs)
+                        }
+                    } else {
+                        bvc2DiagInfo("ByteVC2 MP4 seekMap durationUs=${seekMap.durationUs} seekable=${seekMap.isSeekable}")
+                        seekMap
+                    }
+                    output.seekMap(effective)
+                }
             }
         )
     }
@@ -183,9 +205,71 @@ internal object Bvc2Mp4Index {
     private const val FOURCC_FTYP = "ftyp"
     private const val FOURCC_MOOV = "moov"
 
-    fun read(input: ExtractorInput): Map<Int, Bvc2Mp4Track> {
-        val index = peekFastStartIndex(input) ?: return emptyMap()
-        return parse(index)
+    fun read(input: ExtractorInput): Map<Int, Bvc2Mp4Track> = readWithDuration(input).first
+
+    /** Returns the ByteVC2 tracks and the authoritative duration from the fast-start `moov`. */
+    fun readWithDuration(input: ExtractorInput): Pair<Map<Int, Bvc2Mp4Track>, Long> {
+        val index = peekFastStartIndex(input) ?: return emptyMap<Int, Bvc2Mp4Track>() to C.TIME_UNSET
+        return parse(index) to durationUs(index)
+    }
+
+    /**
+     * Some upstream MP4s leave `mvhd.duration` as zero while the timing is still present in
+     * `mvhd.timescale` + `stts` (or `mdhd`). Media3's Mp4Extractor relies on `mvhd.duration`
+     * for its SeekMap duration, so a zero value breaks the timeline: total time shows 0:00
+     * and seeking is clamped to zero. Derive the duration from the sample table as a fallback.
+     */
+    fun durationUs(data: ByteArray): Long {
+        val root = children(data, 0, data.size) ?: return C.TIME_UNSET
+        val moov = root.firstOrNull { it.type == FOURCC_MOOV } ?: return C.TIME_UNSET
+        val mvhd = child(data, moov, "mvhd") ?: return C.TIME_UNSET
+        val mvhdTimescale = timescale(data, mvhd)
+        val mvhdDuration = rawDuration(data, mvhd)
+        if (mvhdTimescale != null && mvhdTimescale > 0L && mvhdDuration != null && mvhdDuration > 0L) {
+            return (mvhdDuration * 1_000_000L) / mvhdTimescale
+        }
+        var longestUs = 0L
+        for (trak in children(data, moov.body, moov.end).orEmpty().filter { it.type == "trak" }) {
+            val mdia = child(data, trak, "mdia") ?: continue
+            val mdhd = child(data, mdia, "mdhd") ?: continue
+            val timescale = timescale(data, mdhd) ?: mvhdTimescale ?: continue
+            if (timescale <= 0L) continue
+            val trackTicks = rawDuration(data, mdhd)?.takeIf { it > 0L }
+                ?: sttsDurationTicks(data, mdia)
+            if (trackTicks != null && trackTicks > 0L) {
+                longestUs = maxOf(longestUs, (trackTicks * 1_000_000L) / timescale)
+            }
+        }
+        return longestUs.takeIf { it > 0L } ?: C.TIME_UNSET
+    }
+
+    private fun timescale(data: ByteArray, box: Mp4Box): Long? {
+        val version = data[box.body].toInt() and 0xff
+        return readU32(data, box.body + if (version == 1) 20 else 12, box.end)
+    }
+
+    private fun rawDuration(data: ByteArray, box: Mp4Box): Long? {
+        val version = data[box.body].toInt() and 0xff
+        val at = box.body + if (version == 1) 24 else 16
+        return if (version == 1) readI64(data, at, box.end) else readU32(data, at, box.end)
+    }
+
+    private fun sttsDurationTicks(data: ByteArray, mdia: Mp4Box): Long? {
+        val minf = child(data, mdia, "minf") ?: return null
+        val stbl = child(data, minf, "stbl") ?: return null
+        val stts = child(data, stbl, "stts") ?: return null
+        if (stts.body + 4 > stts.end) return null
+        val entries = readU32(data, stts.body + 4, stts.end) ?: return null
+        var cursor = stts.body + 8L
+        var ticks = 0L
+        for (i in 0 until minOf(entries, 4096L)) {
+            if (cursor + 8 > stts.end) return null
+            val count = readU32(data, cursor.toInt(), stts.end) ?: return null
+            val delta = readU32(data, cursor.toInt() + 4, stts.end) ?: return null
+            ticks += count * delta
+            cursor += 8
+        }
+        return ticks.takeIf { it > 0L }
     }
 
     private fun peekFastStartIndex(input: ExtractorInput): ByteArray? {

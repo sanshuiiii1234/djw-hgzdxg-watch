@@ -112,6 +112,18 @@ class Bvc2Mp4IndexTest {
     }
 
     @Test
+    fun derivesDurationFromSampleTableWhenMvhdDurationIsZero() {
+        val file = playableMinimalBvc2Mp4(7, 836, 480, byteArrayOf(0x11, 0x22), mvhdDuration = 0, mdhdDuration = 0)
+        assertEquals(33_333L, Bvc2Mp4Index.durationUs(file))
+    }
+
+    @Test
+    fun prefersMvhdDurationWhenPresent() {
+        val file = playableMinimalBvc2Mp4(7, 836, 480, byteArrayOf(0x11, 0x22))
+        assertEquals(33_333L, Bvc2Mp4Index.durationUs(file))
+    }
+
+    @Test
     fun extractorsFactoryProvidesFallbackSoMedia3RunsSniff() {
         val extractors = Bvc2ExtractorsFactory().createExtractors()
         assertEquals(2, extractors.size)
@@ -132,6 +144,8 @@ class Bvc2Mp4IndexTest {
         width: Int,
         height: Int,
         config: ByteArray,
+        mvhdDuration: Int = 1000,
+        mdhdDuration: Int = 1000,
     ): ByteArray {
         val visualSampleEntry = ByteArray(78)
         visualSampleEntry[24] = ((width ushr 8) and 0xff).toByte()
@@ -155,9 +169,9 @@ class Bvc2Mp4IndexTest {
         val stsz = atom("stsz", ByteArray(4) + int32(0) + int32(1) + int32(4))
 
         val mvhdPayload = ByteArray(100)
-        // timescale = 30000 at offset 12, duration = 1000 at offset 16
+        // timescale = 30000 at offset 12, duration at offset 16
         int32(30000).copyInto(mvhdPayload, 12)
-        int32(1000).copyInto(mvhdPayload, 16)
+        int32(mvhdDuration).copyInto(mvhdPayload, 16)
         val mvhd = atom("mvhd", mvhdPayload)
 
         val tkhdPayload = ByteArray(84)
@@ -173,7 +187,7 @@ class Bvc2Mp4IndexTest {
 
         val mdhdPayload = ByteArray(24)
         int32(30000).copyInto(mdhdPayload, 12)
-        int32(1000).copyInto(mdhdPayload, 16)
+        int32(mdhdDuration).copyInto(mdhdPayload, 16)
         val mdhd = atom("mdhd", mdhdPayload)
         val hdlr = atom("hdlr", ByteArray(8) + "vide".toByteArray(Charsets.US_ASCII) + ByteArray(13))
         val vmhd = atom("vmhd", ByteArray(12))
