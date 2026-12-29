@@ -67,6 +67,7 @@ class DetailActivity : WatchDisplayActivity() {
     private var episodeCount: Int = 0
     private var episodes: List<Episode> = emptyList()
     private var resumeEpisodeId: String? = null
+    private var resumeEpisodeNumber: Int = 0
     private var resumePositionMs: Long = 0L
     private var favorited = false
     /** 官方社交收藏人数；0=未知，按钮只显示「收藏」。 */
@@ -433,13 +434,18 @@ class DetailActivity : WatchDisplayActivity() {
         history: WatchHistoryEntity?,
         updateRange: Boolean,
     ) {
-        resumeEpisodeId = history?.episodeId
+        // 历史里的集号可能是旧片源留下的偏移值（如「共 142 集却记成第 143 集」）。
+        // 选集才是当前真相：先按 episodeId 找回这一集；ID 失效时再按集号兜底，避免误回第一集。
+        val resumeEpisode = history?.let { h ->
+            episodes.firstOrNull { it.id == h.episodeId }
+                ?: h.episodeNumber.takeIf { it > 0 }
+                    ?.let { number -> episodes.firstOrNull { it.number == number } }
+        }
+        resumeEpisodeId = resumeEpisode?.id ?: history?.episodeId
+        resumeEpisodeNumber = resumeEpisode?.number ?: history?.episodeNumber ?: 0
         resumePositionMs = repo.resumePositionMs(history)
         if (history != null && episodes.isNotEmpty()) {
-            // 历史里的集号可能是旧片源留下的偏移值（如「共 142 集却记成第 143 集」）。
-            // 选集才是当前真相：先按 episodeId 找回这一集，用它的集号显示；找不回再夹到总集数内。
             val total = ContentRepository.episodeTotal(episodeCount, episodes.size).takeIf { it > 0 }
-            val resumeEpisode = episodes.firstOrNull { it.id == history.episodeId }
             val resumeNumber = (resumeEpisode?.number ?: history.episodeNumber).let { number ->
                 if (total != null && number > total) total else number
             }
@@ -1393,7 +1399,10 @@ class DetailActivity : WatchDisplayActivity() {
 
     private fun playPrimary(resumePreferred: Boolean = true) {
         val target = if (resumePreferred) {
-            episodes.firstOrNull { it.id == resumeEpisodeId } ?: episodes.firstOrNull()
+            episodes.firstOrNull { it.id == resumeEpisodeId }
+                ?: resumeEpisodeNumber.takeIf { it > 0 }
+                    ?.let { number -> episodes.firstOrNull { it.number == number } }
+                ?: episodes.firstOrNull()
         } else {
             episodes.firstOrNull()
         }

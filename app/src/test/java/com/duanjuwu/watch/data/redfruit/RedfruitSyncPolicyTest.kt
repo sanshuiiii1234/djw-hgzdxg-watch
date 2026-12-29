@@ -45,8 +45,8 @@ class RedfruitSyncPolicyTest {
 
     @Test
     fun rewatchingFinishedSeriesKeepsNewerLowerEpisodeWhenMergingCloudBack() {
-        val rewatched = history("series", updatedAt = 900, episodeNumber = 115)
-        val finishedCloud = history("series", updatedAt = 100, episodeNumber = 218)
+        val rewatched = history("series", updatedAt = 1_800_000L, episodeNumber = 115)
+        val finishedCloud = history("series", updatedAt = 100_000L, episodeNumber = 218)
 
         // 合并回本地时以最近写入为准，避免重看进度被云端旧的高集数覆盖
         assertEquals(
@@ -78,6 +78,63 @@ class RedfruitSyncPolicyTest {
                 .map { it.seriesId },
         )
         assertTrue(RedfruitSyncPolicy.confirmsAtLeastAsNew(rewatched, finishedCloud))
+    }
+
+    @Test
+    fun combinedSyncUsesBothLatestTimeAndLongestValidProgress() {
+        val now = 1_800_000_000_000L
+        val local = history("series", updatedAt = now - 60_000, episodeNumber = 218)
+
+        // 云端缺 vid_index（集号 0）且时间更新，不能把本地进度打回第一集
+        val invalidCloud = history("series", updatedAt = now, episodeNumber = 0)
+        assertEquals(
+            218,
+            RedfruitSyncPolicy.mergedHistory(
+                local = listOf(local),
+                remote = listOf(invalidCloud),
+                preferLatestWrite = true,
+            ).single().episodeNumber,
+        )
+        assertEquals(
+            listOf("series"),
+            RedfruitSyncPolicy.progressToUpload(listOf(local), listOf(invalidCloud))
+                .map { it.seriesId },
+        )
+
+        // 时间接近的跨设备并发上报，以最长进度为准
+        val nearLowerCloud = history("series", updatedAt = now, episodeNumber = 115)
+        assertEquals(
+            218,
+            RedfruitSyncPolicy.mergedHistory(
+                local = listOf(local),
+                remote = listOf(nearLowerCloud),
+                preferLatestWrite = true,
+            ).single().episodeNumber,
+        )
+        val nearHigherCloud = history("series", updatedAt = now, episodeNumber = 350)
+        assertEquals(
+            350,
+            RedfruitSyncPolicy.mergedHistory(
+                local = listOf(local),
+                remote = listOf(nearHigherCloud),
+                preferLatestWrite = true,
+            ).single().episodeNumber,
+        )
+
+        // 明显更晚的有效写入视为重看，允许低集数覆盖
+        val rewatchedCloud = history(
+            "series",
+            updatedAt = now + RedfruitSyncPolicy.RECENT_WRITE_WINDOW_MS + 60_000,
+            episodeNumber = 115,
+        )
+        assertEquals(
+            115,
+            RedfruitSyncPolicy.mergedHistory(
+                local = listOf(local),
+                remote = listOf(rewatchedCloud),
+                preferLatestWrite = true,
+            ).single().episodeNumber,
+        )
     }
 
     @Test

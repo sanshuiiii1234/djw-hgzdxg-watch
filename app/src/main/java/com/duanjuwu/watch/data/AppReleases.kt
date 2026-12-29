@@ -26,6 +26,18 @@ data class AppRelease(
 object AppReleases {
     val ALL: List<AppRelease> = listOf(
         AppRelease(
+            versionName = "3.2.4",
+            date = "2026-12-30",
+            headline = "修复观看进度偶发回第一集：云端历史结合最新时间与最长有效进度合并",
+            notes = listOf(
+                "云端历史缺 vid_index（集号会被解析成 0）或分集 ID 失效时，不再覆盖本地有效进度并落回第 1 集",
+                "本地与云端合并改为有效进度优先：时间差在 10 分钟内视为跨设备并发上报，取最长进度；明显更晚的写入才按最新时间认可重看回退",
+                "上传判定与云端分页去重同样忽略无效进度行，避免把 0 集记录回写云端",
+                "详情页续播：分集 ID 对不上时按集号兜底匹配，不再直接播第 1 集",
+                "保留 v3.2.3 全部能力（Range 前缀截断时长探测容错、小圆屏首页适配、ByteVC2 双线软解等）；签名一致可覆盖安装，数据保留",
+            ),
+        ),
+        AppRelease(
             versionName = "3.2.3",
             date = "2026-12-29",
             headline = "修复 v3.2.2 时长探测在 Range 前缀被截断时解析失败的问题",
