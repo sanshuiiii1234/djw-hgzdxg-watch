@@ -1,0 +1,12 @@
+{
+  "notices": [
+    {
+      "id": "2026-12-30-app-update-enabled",
+      "title": "AI·LuYao 现已支持应用内更新",
+      "body": "设置 → 记忆与日志 → 检查更新与更新日志，可直接检查新版本、查看更新说明，并通过 GitHub 镜像高速下载安装。\n\n后续发版只需修改本 notice.json 并上传到仓库根目录，即可向老版本推送更新通知，无需再发新安装包。",
+      "min_app_version": "",
+      "action": "none",
+      "action_url": ""
+    }
+  ]
+}
